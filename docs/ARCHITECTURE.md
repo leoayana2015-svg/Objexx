@@ -1,0 +1,33 @@
+# Architecture
+
+Objexx is a Vite application with a single-page browser client and a small development-only server layer.
+
+```text
+index.html + src/styles.css
+          |
+          v
+      src/main.js
+      /          \
+Three.js world   Browser UI/storage
+      |                 |
+      +------> /api/objexx (development only)
+                         |
+                         v
+              local ignored prototype data
+```
+
+## Client
+
+`src/main.js` contains the UI controller and the 3D game. It creates the Three.js scene, models characters/world interactions, handles input, runs local multiplayer behavior, and renders the site pages. It also falls back to browser storage when the development API is unavailable.
+
+## Development server
+
+`vite.config.js` configures Vite and adds a small local API plus WebSocket behavior for development. It is useful for iterating on the prototype but is not a production backend. Restart the Vite server after changing this file.
+
+## Data boundary
+
+Local prototype account data lives outside version control. Never inspect or expose it casually, and never use it as a model for production authentication. A future production design needs hashed passwords or an identity provider, access controls, and a real database.
+
+## Media boundary
+
+Media is served from `public/assets/` during local development. The public repository excludes that bundle until each file has a documented right to redistribute. Keep code and asset provenance separate so the codebase can remain safe to share.

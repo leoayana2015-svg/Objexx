@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Objexx Beta</title>
+  </head>
+  <body class="home-active">
+    <div id="home-page">
+      <div class="home-frame">
+        <header class="home-header">
+          <a class="home-logo" href="#" aria-label="Objexx home">
+            <img class="home-logo-icon" src="/assets/pen-logo.svg" alt="" aria-hidden="true" />
+            <img class="home-logo-wordmark" src="/assets/objexx-logo.png" alt="OBJEXX" />
+          </a>
+          <div class="home-userbar">
+            <a id="my-objexx-link" href="#">My Objexx</a>
+            <a id="messages-link" href="#">Messages</a>
+            <a id="friends-link" href="#">Friends</a>
+            <a id="help-link" href="#">Help</a>
+            <button id="home-music-toggle" class="music-toggle-button" type="button" data-music-toggle aria-pressed="true">
+              Music: On
+            </button>
+          </div>
+        </header>
+
+        <nav class="home-tabs" aria-label="Main">
+          <a id="home-tab-link" class="active" href="#">Home</a>
+          <a id="games-tab-link" href="#">Games</a>
+          <a id="catalog-tab-link" href="#">Catalog</a>
+          <a id="shop-tab-link" href="#">Shop</a>
+          <a id="browse-tab-link" href="#">Browse</a>
+          <a id="people-tab-link" href="#">People</a>
+          <a id="forum-tab-link" href="#">Forum</a>
+          <a id="comments-tab-link" href="#">Comments</a>
+          <a id="news-tab-link" href="#">News</a>
+        </nav>
+
+        <div class="home-announcement">
+          <strong>OBJEXX Beta</strong>
+          <span>Objects have started acting strange. Go test the pen character.</span>
+        </div>
+
+        <main id="home-main" class="home-grid">
+          <section class="home-panel login-panel">
+            <h1>Member Login</h1>
+            <label>
+              Username:
+              <input id="login-username" type="text" value="Guest" aria-label="Username" />
+            </label>
+            <label>
+              Password:
+              <input id="login-password" type="password" aria-label="Password" />
+            </label>
+            <button id="login-button" type="button">Login</button>
+            <button id="register-button" type="button">Register</button>
+            <p id="auth-status" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="home-panel play-panel">
+            <h1>Welcome to Objexx</h1>
+            <div class="feature-box">
+              <div class="feature-preview">
+                <img id="feature-preview-image" src="/assets/test-place-thumbnail.svg" alt="Objexx pen character" />
+              </div>
+              <div>
+                <h2>Objexx Test Place</h2>
+                <p>Walk, jump, and chat as Pen, Marker, or Liy.</p>
+                <div class="character-picker" aria-label="Playable character">
+                  <h3>Character</h3>
+                  <div class="character-options">
+                    <button class="character-choice active" type="button" data-character-id="pen" aria-pressed="true">
+                      <span class="character-thumb">
+                        <img src="/assets/test-place-thumbnail.svg" alt="" />
+                      </span>
+                      <span>Pen</span>
+                    </button>
+                    <button class="character-choice" type="button" data-character-id="marker" aria-pressed="false">
+                      <span class="character-thumb marker-thumb">
+                        <img src="/assets/marker/marker-icon.svg" alt="" />
+                      </span>
+                      <span>Marker</span>
+                    </button>
+                    <button class="character-choice" type="button" data-character-id="liy" aria-pressed="false">
+                      <span class="character-thumb liy-thumb">
+                        <img src="/assets/liy/liy-icon.svg" alt="" />
+                      </span>
+                      <span>Liy</span>
+                    </button>
+                  </div>
+                </div>
+                <p id="character-status" class="character-status" role="status" aria-live="polite">Selected: Pen</p>
+                <button id="play-beta" class="play-button" type="button">Play Beta</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="home-panel news-panel">
+            <h1>News</h1>
+            <ul>
+              <li><a href="#" data-news-id="controller">Xbox controller compatibility added to the beta place.</a></li>
+              <li><a href="#" data-news-id="liy">Liy is now a playable light switch.</a></li>
+              <li><a href="#" data-news-id="marker">Marker is now a playable object.</a></li>
+              <li><a href="#" data-news-id="chat">Classic chat bubbles now work.</a></li>
+            </ul>
+          </section>
+
+          <section class="home-panel stats-panel">
+            <h1>Stats</h1>
+            <dl>
+              <div>
+                <dt>Public Accounts</dt>
+                <dd id="stats-account-count">0</dd>
+              </div>
+              <div>
+                <dt>Places</dt>
+                <dd>1</dd>
+              </div>
+              <div>
+                <dt>Version</dt>
+                <dd>Beta</dd>
+              </div>
+            </dl>
+          </section>
+        </main>
+
+        <main id="games-page" class="games-page" hidden>
+          <section class="home-panel games-list-panel">
+            <h1>Games</h1>
+            <div class="place-card">
+              <div class="place-thumbnail">
+                <img src="/assets/test-place-thumbnail.svg" alt="Objexx Test Place" />
+              </div>
+              <div>
+                <h2>Objexx Test Place</h2>
+                <p>Walk, jump, chat, and enter houses as Pen, Marker, or Liy.</p>
+                <dl class="compact-facts">
+                  <div>
+                    <dt>Creator</dt>
+                    <dd>Objexx</dd>
+                  </div>
+                  <div>
+                    <dt>Genre</dt>
+                    <dd>Adventure</dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd>Beta</dd>
+                  </div>
+                </dl>
+                <button id="games-play-button" type="button" data-play-place="neighborhood">Play</button>
+              </div>
+            </div>
+            <div class="place-card">
+              <div class="place-thumbnail city-thumbnail">
+                <img src="/assets/city-place-thumbnail.svg" alt="Objexx City" />
+              </div>
+              <div>
+                <h2>Objexx City</h2>
+                <p>Roam a blocky city, enter shops, and buy gear with the same Obcoinz wallet.</p>
+                <dl class="compact-facts">
+                  <div>
+                    <dt>Creator</dt>
+                    <dd>Objexx</dd>
+                  </div>
+                  <div>
+                    <dt>Genre</dt>
+                    <dd>City</dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd>Prototype</dd>
+                  </div>
+                </dl>
+                <button type="button" data-play-place="city">Play</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="home-panel games-side-panel">
+            <h1>Featured</h1>
+            <ol class="rank-list">
+              <li><span>Objexx Test Place</span><strong>1 place visit</strong></li>
+              <li><span>Objexx City</span><strong>New</strong></li>
+              <li><span>Object Neighborhood</span><strong>Prototype</strong></li>
+            </ol>
+          </section>
+        </main>
+
+        <main id="catalog-page" class="catalog-page" hidden>
+          <section class="home-panel catalog-list-panel">
+            <h1>Catalog</h1>
+            <div class="catalog-grid">
+              <article class="catalog-item">
+                <div class="catalog-thumb">
+                  <img src="/assets/test-place-thumbnail.svg" alt="Pen object" />
+                </div>
+                <h2>Pen</h2>
+                <p>Blue beta object.</p>
+                <button type="button" data-catalog-object="Pen">Set Favorite</button>
+              </article>
+              <article class="catalog-item">
+                <div class="catalog-thumb">
+                  <img src="/assets/marker/marker-icon.svg" alt="Marker object" />
+                </div>
+                <h2>Marker</h2>
+                <p>Purple beta object.</p>
+                <button type="button" data-catalog-object="Marker">Set Favorite</button>
+              </article>
+              <article class="catalog-item">
+                <div class="catalog-thumb">
+                  <img src="/assets/liy/liy-icon.svg" alt="Liy object" />
+                </div>
+                <h2>Liy</h2>
+                <p>Light switch beta object.</p>
+                <button type="button" data-catalog-object="Liy">Set Favorite</button>
+              </article>
+            </div>
+          </section>
+
+          <section class="home-panel catalog-side-panel">
+            <h1>My Favorite</h1>
+            <p id="catalog-status" role="status" aria-live="polite">Pick an object to show on your Objexx page.</p>
+            <button id="catalog-my-page" type="button">My Objexx</button>
+          </section>
+        </main>
+
+        <main id="shop-page" class="shop-page" hidden>
+          <section class="home-panel shop-list-panel">
+            <h1>Shop</h1>
+            <div class="catalog-grid">
+              <article class="catalog-item shop-item" data-shop-item="sword">
+                <div class="catalog-thumb shop-thumb">
+                  <canvas id="shop-sword-preview" width="220" height="176" aria-label="Sword preview"></canvas>
+                </div>
+                <h2>Sword</h2>
+                <p>Test item.</p>
+                <dl class="compact-facts">
+                  <div>
+                    <dt>Price</dt>
+                    <dd>10 Obcoinz</dd>
+                  </div>
+                  <div>
+                    <dt>Type</dt>
+                    <dd>Gear</dd>
+                  </div>
+                </dl>
+                <button id="shop-buy-sword" type="button" data-shop-buy="sword">Buy</button>
+              </article>
+            </div>
+          </section>
+
+          <section class="home-panel shop-side-panel">
+            <h1>Wallet</h1>
+            <dl class="profile-facts">
+              <div>
+                <dt>Obcoinz</dt>
+                <dd id="shop-balance">100</dd>
+              </div>
+            </dl>
+            <p id="shop-status" role="status" aria-live="polite">Pick an item to buy.</p>
+            <h2>Owned Items</h2>
+            <ol id="shop-inventory" class="rank-list"></ol>
+          </section>
+        </main>
+
+        <main id="browse-page" class="browse-page" hidden>
+          <section class="home-panel browse-controls-panel">
+            <h1>Browse</h1>
+            <label>
+              Search Objexx:
+              <input id="browse-search" type="text" maxlength="32" aria-label="Search Objexx" />
+            </label>
+            <p id="browse-status" role="status" aria-live="polite">Browse places, objects, members, and news.</p>
+          </section>
+
+          <section class="home-panel browse-results-panel">
+            <h1>Results</h1>
+            <ol id="browse-results"></ol>
+          </section>
+        </main>
+
+        <main id="forum-page" class="forum-page" hidden>
+          <section class="home-panel forum-compose-panel">
+            <h1>Forum</h1>
+            <label>
+              Thread Title:
+              <input id="forum-title" type="text" maxlength="48" aria-label="Forum thread title" />
+            </label>
+            <label>
+              Post:
+              <textarea id="forum-body" maxlength="220" aria-label="Forum post"></textarea>
+            </label>
+            <div class="forum-button-row">
+              <button id="forum-post" type="button">Post Thread</button>
+              <button id="forum-clear" type="button">Clear Local Threads</button>
+            </div>
+            <p id="forum-status" role="status" aria-live="polite">Post beta feedback or object sightings.</p>
+          </section>
+
+          <section class="home-panel forum-list-panel">
+            <h1>Threads</h1>
+            <ol id="forum-list"></ol>
+          </section>
+        </main>
+
+        <main id="news-page" class="news-page" hidden>
+          <section class="home-panel news-index-panel">
+            <h1>News</h1>
+            <ol id="news-list"></ol>
+          </section>
+
+          <section class="home-panel news-article-panel">
+            <h1 id="news-article-title">Objexx News</h1>
+            <p id="news-article-date" class="article-date"></p>
+            <p id="news-article-body"></p>
+            <aside class="builder-ad" aria-label="Advertisement for Objexx Builder">
+              <p class="ad-label">Advertisement</p>
+              <img src="/assets/objexx-builder-logo.png" alt="Objexx Builder" />
+              <h2>Objexx Builder Coming Soon</h2>
+              <p>Create scenes, maps, arenas, and more.</p>
+            </aside>
+          </section>
+        </main>
+
+        <main id="my-objexx-page" class="my-objexx-page" hidden>
+          <section class="home-panel profile-preview-panel">
+            <h1>My Objexx</h1>
+            <div class="profile-avatar">
+              <img id="profile-avatar-image" src="/assets/test-place-thumbnail.svg" alt="Objexx character" />
+            </div>
+            <h2 id="profile-preview-name">You</h2>
+            <p id="profile-preview-tagline">Objects have started acting strange.</p>
+            <dl class="profile-facts">
+              <div>
+                <dt>Favorite Object</dt>
+                <dd id="profile-preview-object">Pen</dd>
+              </div>
+              <div>
+                <dt>Page Color</dt>
+                <dd id="profile-preview-color">Classic Blue</dd>
+              </div>
+              <div>
+                <dt>Followers</dt>
+                <dd id="profile-preview-followers">0</dd>
+              </div>
+              <div>
+                <dt>Following</dt>
+                <dd id="profile-preview-following">0</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="home-panel profile-editor-panel">
+            <h1>Edit My Page</h1>
+            <label>
+              Display Name:
+              <input id="profile-display-name" type="text" maxlength="20" aria-label="Profile display name" />
+            </label>
+            <label>
+              Status:
+              <input id="profile-tagline" type="text" maxlength="64" aria-label="Profile status" />
+            </label>
+            <label>
+              About Me:
+              <textarea id="profile-about" maxlength="240" aria-label="Profile about me"></textarea>
+            </label>
+            <div class="profile-editor-row">
+              <label>
+                Favorite Object:
+                <select id="profile-object" aria-label="Favorite object">
+                  <option>Pen</option>
+                  <option>Marker</option>
+                  <option>Liy</option>
+                </select>
+              </label>
+              <label>
+                Page Color:
+                <select id="profile-color" aria-label="Profile page color">
+                  <option>Classic Blue</option>
+                  <option>Brick Red</option>
+                  <option>Grass Green</option>
+                  <option>Quiet Gray</option>
+                </select>
+              </label>
+            </div>
+            <div class="profile-button-row">
+              <button id="profile-save" type="button">Save Page</button>
+              <button id="profile-reset" type="button">Reset</button>
+              <button id="profile-view-public" type="button">View Public Page</button>
+              <button id="profile-back-home" type="button">Back Home</button>
+            </div>
+            <p id="profile-status" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="home-panel profile-about-panel">
+            <h1>About</h1>
+            <p id="profile-preview-about">This Objexx page has not been edited yet.</p>
+          </section>
+        </main>
+
+        <main id="comments-page" class="comments-page" hidden>
+          <section class="home-panel comments-composer-panel">
+            <h1>Comments</h1>
+            <label>
+              Leave a Comment:
+              <textarea id="comment-text" maxlength="180" aria-label="Leave a comment"></textarea>
+            </label>
+            <div class="comments-button-row">
+              <button id="comment-post" type="button">Post Comment</button>
+              <button id="comments-back-home" type="button">Back Home</button>
+            </div>
+            <p id="comments-status" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="home-panel comments-list-panel">
+            <h1>Recent Comments</h1>
+            <ol id="comments-list"></ol>
+          </section>
+        </main>
+
+        <main id="people-page" class="people-page" hidden>
+          <section class="home-panel people-controls-panel">
+            <h1>People</h1>
+            <label>
+              Find Member:
+              <input id="people-search" type="text" maxlength="24" aria-label="Find member" />
+            </label>
+            <div class="people-button-row">
+              <button id="people-refresh" type="button">Refresh</button>
+              <button id="people-back-home" type="button">Back Home</button>
+            </div>
+            <p id="people-status" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="home-panel people-list-panel">
+            <h1>Members</h1>
+            <ol id="people-list"></ol>
+          </section>
+        </main>
+
+        <main id="messages-page" class="messages-page" hidden>
+          <section class="home-panel messages-compose-panel">
+            <h1>Messages</h1>
+            <label>
+              To:
+              <select id="message-recipient" aria-label="Message recipient"></select>
+            </label>
+            <label>
+              Subject:
+              <input id="message-subject" type="text" maxlength="48" aria-label="Message subject" />
+            </label>
+            <label>
+              Message:
+              <textarea id="message-body" maxlength="220" aria-label="Message body"></textarea>
+            </label>
+            <div class="message-button-row">
+              <button id="message-send" type="button">Send Message</button>
+              <button id="message-refresh" type="button">Refresh</button>
+              <button id="messages-back-home" type="button">Back Home</button>
+            </div>
+            <p id="messages-status" role="status" aria-live="polite">Send a beta message to another Objexx member.</p>
+          </section>
+
+          <section class="home-panel messages-list-panel">
+            <h1>Inbox</h1>
+            <ol id="messages-inbox"></ol>
+          </section>
+
+          <section class="home-panel messages-list-panel messages-sent-panel">
+            <h1>Sent</h1>
+            <ol id="messages-sent"></ol>
+          </section>
+        </main>
+
+        <main id="friends-page" class="friends-page" hidden>
+          <section class="home-panel friends-summary-panel">
+            <h1>Friends</h1>
+            <dl class="profile-facts">
+              <div>
+                <dt>Followers</dt>
+                <dd id="friends-followers-count">0</dd>
+              </div>
+              <div>
+                <dt>Following</dt>
+                <dd id="friends-following-count">0</dd>
+              </div>
+            </dl>
+            <div class="friends-button-row">
+              <button id="friends-find-people" type="button">Find People</button>
+              <button id="friends-back-home" type="button">Back Home</button>
+            </div>
+            <p id="friends-status" role="status" aria-live="polite">Follow members on the People page to build your friends list.</p>
+          </section>
+
+          <section class="home-panel friends-list-panel">
+            <h1>Following</h1>
+            <ol id="friends-following-list"></ol>
+          </section>
+
+          <section class="home-panel friends-list-panel">
+            <h1>Followers</h1>
+            <ol id="friends-followers-list"></ol>
+          </section>
+        </main>
+
+        <main id="help-page" class="help-page" hidden>
+          <section class="home-panel help-topic-panel">
+            <h1>Controls</h1>
+            <dl class="compact-facts">
+              <div><dt>Move</dt><dd>WASD / Arrow Keys</dd></div>
+              <div><dt>Look</dt><dd>Mouse Drag or Q / E</dd></div>
+              <div><dt>Jump</dt><dd>Space</dd></div>
+              <div><dt>Use</dt><dd>F near doors or players</dd></div>
+              <div><dt>Chat</dt><dd>Enter</dd></div>
+            </dl>
+            <button id="help-play" type="button">Play Objexx</button>
+          </section>
+
+          <section class="home-panel help-topic-panel">
+            <h1>Members</h1>
+            <p>Register or login, edit My Objexx, follow people, send messages, and view public pages from the old-web tabs.</p>
+            <div class="help-button-row">
+              <button id="help-my-page" type="button">My Objexx</button>
+              <button id="help-people" type="button">People</button>
+              <button id="help-messages" type="button">Messages</button>
+            </div>
+          </section>
+
+          <section class="home-panel help-topic-panel">
+            <h1>Beta Help</h1>
+            <p>Forum posts and comments are public on this computer while the Vite server is running. Live players can see each other in the world and wave nearby.</p>
+            <div class="help-button-row">
+              <button id="help-forum" type="button">Forum</button>
+              <button id="help-comments" type="button">Comments</button>
+              <button id="help-back-home" type="button">Back Home</button>
+            </div>
+          </section>
+        </main>
+
+        <main id="public-profile-page" class="public-profile-page" hidden>
+          <section class="home-panel public-profile-card">
+            <h1>Objexx Page</h1>
+            <div class="profile-avatar">
+              <img id="public-profile-avatar-image" src="/assets/test-place-thumbnail.svg" alt="Objexx character" />
+            </div>
+            <h2 id="public-profile-name">Guest</h2>
+            <p id="public-profile-username">@guest</p>
+            <p id="public-profile-tagline">Objects have started acting strange.</p>
+            <div class="public-profile-actions">
+              <button id="public-follow-button" type="button">Follow</button>
+              <button id="public-profile-back" type="button">Back to People</button>
+            </div>
+            <p id="public-profile-status" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="home-panel public-profile-info">
+            <h1>Info</h1>
+            <dl class="profile-facts">
+              <div>
+                <dt>Favorite Object</dt>
+                <dd id="public-profile-object">Pen</dd>
+              </div>
+              <div>
+                <dt>Page Color</dt>
+                <dd id="public-profile-color">Classic Blue</dd>
+              </div>
+              <div>
+                <dt>Followers</dt>
+                <dd id="public-profile-followers">0</dd>
+              </div>
+              <div>
+                <dt>Following</dt>
+                <dd id="public-profile-following">0</dd>
+              </div>
+              <div>
+                <dt>Member Since</dt>
+                <dd id="public-profile-created">Today</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="home-panel public-profile-about">
+            <h1>About</h1>
+            <p id="public-profile-about-text">This Objexx page has not been edited yet.</p>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <canvas id="game"></canvas>
+    <div id="speech-stack" aria-live="polite"></div>
+    <div id="npc-speech-stack" aria-live="polite"></div>
+    <div id="door-prompt" aria-live="polite"></div>
+    <button id="personal-menu-button" type="button" aria-controls="personal-menu" aria-expanded="false">Gear</button>
+    <button id="menu-button" type="button" aria-controls="game-menu" aria-expanded="false">Menu</button>
+    <div id="personal-menu" role="dialog" aria-labelledby="personal-menu-title" aria-modal="false" hidden>
+      <section class="game-menu-window personal-menu-window">
+        <header class="game-menu-header">
+          <h2 id="personal-menu-title">Personal</h2>
+          <button id="personal-menu-close" class="menu-small-button" type="button">Close</button>
+        </header>
+        <section class="menu-section">
+          <h3>Wallet</h3>
+          <dl class="control-hints">
+            <dt>Obcoinz</dt>
+            <dd id="personal-balance">100</dd>
+          </dl>
+        </section>
+        <section class="menu-section">
+          <h3>Gear</h3>
+          <ol id="personal-gear-list" class="personal-gear-list"></ol>
+          <p id="personal-status" class="controller-status" role="status" aria-live="polite"></p>
+        </section>
+      </section>
+    </div>
+    <div id="city-shop-menu" role="dialog" aria-labelledby="city-shop-title" aria-modal="false" hidden>
+      <section class="game-menu-window city-shop-window">
+        <header class="game-menu-header">
+          <h2 id="city-shop-title">City Shop</h2>
+          <button id="city-shop-close" class="menu-small-button" type="button">Close</button>
+        </header>
+        <section class="menu-section">
+          <h3>Wallet</h3>
+          <dl class="control-hints">
+            <dt>Obcoinz</dt>
+            <dd id="city-shop-balance">100</dd>
+          </dl>
+        </section>
+        <section class="menu-section">
+          <h3>Gear</h3>
+          <ol id="city-shop-inventory" class="rank-list"></ol>
+          <button class="menu-command" type="button" data-city-shop-buy="sword">Buy Sword</button>
+          <p id="city-shop-status" class="controller-status" role="status" aria-live="polite">Press buy to purchase gear.</p>
+        </section>
+      </section>
+    </div>
+    <div id="game-menu" role="dialog" aria-labelledby="game-menu-title" aria-modal="false" hidden>
+      <section class="game-menu-window">
+        <header class="game-menu-header">
+          <h2 id="game-menu-title">Objexx Menu</h2>
+          <button id="menu-close" class="menu-small-button" type="button">Close</button>
+        </header>
+        <div class="menu-actions">
+          <button class="menu-command" type="button" data-menu-action="resume">Resume Game</button>
+          <button class="menu-command" type="button" data-menu-action="home">Go Home</button>
+        </div>
+        <section class="menu-section">
+          <h3>Audio</h3>
+          <button
+            id="game-music-toggle"
+            class="menu-command music-toggle-button"
+            type="button"
+            data-music-toggle
+            aria-pressed="true"
+          >
+            Music: On
+          </button>
+        </section>
+        <section class="menu-section">
+          <h3>Controls</h3>
+          <div class="control-picker" role="group" aria-label="Control mode">
+            <button id="control-mode-pc" type="button" data-control-mode="pc">PC</button>
+            <button id="control-mode-controller" type="button" data-control-mode="controller">Controller</button>
+          </div>
+          <dl id="control-hints" class="control-hints"></dl>
+          <p id="controller-status" class="controller-status">Controller: Not detected</p>
+        </section>
+      </section>
+    </div>
+    <aside id="chat-panel">
+      <section class="panel-section online-section">
+        <h2>Online</h2>
+        <ul id="online-list">
+          <li><span class="status-dot"></span><span id="online-player-name">You</span></li>
+        </ul>
+      </section>
+      <section class="panel-section chat-log-section">
+        <h2>Chat</h2>
+        <ol id="chat-log"></ol>
+      </section>
+    </aside>
+    <form id="chatbox">
+      <label for="chat-input">Chat:</label>
+      <input id="chat-input" name="message" type="text" maxlength="80" autocomplete="off" aria-label="Chat" />
+    </form>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

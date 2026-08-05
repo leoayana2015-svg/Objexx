@@ -1,0 +1,724 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vite';
+import { WebSocketServer } from 'ws';
+
+const rootDir = fileURLToPath(new URL('.', import.meta.url));
+const dbFile = join(rootDir, '.objexx-data', 'objexx-db.json');
+const commentsLimit = 40;
+const forumThreadsLimit = 40;
+const messagesLimit = 80;
+const playableCharacterIds = new Set(['pen', 'marker', 'liy']);
+const favoriteObjects = ['Pen', 'Marker', 'Liy'];
+
+export default defineConfig({
+  plugins: [objexxPublicDataPlugin(), objexxMultiplayerPlugin()],
+});
+
+function objexxMultiplayerPlugin() {
+  return {
+    name: 'objexx-multiplayer',
+    configureServer(server) {
+      if (!server.httpServer || server.httpServer.__objexxMultiplayer) return;
+
+      const wss = new WebSocketServer({ noServer: true });
+      const players = new Map();
+
+      server.httpServer.__objexxMultiplayer = wss;
+      server.httpServer.on('upgrade', (req, socket, head) => {
+        const url = new URL(req.url || '/', 'http://objexx.local');
+        if (url.pathname !== '/objexx-multiplayer') return;
+
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          wss.emit('connection', ws, req);
+        });
+      });
+
+      wss.on('connection', (socket) => {
+        const id = `player-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        const playerState = getDefaultPlayerState(id);
+        players.set(id, { socket, state: playerState });
+
+        sendSocket(socket, {
+          type: 'hello',
+          id,
+          players: [...players.values()]
+            .map((entry) => entry.state)
+            .filter((state) => state.id !== id),
+        });
+        broadcastMultiplayer(players, { type: 'player-joined', player: playerState }, socket);
+
+        socket.on('message', (raw) => {
+          let message;
+
+          try {
+            message = JSON.parse(String(raw));
+          } catch {
+            return;
+          }
+
+          if (message?.type === 'state') {
+            const entry = players.get(id);
+            if (!entry) return;
+
+            entry.state = sanitizePlayerState({ ...entry.state, ...message.player, id });
+            players.set(id, entry);
+            broadcastMultiplayer(players, { type: 'player-state', player: entry.state }, socket);
+            return;
+          }
+
+          if (message?.type === 'chat') {
+            const entry = players.get(id);
+            if (!entry) return;
+
+            const text = String(message.text ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+            if (!text) return;
+
+            broadcastMultiplayer(players, {
+              type: 'chat',
+              id,
+              name: entry.state.name,
+              text,
+            }, socket);
+            return;
+          }
+
+          if (message?.type === 'interaction') {
+            const entry = players.get(id);
+            if (!entry) return;
+
+            broadcastMultiplayer(players, {
+              type: 'interaction',
+              fromId: id,
+              fromName: entry.state.name,
+              targetId: String(message.targetId || ''),
+              action: 'wave',
+            });
+          }
+        });
+
+        socket.on('close', () => {
+          players.delete(id);
+          broadcastMultiplayer(players, { type: 'player-left', id });
+        });
+      });
+    },
+  };
+}
+
+function getDefaultPlayerState(id) {
+  return {
+    id,
+    name: 'Guest',
+    characterId: 'pen',
+    x: 0,
+    y: 0,
+    z: 0,
+    rotationY: 0,
+    speed: 0,
+    insideHouseId: null,
+    updatedAt: Date.now(),
+  };
+}
+
+function sanitizePlayerState(state) {
+  return {
+    id: String(state.id || ''),
+    name: sanitizeUsername(state.name) || 'Guest',
+    characterId: playableCharacterIds.has(state.characterId) ? state.characterId : 'pen',
+    x: clampNumber(state.x, -90, 90),
+    y: clampNumber(state.y, -10, 30),
+    z: clampNumber(state.z, -90, 90),
+    rotationY: clampNumber(state.rotationY, -Math.PI * 4, Math.PI * 4),
+    speed: clampNumber(state.speed, 0, 12),
+    insideHouseId: state.insideHouseId ? String(state.insideHouseId).slice(0, 24) : null,
+    updatedAt: Date.now(),
+  };
+}
+
+function clampNumber(value, min, max) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return min;
+  return Math.min(max, Math.max(min, number));
+}
+
+function broadcastMultiplayer(players, message, exceptSocket = null) {
+  for (const { socket } of players.values()) {
+    if (socket === exceptSocket || socket.readyState !== 1) continue;
+    sendSocket(socket, message);
+  }
+}
+
+function sendSocket(socket, message) {
+  if (socket.readyState !== 1) return;
+  socket.send(JSON.stringify(message));
+}
+
+function objexxPublicDataPlugin() {
+  return {
+    name: 'objexx-public-data',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (!req.url?.startsWith('/api/objexx')) {
+          next();
+          return;
+        }
+
+        if (req.method === 'OPTIONS') {
+          sendJson(res, 204, {});
+          return;
+        }
+
+        try {
+          const url = new URL(req.url, 'http://objexx.local');
+          const action = url.pathname.replace(/^\/api\/objexx\/?/, '') || 'state';
+
+          if (req.method === 'GET') {
+            if (action === 'state') {
+              sendJson(res, 200, publicState(await readDb()));
+              return;
+            }
+
+            if (action === 'messages') {
+              await handleMessagesList(url, res);
+              return;
+            }
+
+            sendJson(res, 404, { error: 'Objexx API route not found.' });
+            return;
+          }
+
+          if (req.method !== 'POST') {
+            sendJson(res, 405, { error: 'Method not allowed.' });
+            return;
+          }
+
+          const body = await readJsonBody(req);
+
+          switch (action) {
+            case 'migrate':
+              await handleMigrate(body, res);
+              return;
+            case 'register':
+              await handleRegister(body, res);
+              return;
+            case 'login':
+              await handleLogin(body, res);
+              return;
+            case 'profile':
+              await handleProfile(body, res);
+              return;
+            case 'follow':
+              await handleFollow(body, res);
+              return;
+            case 'comments':
+              await handleComment(body, res);
+              return;
+            case 'forum':
+              await handleForumThread(body, res);
+              return;
+            case 'messages':
+              await handleMessage(body, res);
+              return;
+            default:
+              sendJson(res, 404, { error: 'Objexx API route not found.' });
+          }
+        } catch (error) {
+          console.error('[objexx-public-data]', error);
+          sendJson(res, 500, { error: 'Objexx public data failed.' });
+        }
+      });
+    },
+  };
+}
+
+async function handleMigrate(body, res) {
+  const db = await readDb();
+  const accounts = body?.accounts && typeof body.accounts === 'object' ? body.accounts : {};
+  const profiles = body?.profiles && typeof body.profiles === 'object' ? body.profiles : {};
+  const follows = body?.follows && typeof body.follows === 'object' ? body.follows : {};
+  const comments = Array.isArray(body?.comments) ? body.comments : [];
+  const forumThreads = Array.isArray(body?.forumThreads) ? body.forumThreads : [];
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+
+  for (const account of Object.values(accounts)) {
+    const username = sanitizeUsername(account?.username);
+    const password = String(account?.password ?? '');
+    const key = getUserKey(username);
+
+    if (!username || !password || db.accounts[key]) continue;
+
+    db.accounts[key] = {
+      username,
+      password,
+      createdAt: Number(account.createdAt) || Date.now(),
+    };
+    db.profiles[key] = db.profiles[key] || getDefaultProfile(username);
+  }
+
+  for (const [profileKey, profile] of Object.entries(profiles)) {
+    const key = getUserKey(profile?.username || profileKey);
+    if (!db.accounts[key]) continue;
+
+    const incoming = sanitizeProfile(profile, db.accounts[key].username);
+    const current = db.profiles[key];
+
+    if (
+      !current ||
+      (incoming.updatedAt || 0) >= (current.updatedAt || 0) ||
+      (isDefaultProfile(current, db.accounts[key].username) &&
+        isEditedProfile(incoming, db.accounts[key].username))
+    ) {
+      db.profiles[key] = incoming;
+    }
+  }
+
+  for (const [follower, targets] of Object.entries(follows)) {
+    const followerKey = getUserKey(follower);
+    if (!db.accounts[followerKey] || !Array.isArray(targets)) continue;
+
+    db.follows[followerKey] = [...new Set(targets.map(getUserKey))]
+      .filter((targetKey) => db.accounts[targetKey] && targetKey !== followerKey)
+      .slice(0, 100);
+  }
+
+  const knownCommentIds = new Set(db.comments.map((comment) => comment.id));
+  for (const comment of comments) {
+    const cleaned = sanitizeComment(comment);
+    if (!cleaned || knownCommentIds.has(cleaned.id)) continue;
+    knownCommentIds.add(cleaned.id);
+    db.comments.push(cleaned);
+  }
+  db.comments = db.comments
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, commentsLimit);
+
+  const knownThreadIds = new Set(db.forumThreads.map((thread) => thread.id));
+  for (const thread of forumThreads) {
+    const cleaned = sanitizeForumThread(thread);
+    if (!cleaned || knownThreadIds.has(cleaned.id)) continue;
+    knownThreadIds.add(cleaned.id);
+    db.forumThreads.push(cleaned);
+  }
+  db.forumThreads = db.forumThreads
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, forumThreadsLimit);
+
+  const knownMessageIds = new Set(db.messages.map((message) => message.id));
+  for (const message of messages) {
+    const cleaned = sanitizeMessage(message, db);
+    if (!cleaned || knownMessageIds.has(cleaned.id)) continue;
+    knownMessageIds.add(cleaned.id);
+    db.messages.push(cleaned);
+  }
+  db.messages = db.messages
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, messagesLimit);
+
+  await writeDb(db);
+  sendJson(res, 200, publicState(db));
+}
+
+async function handleRegister(body, res) {
+  const username = sanitizeUsername(body?.username);
+  const password = String(body?.password ?? '');
+  const error = validateAccount(username, password);
+
+  if (error) {
+    sendJson(res, 400, { error });
+    return;
+  }
+
+  const db = await readDb();
+  const key = getUserKey(username);
+
+  if (db.accounts[key]) {
+    sendJson(res, 409, { error: 'That username is already registered.' });
+    return;
+  }
+
+  db.accounts[key] = {
+    username,
+    password,
+    createdAt: Date.now(),
+  };
+  db.profiles[key] = db.profiles[key] || getDefaultProfile(username);
+  await writeDb(db);
+  sendJson(res, 200, { username, state: publicState(db) });
+}
+
+async function handleLogin(body, res) {
+  const username = sanitizeUsername(body?.username);
+  const password = String(body?.password ?? '');
+  const db = await readDb();
+  const account = db.accounts[getUserKey(username)];
+
+  if (!username || !password) {
+    sendJson(res, 400, { error: 'Type a username and password first.' });
+    return;
+  }
+
+  if (!account || account.password !== password) {
+    sendJson(res, 401, { error: 'Username or password is wrong.' });
+    return;
+  }
+
+  sendJson(res, 200, { username: account.username, state: publicState(db) });
+}
+
+async function handleProfile(body, res) {
+  const username = sanitizeUsername(body?.username);
+  const db = await readDb();
+  const key = getUserKey(username);
+
+  if (!db.accounts[key]) {
+    sendJson(res, 404, { error: 'Register or login before saving a public page.' });
+    return;
+  }
+
+  db.profiles[key] = sanitizeProfile(body?.profile, db.accounts[key].username);
+  await writeDb(db);
+  sendJson(res, 200, { username: db.accounts[key].username, state: publicState(db) });
+}
+
+async function handleFollow(body, res) {
+  const follower = getUserKey(body?.follower);
+  const target = getUserKey(body?.target);
+  const db = await readDb();
+
+  if (!db.accounts[follower]) {
+    sendJson(res, 404, { error: 'Login before following people.' });
+    return;
+  }
+
+  if (!db.accounts[target]) {
+    sendJson(res, 404, { error: 'That account does not exist.' });
+    return;
+  }
+
+  if (follower === target) {
+    sendJson(res, 400, { error: 'You cannot follow yourself.' });
+    return;
+  }
+
+  const following = body?.following !== false;
+  const current = new Set(db.follows[follower] || []);
+
+  if (following) {
+    current.add(target);
+  } else {
+    current.delete(target);
+  }
+
+  db.follows[follower] = [...current].filter((targetKey) => db.accounts[targetKey]);
+  await writeDb(db);
+  sendJson(res, 200, publicState(db));
+}
+
+async function handleComment(body, res) {
+  const text = String(body?.text ?? '').trim().replace(/\s+/g, ' ').slice(0, 180);
+
+  if (!text) {
+    sendJson(res, 400, { error: 'Type a comment first.' });
+    return;
+  }
+
+  const db = await readDb();
+  const authorKey = getUserKey(body?.author);
+  const author = db.accounts[authorKey]?.username || sanitizeUsername(body?.author) || 'Guest';
+
+  db.comments.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    author,
+    text,
+    createdAt: Date.now(),
+  });
+  db.comments = db.comments.slice(0, commentsLimit);
+  await writeDb(db);
+  sendJson(res, 200, publicState(db));
+}
+
+async function handleForumThread(body, res) {
+  const title = String(body?.title ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
+  const threadBody = String(body?.body ?? '').trim().replace(/\s+/g, ' ').slice(0, 220);
+
+  if (!title || !threadBody) {
+    sendJson(res, 400, { error: 'Type a title and post first.' });
+    return;
+  }
+
+  const db = await readDb();
+  const authorKey = getUserKey(body?.author);
+  const author = db.accounts[authorKey]?.username || sanitizeUsername(body?.author) || 'Guest';
+
+  db.forumThreads.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title,
+    body: threadBody,
+    author,
+    createdAt: Date.now(),
+  });
+  db.forumThreads = db.forumThreads.slice(0, forumThreadsLimit);
+  await writeDb(db);
+  sendJson(res, 200, publicState(db));
+}
+
+async function handleMessagesList(url, res) {
+  const username = sanitizeUsername(url.searchParams.get('username'));
+  const db = await readDb();
+  const userKey = getUserKey(username);
+
+  if (!db.accounts[userKey]) {
+    sendJson(res, 404, { error: 'Login before reading messages.' });
+    return;
+  }
+
+  sendJson(res, 200, { messages: messagesForUser(db, userKey) });
+}
+
+async function handleMessage(body, res) {
+  const db = await readDb();
+  const message = sanitizeMessage(body, db);
+
+  if (!message) {
+    sendJson(res, 400, { error: 'Pick a member and type a subject and message.' });
+    return;
+  }
+
+  const fromKey = getUserKey(message.from);
+  const toKey = getUserKey(message.to);
+
+  if (!db.accounts[fromKey]) {
+    sendJson(res, 404, { error: 'Login before sending messages.' });
+    return;
+  }
+
+  if (!db.accounts[toKey]) {
+    sendJson(res, 404, { error: 'That member does not exist.' });
+    return;
+  }
+
+  if (fromKey === toKey) {
+    sendJson(res, 400, { error: 'You cannot message yourself.' });
+    return;
+  }
+
+  db.messages.unshift(message);
+  db.messages = db.messages.slice(0, messagesLimit);
+  await writeDb(db);
+  sendJson(res, 200, { messages: messagesForUser(db, fromKey) });
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+
+  for await (const chunk of req) {
+    chunks.push(chunk);
+  }
+
+  const raw = Buffer.concat(chunks).toString('utf8');
+  if (!raw) return {};
+
+  return JSON.parse(raw);
+}
+
+async function readDb() {
+  try {
+    const raw = await readFile(dbFile, 'utf8');
+    return normalizeDb(JSON.parse(raw));
+  } catch {
+    return createDb();
+  }
+}
+
+async function writeDb(db) {
+  const normalized = normalizeDb(db);
+  await mkdir(dirname(dbFile), { recursive: true });
+  const tempFile = `${dbFile}.tmp`;
+  await writeFile(tempFile, `${JSON.stringify(normalized, null, 2)}\n`);
+  await rename(tempFile, dbFile);
+}
+
+function createDb() {
+  return {
+    accounts: {},
+    profiles: {},
+    follows: {},
+    comments: [],
+    forumThreads: [],
+    messages: [],
+  };
+}
+
+function normalizeDb(db) {
+  return {
+    accounts: db?.accounts && typeof db.accounts === 'object' ? db.accounts : {},
+    profiles: db?.profiles && typeof db.profiles === 'object' ? db.profiles : {},
+    follows: db?.follows && typeof db.follows === 'object' ? db.follows : {},
+    comments: Array.isArray(db?.comments) ? db.comments.slice(0, commentsLimit) : [],
+    forumThreads: Array.isArray(db?.forumThreads) ? db.forumThreads.slice(0, forumThreadsLimit) : [],
+    messages: Array.isArray(db?.messages) ? db.messages.slice(0, messagesLimit) : [],
+  };
+}
+
+function publicState(db) {
+  const followers = countFollowers(db.follows);
+  const people = Object.entries(db.accounts)
+    .map(([key, account]) => ({
+      username: account.username,
+      createdAt: account.createdAt || Date.now(),
+      profile: db.profiles[key] || getDefaultProfile(account.username),
+      followersCount: followers[key] || 0,
+      followingCount: Array.isArray(db.follows[key]) ? db.follows[key].length : 0,
+    }))
+    .sort((a, b) => a.username.localeCompare(b.username));
+
+  return {
+    people,
+    comments: db.comments.slice(0, commentsLimit),
+    forumThreads: db.forumThreads.slice(0, forumThreadsLimit),
+    follows: db.follows,
+    serverTime: Date.now(),
+  };
+}
+
+function countFollowers(follows) {
+  const counts = {};
+
+  for (const targets of Object.values(follows)) {
+    if (!Array.isArray(targets)) continue;
+
+    for (const target of targets) {
+      counts[target] = (counts[target] || 0) + 1;
+    }
+  }
+
+  return counts;
+}
+
+function getDefaultProfile(username) {
+  return {
+    username,
+    displayName: username,
+    tagline: 'Objects have started acting strange.',
+    about: 'This Objexx page has not been edited yet.',
+    object: 'Pen',
+    color: 'Classic Blue',
+    updatedAt: Date.now(),
+  };
+}
+
+function sanitizeProfile(profile, username) {
+  return {
+    username,
+    displayName: String(profile?.displayName || username).trim().replace(/\s+/g, ' ').slice(0, 20) || username,
+    tagline: String(profile?.tagline || 'Objects have started acting strange.')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 64),
+    about: String(profile?.about || 'This Objexx page has not been edited yet.')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 240),
+    object: favoriteObjects.includes(profile?.object)
+      ? profile.object
+      : 'Pen',
+    color: ['Classic Blue', 'Brick Red', 'Grass Green', 'Quiet Gray'].includes(profile?.color)
+      ? profile.color
+      : 'Classic Blue',
+    updatedAt: Number(profile?.updatedAt) || Date.now(),
+  };
+}
+
+function isEditedProfile(profile, username) {
+  return !isDefaultProfile(profile, username);
+}
+
+function isDefaultProfile(profile, username) {
+  const defaults = getDefaultProfile(username);
+
+  return (
+    String(profile?.displayName || '') === defaults.displayName &&
+    String(profile?.tagline || '') === defaults.tagline &&
+    String(profile?.about || '') === defaults.about &&
+    String(profile?.object || '') === defaults.object &&
+    String(profile?.color || '') === defaults.color
+  );
+}
+
+function sanitizeComment(comment) {
+  const text = String(comment?.text ?? '').trim().replace(/\s+/g, ' ').slice(0, 180);
+  if (!text) return null;
+
+  return {
+    id: String(comment?.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+    author: sanitizeUsername(comment?.author) || 'Guest',
+    text,
+    createdAt: Number(comment?.createdAt) || Date.now(),
+  };
+}
+
+function sanitizeForumThread(thread) {
+  const title = String(thread?.title ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
+  const body = String(thread?.body ?? '').trim().replace(/\s+/g, ' ').slice(0, 220);
+  if (!title || !body) return null;
+
+  return {
+    id: String(thread?.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+    title,
+    body,
+    author: sanitizeUsername(thread?.author) || 'Guest',
+    createdAt: Number(thread?.createdAt) || Date.now(),
+  };
+}
+
+function sanitizeMessage(message, db) {
+  const fromKey = getUserKey(message?.from);
+  const toKey = getUserKey(message?.to);
+  const subject = String(message?.subject ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
+  const body = String(message?.body ?? '').trim().replace(/\s+/g, ' ').slice(0, 220);
+  const from = db?.accounts?.[fromKey]?.username || sanitizeUsername(message?.from);
+  const to = db?.accounts?.[toKey]?.username || sanitizeUsername(message?.to);
+
+  if (!from || !to || !subject || !body) return null;
+
+  return {
+    id: String(message?.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+    from,
+    to,
+    subject,
+    body,
+    createdAt: Number(message?.createdAt) || Date.now(),
+  };
+}
+
+function messagesForUser(db, userKey) {
+  return db.messages
+    .filter((message) => getUserKey(message.from) === userKey || getUserKey(message.to) === userKey)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, messagesLimit);
+}
+
+function validateAccount(username, password) {
+  if (!username || !password) return 'Type a username and password first.';
+  if (username.length < 3 || username.length > 16) return 'Username must be 3-16 characters.';
+  if (!/^[a-z0-9_]+$/i.test(username)) return 'Use letters, numbers, or underscores.';
+  if (password.length < 4) return 'Password must be at least 4 characters.';
+  return '';
+}
+
+function sanitizeUsername(value) {
+  return String(value ?? '').trim().replace(/\s+/g, '_').slice(0, 16);
+}
+
+function getUserKey(username) {
+  return sanitizeUsername(username).toLowerCase();
+}
+
+function sendJson(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(status === 204 ? '' : JSON.stringify(payload));
+}

@@ -1,0 +1,22 @@
+# Dependencies and generated output
+node_modules/
+dist/
+.verify/
+coverage/
+playwright-report/
+test-results/
+*.log
+
+# Local-only prototype data. Never commit credentials, sessions, or user content.
+.objexx-data/
+OBJEXX_HANDOFF.md
+.env
+.env.*
+!.env.example
+*.local
+*.tmp
+
+# Project media is kept local until its author, source, and redistribution
+# rights are recorded in docs/ASSET_REGISTER.md.
+public/assets/*
+!public/assets/.gitkeep
