@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-08-14 — Put van throttle and brake on controller triggers
+
+- **Changed:** Right trigger now accelerates the van, left trigger brakes and reverses, and the left stick's horizontal axis only steers. Corrected the van-specific steering sign so right input turns right instead of being inverted, added a small trigger deadzone, and added vehicle-specific control hints to the game menu.
+- **Why:** The left stick's vertical axis made throttle feel inverted and did not match normal driving controls.
+- **Validation:** `npm run build` passed on 2026-08-14 with the existing large-bundle warning. A simulated standard Gamepad API controller verified RT `0.8` produced acceleration `0.787`, LT `0.7` produced braking `0.681`, and right/left stick input preserved positive/negative steering values. Browser check found no Vite overlay or application console error. Physical controller feel still needs a hardware check.
+- **Learned:** Standard gamepads expose left/right triggers as analog buttons 6/7; applying their values directly avoids the vertical-stick sign inversion while preserving walking controls.
+- **Next:** Test acceleration, braking/reverse, and steering feel on a physical controller and tune the deadzone or response only if hardware feedback calls for it.
+
 ## 2026-08-14 — Add a local drivable city van
 
 - **Changed:** Added the supplied FreeSmart Supervan to Objexx City as an ignored local OBJ/MTL asset. Players can approach the driver door, press F (or controller X) to enter, remain visibly posed on a driver-seat anchor, drive with the normal movement axes, collide using the van's oriented footprint, and exit at the first clear point around the van. Also corrected the city spawn camera so it no longer starts inside the Gear Shop wall.

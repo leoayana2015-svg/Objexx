@@ -560,6 +560,8 @@ const gamepadState = {
   moveZ: 0,
   lookX: 0,
   lookY: 0,
+  accelerate: 0,
+  brake: 0,
   sprint: false,
   previousButtons: new Set(),
   pressedButtons: new Set(),
@@ -571,6 +573,7 @@ const gamepadButtons = {
   x: 2,
   y: 3,
   leftBumper: 4,
+  leftTrigger: 6,
   rightTrigger: 7,
   view: 8,
   menu: 9,
@@ -594,6 +597,23 @@ const controlHintSets = {
     ['Jump', 'A'],
     ['Interact', 'X'],
     ['Run', 'Right Trigger'],
+    ['Menu', 'Menu Button'],
+  ],
+};
+const vehicleControlHintSets = {
+  pc: [
+    ['Accelerate / Reverse', 'W / S'],
+    ['Steer', 'A / D'],
+    ['Look', 'Mouse drag or Q / E'],
+    ['Exit Van', 'F'],
+    ['Menu', 'Esc'],
+  ],
+  controller: [
+    ['Accelerate', 'Right Trigger'],
+    ['Brake / Reverse', 'Left Trigger'],
+    ['Steer', 'Left Stick'],
+    ['Look', 'Right Stick'],
+    ['Exit Van', 'X'],
     ['Menu', 'Menu Button'],
   ],
 };
@@ -690,6 +710,9 @@ const debugState = {
   menuOpen: false,
   gamepadConnected: false,
   gamepadId: '',
+  controllerAccelerate: 0,
+  controllerBrake: 0,
+  controllerSteer: 0,
   playerName: 'You',
   character: 'Pen',
   characterId: 'pen',
@@ -2873,7 +2896,12 @@ function bindInput() {
       gamepadState.moveZ = 0;
       gamepadState.lookX = 0;
       gamepadState.lookY = 0;
+      gamepadState.accelerate = 0;
+      gamepadState.brake = 0;
       gamepadState.sprint = false;
+      debugState.controllerAccelerate = 0;
+      debugState.controllerBrake = 0;
+      debugState.controllerSteer = 0;
       updateControllerStatus();
     }
   });
@@ -6062,7 +6090,8 @@ function updateControlModeUi() {
 
   controlHints.replaceChildren();
 
-  for (const [action, input] of controlHintSets[settings.controlMode]) {
+  const activeHintSets = cityVehicle.occupied ? vehicleControlHintSets : controlHintSets;
+  for (const [action, input] of activeHintSets[settings.controlMode]) {
     const term = document.createElement('dt');
     const detail = document.createElement('dd');
     term.textContent = action;
@@ -6556,7 +6585,12 @@ function updateGamepad() {
       gamepadState.moveZ = 0;
       gamepadState.lookX = 0;
       gamepadState.lookY = 0;
+      gamepadState.accelerate = 0;
+      gamepadState.brake = 0;
       gamepadState.sprint = false;
+      debugState.controllerAccelerate = 0;
+      debugState.controllerBrake = 0;
+      debugState.controllerSteer = 0;
       gamepadState.previousButtons.clear();
       gamepadState.pressedButtons.clear();
       gamepadState.justPressedButtons.clear();
@@ -6586,8 +6620,13 @@ function updateGamepad() {
   gamepadState.moveZ = -applyStickDeadzone(gamepad.axes[1] ?? 0);
   gamepadState.lookX = applyStickDeadzone(gamepad.axes[2] ?? 0, 0.16);
   gamepadState.lookY = applyStickDeadzone(gamepad.axes[3] ?? 0, 0.16);
+  gamepadState.accelerate = getGamepadButtonValue(gamepad.buttons[gamepadButtons.rightTrigger]);
+  gamepadState.brake = getGamepadButtonValue(gamepad.buttons[gamepadButtons.leftTrigger]);
   gamepadState.sprint =
     pressedButtons.has(gamepadButtons.rightTrigger) || pressedButtons.has(gamepadButtons.leftBumper);
+  debugState.controllerAccelerate = gamepadState.accelerate;
+  debugState.controllerBrake = gamepadState.brake;
+  debugState.controllerSteer = gamepadState.moveX;
 
   if (!wasConnected) {
     if (settings.autoControlMode) {
@@ -6619,6 +6658,13 @@ function getActiveGamepad() {
 
 function isGamepadButtonDown(button) {
   return Boolean(button?.pressed || button?.value > 0.5);
+}
+
+function getGamepadButtonValue(button) {
+  const value = THREE.MathUtils.clamp(Number(button?.value) || (button?.pressed ? 1 : 0), 0, 1);
+  const deadzone = 0.06;
+  if (value <= deadzone) return 0;
+  return (value - deadzone) / (1 - deadzone);
 }
 
 function applyStickDeadzone(value, deadzone = 0.18) {
@@ -7069,6 +7115,7 @@ function enterCityVehicle() {
   debugState.velocity = player.velocity.toArray();
   debugState.grounded = true;
   updateEquippedGearVisibility();
+  updateControlModeUi();
   updateCityVehicleDebug();
   updateDoorPrompt();
 }
@@ -7099,6 +7146,7 @@ function exitCityVehicle(options = {}) {
   debugState.velocity = player.velocity.toArray();
   debugState.grounded = true;
   updateEquippedGearVisibility();
+  updateControlModeUi();
   updateCityVehicleDebug();
   updateDoorPrompt();
 }
@@ -7369,7 +7417,8 @@ function updateCityVehicle(dt) {
     1,
   );
   const throttle = THREE.MathUtils.clamp(
-    keyboardThrottle + (controllerControlsActive ? gamepadState.moveZ : 0),
+    keyboardThrottle +
+      (controllerControlsActive ? gamepadState.accelerate - gamepadState.brake : 0),
     -1,
     1,
   );
@@ -7390,7 +7439,7 @@ function updateCityVehicle(dt) {
   );
   if (speedRatio > 0.01) {
     const reverseDirection = cityVehicle.speed < 0 ? -1 : 1;
-    cityVehicle.heading += steering * reverseDirection * THREE.MathUtils.lerp(0.55, 1.45, speedRatio) * dt;
+    cityVehicle.heading -= steering * reverseDirection * THREE.MathUtils.lerp(0.55, 1.45, speedRatio) * dt;
   }
 
   cityVehicle.root.rotation.y = cityVehicle.heading;
