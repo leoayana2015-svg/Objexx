@@ -24,6 +24,7 @@ Then exercise the changed flow in a browser. Useful checks include:
 - keyboard/controller movement after movement changes;
 - account/profile/social flows after UI or API changes;
 - city and neighborhood transitions after world changes;
+- vehicle enter, visible seated character, forward/reverse, steering, collision, and exit after vehicle changes;
 - desktop and narrow/mobile layouts after layout changes.
 
 Record the exact scenario and result in `docs/WORKLOG.md`. Store screenshots only when they help review a specific change, and do not commit screenshots that could contain user data.

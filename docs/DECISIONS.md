@@ -7,3 +7,11 @@
 **Why:** The local data may contain plaintext test passwords and user-generated content. The existing media bundle has no recorded redistribution rights. Publishing either would create avoidable privacy and legal risk.
 
 **Consequence:** The public code can build, but a full local visual experience requires approved replacement assets. Asset approval is now a prerequisite for a complete public demo.
+
+## 2026-08-14 — Keep the supplied Supervan model local-only
+
+**Decision:** Implement the city vehicle behavior in source code, but keep the exported OBJ/MTL model inside the ignored local asset area until its creator, source, license, and redistribution rights are verified.
+
+**Why:** The user-supplied archive is sufficient for local prototyping but contains no attribution or license evidence. It also names a recognizable third-party property and refers to missing external texture files.
+
+**Consequence:** This machine can show and drive the supplied van. A fresh public checkout still builds, but the van cannot load until an approved local asset is supplied at the documented path. Driving is local-player behavior only; multiplayer vehicle synchronization is a separate future slice.

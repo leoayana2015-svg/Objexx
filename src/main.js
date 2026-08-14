@@ -217,6 +217,7 @@ const forumStorageKey = 'objexx.forum.v1';
 const messagesStorageKey = 'objexx.messages.v1';
 const shopStoragePrefix = 'objexx.shop.v1.';
 const musicStorageKey = 'objexx.music.v1';
+const supervanAssetPath = '/assets/vehicles/freesmart-supervan/';
 const speechLifetime = 5200;
 const chatHistoryLimit = 40;
 const waveDuration = 0.68;
@@ -266,7 +267,7 @@ const places = {
     id: 'city',
     name: 'Objexx City',
     spawn: new THREE.Vector3(-31, 0, -94.4),
-    yaw: Math.PI,
+    yaw: 0,
     pitch: 0.24,
     bounds: {
       minX: -88,
@@ -607,6 +608,7 @@ const world = {
   activeDoor: null,
   activeShop: null,
   activeRemoteId: null,
+  activeVehicle: null,
   insideHouseId: null,
 };
 
@@ -635,6 +637,24 @@ const player = {
   walkBlend: 0,
   waveTime: 0,
   loaded: false,
+};
+
+const cityVehicle = {
+  id: 'freesmart-supervan',
+  name: 'FreeSmart Supervan',
+  root: new THREE.Group(),
+  model: null,
+  driverSeat: new THREE.Object3D(),
+  loaded: false,
+  loadError: '',
+  occupied: false,
+  speed: 0,
+  heading: 0,
+  interactionRadius: 3.1,
+  collisionHalfWidth: 2.3,
+  collisionHalfLength: 4.55,
+  maxForwardSpeed: 12,
+  maxReverseSpeed: 4.5,
 };
 
 const gearState = {
@@ -682,6 +702,16 @@ const debugState = {
   remotePlayersCount: 0,
   onlinePlayersCount: 1,
   activeRemote: null,
+  activeVehicle: null,
+  vanLoaded: false,
+  vanLoadError: '',
+  vanVisible: false,
+  vanPosition: [0, 0, 0],
+  vanYaw: 0,
+  driving: false,
+  vehicleSpeed: 0,
+  driverSeatPosition: [0, 0, 0],
+  driverSeatDistance: null,
   remoteWaveHelpersVisible: 0,
   visibleInteriorRooms: 0,
   musicEnabled: settings.musicEnabled,
@@ -723,6 +753,11 @@ const scratch = {
   cameraFacing: new THREE.Vector3(),
   viewDirection: new THREE.Vector3(),
   collisionPoint: new THREE.Vector2(),
+  vehicleForward: new THREE.Vector3(),
+  vehicleDoor: new THREE.Vector3(),
+  vehicleExit: new THREE.Vector3(),
+  driverSeat: new THREE.Vector3(),
+  driverSeatQuaternion: new THREE.Quaternion(),
 };
 
 setupLights();
@@ -1394,6 +1429,73 @@ function createCityMap(cityGroup, interiorsGroup) {
   ]) {
     cityGroup.add(createLowPolyTree(...tree));
   }
+
+  createCityVehicle(cityGroup);
+}
+
+function createCityVehicle(cityGroup) {
+  cityVehicle.root.name = cityVehicle.name;
+  cityVehicle.root.position.set(-18, 0.08, -116);
+  cityVehicle.root.rotation.y = 0.18;
+  cityVehicle.heading = cityVehicle.root.rotation.y;
+
+  cityVehicle.driverSeat.name = 'Supervan Driver Seat';
+  cityVehicle.driverSeat.position.set(0.68, 0.42, 1.52);
+  cityVehicle.root.add(cityVehicle.driverSeat);
+
+  const cabinLight = new THREE.PointLight(0xfff1da, 18, 6, 2);
+  cabinLight.name = 'Supervan Cabin Light';
+  cabinLight.position.set(0.55, 2.7, 1.25);
+  cabinLight.castShadow = false;
+  cityVehicle.root.add(cabinLight);
+  cityGroup.add(cityVehicle.root);
+  updateCityVehicleDebug();
+
+  loadCityVehicleModel().catch((error) => {
+    cityVehicle.loadError = error.message || String(error);
+    debugState.vanLoadError = cityVehicle.loadError;
+    console.error('Failed to load the local FreeSmart Supervan model:', error);
+  });
+}
+
+async function loadCityVehicleModel() {
+  const mtlLoader = new MTLLoader();
+  mtlLoader.setPath(supervanAssetPath);
+  mtlLoader.setResourcePath(supervanAssetPath);
+  const materials = await mtlLoader.loadAsync('supervan-test.mtl');
+  materials.preload();
+
+  for (const material of Object.values(materials.materials || {})) {
+    if (material.name === 'Window') {
+      material.transparent = true;
+      material.opacity = 0.2;
+      material.depthWrite = false;
+    }
+  }
+
+  const objLoader = new OBJLoader();
+  objLoader.setPath(supervanAssetPath);
+  objLoader.setMaterials(materials);
+  const model = await objLoader.loadAsync('supervan-test.obj');
+  const box = new THREE.Box3().setFromObject(model);
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+
+  model.name = 'FreeSmart Supervan Model';
+  model.position.set(-center.x, -box.min.y, -center.z);
+  model.traverse((object) => {
+    if (!object.isMesh) return;
+    const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
+    const isWindow = objectMaterials.some((material) => material?.name === 'Window');
+    object.castShadow = !isWindow;
+    object.receiveShadow = true;
+  });
+
+  cityVehicle.root.add(model);
+  cityVehicle.model = model;
+  cityVehicle.loaded = true;
+  cityVehicle.loadError = '';
+  updateCityVehicleDebug();
 }
 
 function createCityBuilding({
@@ -3864,7 +3966,8 @@ function updateEquippedGearVisibility() {
     gearState.equippedItemId &&
       gearState.model &&
       !document.body.classList.contains('home-active') &&
-      !world.insideHouseId,
+      !world.insideHouseId &&
+      !cityVehicle.occupied,
   );
 }
 
@@ -5769,6 +5872,10 @@ function stopWorldMusic(reset = true) {
 }
 
 function setActivePlace(placeId = 'neighborhood') {
+  if (cityVehicle.occupied) {
+    exitCityVehicle({ placeBesideVan: false });
+  }
+
   const place = places[placeId] || places.neighborhood;
 
   activePlaceId = place.id;
@@ -5778,6 +5885,7 @@ function setActivePlace(placeId = 'neighborhood') {
   world.activeDoor = null;
   world.activeShop = null;
   world.activeRemoteId = null;
+  world.activeVehicle = null;
   world.yaw = place.yaw;
   world.pitch = place.pitch;
   world.cameraSnap = true;
@@ -5791,6 +5899,7 @@ function setActivePlace(placeId = 'neighborhood') {
   updateInteriorVisibility();
   updateCameraMode();
   updateDoorPrompt();
+  updateCityVehicleDebug();
   playWorldMusic(false);
 }
 
@@ -5815,9 +5924,15 @@ function enterGame(placeId = 'neighborhood') {
 }
 
 function returnHome() {
+  if (cityVehicle.occupied) {
+    exitCityVehicle({ placeBesideVan: false });
+  }
+
   document.body.classList.add('home-active');
   document.body.classList.remove('game-active');
   debugState.homeActive = true;
+  world.activeVehicle = null;
+  debugState.activeVehicle = null;
   keys.clear();
   stopPlayerMotion();
   stopWorldMusic();
@@ -5827,6 +5942,7 @@ function returnHome() {
   setCityShopMenuOpen(false);
   chatInput.blur();
   hideBlueberrySpeech();
+  updateCityVehicleDebug();
   playPageMusic();
   resize();
 }
@@ -6413,6 +6529,7 @@ function animate() {
   updateEquippedGearVisibility();
   updateEquippedGearAnimation(dt);
   updateDoorPrompt();
+  updateCityVehicleDebug();
   updateSpeechBubbles();
   updateBlueberrySpeechBubble();
   renderShopPreview(dt);
@@ -6422,6 +6539,9 @@ function animate() {
 
 function stopPlayerMotion() {
   player.velocity.set(0, 0, 0);
+  if (cityVehicle.occupied) {
+    cityVehicle.speed = 0;
+  }
   debugState.velocity = player.velocity.toArray();
 }
 
@@ -6764,6 +6884,32 @@ function updateActiveDoor() {
   debugState.insideHouseId = world.insideHouseId;
 }
 
+function updateActiveVehicle() {
+  let activeVehicle = null;
+
+  if (cityVehicle.occupied) {
+    activeVehicle = cityVehicle;
+  } else if (
+    !document.body.classList.contains('home-active') &&
+    activePlaceId === 'city' &&
+    !world.insideHouseId &&
+    cityVehicle.loaded
+  ) {
+    getCityVehicleDoorPosition(scratch.vehicleDoor);
+    const distance = Math.hypot(
+      player.root.position.x - scratch.vehicleDoor.x,
+      player.root.position.z - scratch.vehicleDoor.z,
+    );
+
+    if (distance < cityVehicle.interactionRadius) {
+      activeVehicle = cityVehicle;
+    }
+  }
+
+  world.activeVehicle = activeVehicle;
+  debugState.activeVehicle = activeVehicle?.id || null;
+}
+
 function updateActiveShop() {
   let closestShop = null;
   let closestDistance = Infinity;
@@ -6787,12 +6933,15 @@ function updateActiveShop() {
 function updateDoorPrompt() {
   updateActiveDoor();
   updateActiveShop();
+  updateActiveVehicle();
   updateActiveRemote();
 
   const activeRemote = remotePlayers.get(world.activeRemoteId);
-  const promptLabel = world.activeDoor
-    ? getDoorPromptLabel(world.activeDoor)
-    : getShopPromptLabel() || getGearPromptLabel() || getRemotePromptLabel(activeRemote);
+  const promptLabel = cityVehicle.occupied
+    ? getVehiclePromptLabel()
+    : world.activeDoor
+      ? getDoorPromptLabel(world.activeDoor)
+      : getVehiclePromptLabel() || getShopPromptLabel() || getGearPromptLabel() || getRemotePromptLabel(activeRemote);
 
   if (!promptLabel) {
     doorPrompt.classList.remove('visible');
@@ -6809,6 +6958,17 @@ function updateDoorPrompt() {
   }
 
   doorPrompt.classList.add('visible');
+}
+
+function getVehiclePromptLabel() {
+  if (!world.activeVehicle) return '';
+
+  const actionText = cityVehicle.occupied ? 'Exit Van' : 'Drive Van';
+  if (settings.controlMode === 'controller') {
+    return `Press X Button to ${actionText}`;
+  }
+
+  return `Press F to ${actionText}`;
 }
 
 function getDoorPromptLabel(door) {
@@ -6859,10 +7019,21 @@ function getGearPromptLabel() {
 }
 
 function useActiveDoorOrRemote() {
+  updateActiveVehicle();
+  if (cityVehicle.occupied) {
+    exitCityVehicle();
+    return;
+  }
+
   updateActiveDoor();
 
   if (world.activeDoor) {
     useActiveDoor();
+    return;
+  }
+
+  if (world.activeVehicle) {
+    enterCityVehicle();
     return;
   }
 
@@ -6878,6 +7049,58 @@ function useActiveDoorOrRemote() {
 
   updateActiveRemote();
   useActiveRemote();
+}
+
+function enterCityVehicle() {
+  if (!cityVehicle.loaded || cityVehicle.occupied || activePlaceId !== 'city' || world.insideHouseId) return;
+
+  cityVehicle.occupied = true;
+  cityVehicle.speed = 0;
+  cityVehicle.heading = cityVehicle.root.rotation.y;
+  player.velocity.set(0, 0, 0);
+  player.jumpQueued = false;
+  player.jumpY = 0;
+  player.verticalVelocity = 0;
+  player.grounded = true;
+  world.activeVehicle = cityVehicle;
+  world.cameraSnap = true;
+  syncPlayerToCityVehicle();
+  debugState.position = player.root.position.toArray();
+  debugState.velocity = player.velocity.toArray();
+  debugState.grounded = true;
+  updateEquippedGearVisibility();
+  updateCityVehicleDebug();
+  updateDoorPrompt();
+}
+
+function exitCityVehicle(options = {}) {
+  if (!cityVehicle.occupied) return;
+
+  const placeBesideVan = options.placeBesideVan !== false;
+  cityVehicle.occupied = false;
+  cityVehicle.speed = 0;
+
+  if (placeBesideVan) {
+    getCityVehicleExitPosition(scratch.vehicleExit);
+    player.root.position.set(scratch.vehicleExit.x, player.groundedY, scratch.vehicleExit.z);
+    resolvePlayerCollisions();
+  }
+
+  player.root.rotation.y = cityVehicle.root.rotation.y;
+  player.velocity.set(0, 0, 0);
+  player.jumpY = 0;
+  player.verticalVelocity = 0;
+  player.grounded = true;
+  player.pivot.position.set(0, 0, 0);
+  player.pivot.rotation.set(0, 0, 0);
+  world.activeVehicle = null;
+  world.cameraSnap = true;
+  debugState.position = player.root.position.toArray();
+  debugState.velocity = player.velocity.toArray();
+  debugState.grounded = true;
+  updateEquippedGearVisibility();
+  updateCityVehicleDebug();
+  updateDoorPrompt();
 }
 
 function useActiveDoor() {
@@ -6943,6 +7166,35 @@ function resolvePlayerCollisions() {
     if (collider.placeId && collider.placeId !== activePlaceId) continue;
     resolveHouseCollider(collider, radius);
   }
+
+  if (activePlaceId === 'city' && cityVehicle.loaded && !cityVehicle.occupied) {
+    resolveParkedVehicleCollision(radius);
+  }
+}
+
+function resolveParkedVehicleCollision(playerRadius) {
+  const dx = player.root.position.x - cityVehicle.root.position.x;
+  const dz = player.root.position.z - cityVehicle.root.position.z;
+  const cos = Math.cos(cityVehicle.root.rotation.y);
+  const sin = Math.sin(cityVehicle.root.rotation.y);
+  let localX = dx * cos - dz * sin;
+  let localZ = dx * sin + dz * cos;
+  const expandedX = cityVehicle.collisionHalfWidth + playerRadius;
+  const expandedZ = cityVehicle.collisionHalfLength + playerRadius;
+
+  if (Math.abs(localX) > expandedX || Math.abs(localZ) > expandedZ) return;
+
+  const overlapX = expandedX - Math.abs(localX);
+  const overlapZ = expandedZ - Math.abs(localZ);
+  if (overlapX < overlapZ) {
+    localX += Math.sign(localX || 1) * overlapX;
+  } else {
+    localZ += Math.sign(localZ || 1) * overlapZ;
+  }
+
+  player.root.position.x = cityVehicle.root.position.x + localX * cos + localZ * sin;
+  player.root.position.z = cityVehicle.root.position.z - localX * sin + localZ * cos;
+  player.velocity.multiplyScalar(0.2);
 }
 
 function resolveHouseCollider(collider, radius) {
@@ -6985,6 +7237,11 @@ function resolveBoundsCollider(collider, radius) {
 }
 
 function updatePlayer(dt) {
+  if (cityVehicle.occupied) {
+    updateCityVehicle(dt);
+    return;
+  }
+
   if (world.insideHouseId) {
     getFirstPersonDirection(scratch.cameraFacing);
   } else {
@@ -7093,6 +7350,229 @@ function updatePlayer(dt) {
   debugState.position = player.root.position.toArray();
   debugState.velocity = player.velocity.toArray();
   debugState.grounded = player.grounded;
+}
+
+function updateCityVehicle(dt) {
+  const pcControlsActive = settings.controlMode === 'pc';
+  const controllerControlsActive = settings.controlMode === 'controller' && gamepadState.connected;
+  const keyboardSteering = pcControlsActive
+    ? (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+      (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0)
+    : 0;
+  const keyboardThrottle = pcControlsActive
+    ? (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+      (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0)
+    : 0;
+  const steering = THREE.MathUtils.clamp(
+    keyboardSteering + (controllerControlsActive ? gamepadState.moveX : 0),
+    -1,
+    1,
+  );
+  const throttle = THREE.MathUtils.clamp(
+    keyboardThrottle + (controllerControlsActive ? gamepadState.moveZ : 0),
+    -1,
+    1,
+  );
+  const targetSpeed = throttle >= 0
+    ? throttle * cityVehicle.maxForwardSpeed
+    : throttle * cityVehicle.maxReverseSpeed;
+  const response = Math.abs(throttle) > 0.01 ? 2.7 : 3.8;
+
+  cityVehicle.speed = dampValue(cityVehicle.speed, targetSpeed, response, dt);
+  if (Math.abs(cityVehicle.speed) < 0.025 && Math.abs(throttle) < 0.01) {
+    cityVehicle.speed = 0;
+  }
+
+  const speedRatio = THREE.MathUtils.clamp(
+    Math.abs(cityVehicle.speed) / cityVehicle.maxForwardSpeed,
+    0,
+    1,
+  );
+  if (speedRatio > 0.01) {
+    const reverseDirection = cityVehicle.speed < 0 ? -1 : 1;
+    cityVehicle.heading += steering * reverseDirection * THREE.MathUtils.lerp(0.55, 1.45, speedRatio) * dt;
+  }
+
+  cityVehicle.root.rotation.y = cityVehicle.heading;
+  scratch.vehicleForward.set(Math.sin(cityVehicle.heading), 0, Math.cos(cityVehicle.heading));
+  cityVehicle.root.position.addScaledVector(scratch.vehicleForward, cityVehicle.speed * dt);
+
+  const bounds = places.city.bounds;
+  const headingCos = Math.abs(Math.cos(cityVehicle.heading));
+  const headingSin = Math.abs(Math.sin(cityVehicle.heading));
+  const marginX = headingCos * cityVehicle.collisionHalfWidth + headingSin * cityVehicle.collisionHalfLength;
+  const marginZ = headingSin * cityVehicle.collisionHalfWidth + headingCos * cityVehicle.collisionHalfLength;
+  const nextX = THREE.MathUtils.clamp(cityVehicle.root.position.x, bounds.minX + marginX, bounds.maxX - marginX);
+  const nextZ = THREE.MathUtils.clamp(cityVehicle.root.position.z, bounds.minZ + marginZ, bounds.maxZ - marginZ);
+  if (nextX !== cityVehicle.root.position.x || nextZ !== cityVehicle.root.position.z) {
+    cityVehicle.root.position.x = nextX;
+    cityVehicle.root.position.z = nextZ;
+    cityVehicle.speed *= -0.12;
+  }
+
+  resolveCityVehicleCollisions();
+  syncPlayerToCityVehicle(dt);
+  player.velocity.copy(scratch.vehicleForward).multiplyScalar(cityVehicle.speed);
+  player.lastMove.copy(scratch.vehicleForward);
+  player.walkBlend = 0;
+  player.jumpQueued = false;
+  player.jumpY = 0;
+  player.verticalVelocity = 0;
+  player.grounded = true;
+  debugState.position = player.root.position.toArray();
+  debugState.velocity = player.velocity.toArray();
+  debugState.grounded = true;
+  updateCityVehicleDebug();
+}
+
+function resolveCityVehicleCollisions() {
+  for (const collider of worldColliders) {
+    if (collider.mode !== 'outside' || collider.placeId !== 'city') continue;
+
+    const dx = cityVehicle.root.position.x - collider.x;
+    const dz = cityVehicle.root.position.z - collider.z;
+    const cos = Math.cos(collider.rotation);
+    const sin = Math.sin(collider.rotation);
+    let localX = dx * cos - dz * sin;
+    let localZ = dx * sin + dz * cos;
+    const relativeHeading = cityVehicle.heading - collider.rotation;
+    const relativeCos = Math.abs(Math.cos(relativeHeading));
+    const relativeSin = Math.abs(Math.sin(relativeHeading));
+    const vehicleExtentX =
+      relativeCos * cityVehicle.collisionHalfWidth + relativeSin * cityVehicle.collisionHalfLength;
+    const vehicleExtentZ =
+      relativeSin * cityVehicle.collisionHalfWidth + relativeCos * cityVehicle.collisionHalfLength;
+    const expandedX = collider.halfX + vehicleExtentX;
+    const expandedZ = collider.halfZ + vehicleExtentZ;
+
+    if (Math.abs(localX) > expandedX || Math.abs(localZ) > expandedZ) continue;
+
+    const overlapX = expandedX - Math.abs(localX);
+    const overlapZ = expandedZ - Math.abs(localZ);
+    if (overlapX < overlapZ) {
+      localX += Math.sign(localX || 1) * overlapX;
+    } else {
+      localZ += Math.sign(localZ || 1) * overlapZ;
+    }
+
+    cityVehicle.root.position.x = collider.x + localX * cos + localZ * sin;
+    cityVehicle.root.position.z = collider.z - localX * sin + localZ * cos;
+    cityVehicle.speed *= -0.12;
+  }
+}
+
+function syncPlayerToCityVehicle(dt = 1 / 30) {
+  cityVehicle.driverSeat.getWorldPosition(scratch.driverSeat);
+  cityVehicle.driverSeat.getWorldQuaternion(scratch.driverSeatQuaternion);
+  player.root.position.copy(scratch.driverSeat);
+  player.root.quaternion.copy(scratch.driverSeatQuaternion);
+  player.pivot.position.set(0, 0, 0);
+  player.pivot.rotation.set(0, 0, 0);
+  animateSeatedPlayer(dt);
+}
+
+function animateSeatedPlayer(dt) {
+  if (!player.parts) return;
+
+  dampRotation(player.parts.leftArm, -0.68, 0.1, 0.34, 20, dt);
+  dampRotation(player.parts.rightArm, -0.68, -0.1, -0.34, 20, dt);
+  dampRotation(player.parts.leftLeg, -1.15, 0, 0.12, 20, dt);
+  dampRotation(player.parts.rightLeg, -1.15, 0, -0.12, 20, dt);
+  if (player.parts.waveHelper) {
+    player.parts.waveHelper.visible = false;
+  }
+
+  debugState.limbs = {
+    leftArmX: player.parts.leftArm.rotation.x,
+    leftArmY: player.parts.leftArm.rotation.y,
+    leftArmZ: player.parts.leftArm.rotation.z,
+    rightArmX: player.parts.rightArm.rotation.x,
+    rightArmY: player.parts.rightArm.rotation.y,
+    rightArmZ: player.parts.rightArm.rotation.z,
+    leftLegX: player.parts.leftLeg.rotation.x,
+    rightLegX: player.parts.rightLeg.rotation.x,
+    waveTime: 0,
+    waveHelperVisible: false,
+    waveHelperZ: 0,
+  };
+}
+
+function getCityVehicleDoorPosition(target) {
+  cityVehicle.root.updateMatrixWorld(true);
+  target.set(2.72, 0, 1.5);
+  return cityVehicle.root.localToWorld(target);
+}
+
+function getCityVehicleExitPosition(target) {
+  cityVehicle.root.updateMatrixWorld(true);
+  const candidates = [
+    [3.45, 0, 1.45],
+    [-3.45, 0, 1.45],
+    [0, 0, 5.75],
+    [0, 0, -5.75],
+  ];
+
+  for (const candidate of candidates) {
+    target.set(...candidate);
+    cityVehicle.root.localToWorld(target);
+    if (isClearCityVehicleExit(target)) return target;
+  }
+
+  target.set(0, 0, -5.75);
+  return cityVehicle.root.localToWorld(target);
+}
+
+function isClearCityVehicleExit(position) {
+  const playerRadius = 0.55;
+  const bounds = places.city.bounds;
+  if (
+    position.x < bounds.minX + playerRadius ||
+    position.x > bounds.maxX - playerRadius ||
+    position.z < bounds.minZ + playerRadius ||
+    position.z > bounds.maxZ - playerRadius
+  ) {
+    return false;
+  }
+
+  for (const collider of worldColliders) {
+    if (collider.mode !== 'outside' || collider.placeId !== 'city') continue;
+
+    const dx = position.x - collider.x;
+    const dz = position.z - collider.z;
+    const cos = Math.cos(collider.rotation);
+    const sin = Math.sin(collider.rotation);
+    const localX = dx * cos - dz * sin;
+    const localZ = dx * sin + dz * cos;
+    if (
+      Math.abs(localX) <= collider.halfX + playerRadius &&
+      Math.abs(localZ) <= collider.halfZ + playerRadius
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function updateCityVehicleDebug() {
+  cityVehicle.root.updateMatrixWorld(true);
+  cityVehicle.driverSeat.getWorldPosition(scratch.driverSeat);
+  debugState.vanLoaded = cityVehicle.loaded;
+  debugState.vanLoadError = cityVehicle.loadError;
+  debugState.vanVisible = Boolean(
+    cityVehicle.loaded &&
+      !document.body.classList.contains('home-active') &&
+      activePlaceId === 'city' &&
+      !world.insideHouseId,
+  );
+  debugState.vanPosition = cityVehicle.root.position.toArray();
+  debugState.vanYaw = cityVehicle.root.rotation.y;
+  debugState.driving = cityVehicle.occupied;
+  debugState.vehicleSpeed = cityVehicle.speed;
+  debugState.driverSeatPosition = scratch.driverSeat.toArray();
+  debugState.driverSeatDistance = cityVehicle.occupied
+    ? player.root.position.distanceTo(scratch.driverSeat)
+    : null;
 }
 
 function animateRig(phase, blend, speedRatio, idleTime, dt, rigPlayer = player) {
@@ -7334,15 +7814,19 @@ function updateCamera(dt) {
     return;
   }
 
-  const distance = world.cameraDistance;
+  const distance = cityVehicle.occupied ? Math.max(world.cameraDistance, 15) : world.cameraDistance;
   const horizontalDistance = Math.cos(world.pitch) * distance;
   scratch.cameraOffset.set(
     Math.sin(world.yaw) * horizontalDistance,
-    world.cameraHeight + Math.sin(world.pitch) * distance,
+    (cityVehicle.occupied ? 5.2 : world.cameraHeight) + Math.sin(world.pitch) * distance,
     Math.cos(world.yaw) * horizontalDistance,
   );
 
-  scratch.cameraTarget.set(player.root.position.x, player.groundedY + 1.55, player.root.position.z);
+  scratch.cameraTarget.set(
+    player.root.position.x,
+    cityVehicle.occupied ? 1.85 : player.groundedY + 1.55,
+    player.root.position.z,
+  );
 
   const desiredCamera = scratch.cameraTarget.clone().add(scratch.cameraOffset);
   if (world.cameraSnap) {

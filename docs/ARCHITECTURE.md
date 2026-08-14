@@ -18,7 +18,7 @@ Three.js world   Browser UI/storage
 
 ## Client
 
-`src/main.js` contains the UI controller and the 3D game. It creates the Three.js scene, models characters/world interactions, handles input, runs local multiplayer behavior, and renders the site pages. It also falls back to browser storage when the development API is unavailable.
+`src/main.js` contains the UI controller and the 3D game. It creates the Three.js scene, models characters/world interactions, handles input, runs local multiplayer behavior, and renders the site pages. The city vehicle is also client-owned: it loads an ignored local OBJ/MTL model, manages enter/exit prompts, copies a driver-seat world transform to the normal player root, and applies local driving/collision movement. It also falls back to browser storage when the development API is unavailable.
 
 ## Development server
 
@@ -30,4 +30,4 @@ Local prototype account data lives outside version control. Never inspect or exp
 
 ## Media boundary
 
-Media is served from `public/assets/` during local development. The public repository excludes that bundle until each file has a documented right to redistribute. Keep code and asset provenance separate so the codebase can remain safe to share.
+Media is served from `public/assets/` during local development. The public repository excludes that bundle until each file has a documented right to redistribute. Code may reference a documented private local path, as the city van does, but it must handle the asset being unavailable and must not move the media across the Git boundary. Keep code and asset provenance separate so the codebase can remain safe to share.
