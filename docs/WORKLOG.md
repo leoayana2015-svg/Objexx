@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-08-15 — Make Supervan steering follow its wheel geometry
+
+- **Changed:** Replaced the van's arcade yaw formula with a rear-axle bicycle model based on its measured 5.695-unit wheelbase. Steering now tightens at parking speeds, softens smoothly at high speed, cannot rotate the van while stopped, reverses correctly, gives the inside and outside front wheels distinct Ackermann angles, and adds subtle outward body roll.
+- **Why:** The old formula rotated the body directly from input and speed direction, so the visible tires and vehicle path disagreed and the van could turn far too sharply just above a stop.
+- **Validation:** `npm run build` passed on 2026-08-15 with the existing large-bundle warning. In the browser, held right steering at rest changed the wheel angles without moving or rotating the van. A clean forward-left arc at speed `11.19` measured a `17.98`-unit radius with the inner wheel at `0.334` radians versus `0.284` outside; reverse-right produced the expected positive yaw rate with negative wheel angles. A simulated analog controller verified partial left-stick steering and right-trigger acceleration use the same model. Driver-seat distance remained `0`, and there were no page, overlay, or application console errors.
+- **Learned:** Advancing the rear axle and deriving yaw from `speed / wheelbase * tan(steering angle)` keeps forward, reverse, tire animation, and body motion consistent without special direction multipliers.
+- **Next:** Test the steering rate and maximum parking angle on a physical controller, then tune only if hands-on feedback calls for it.
+
 ## 2026-08-14 — Use anonymous Supervan credit
 
 - **Changed:** Replaced the Supervan creator's account attribution with **Anonymous** at the creator's request and clarified that all Objexx application source code and project configuration are public.

@@ -674,12 +674,19 @@ const cityVehicle = {
   heading: 0,
   acceleration: 0,
   steeringVisual: 0,
+  turnRate: 0,
+  lateralAcceleration: 0,
   wheelSpin: 0,
   bodyPitch: 0,
   bodyHeave: 0,
+  bodyRoll: 0,
   interactionRadius: 3.1,
   collisionHalfWidth: 2.3,
   collisionHalfLength: 4.55,
+  wheelBase: 5.695318,
+  rearAxleOffset: -3.020791,
+  maxSteeringAngle: 0.52,
+  highSpeedSteeringAngle: 0.3,
   maxForwardSpeed: 12,
   maxReverseSpeed: 4.5,
 };
@@ -742,12 +749,18 @@ const debugState = {
   vehicleSpeed: 0,
   vehicleAcceleration: 0,
   vehicleSteering: 0,
+  vehicleTurnRate: 0,
+  vehicleTurnRadius: null,
+  vehicleLateralAcceleration: 0,
   frontWheelAngle: 0,
+  frontWheelLeftAngle: 0,
+  frontWheelRightAngle: 0,
   wheelSpin: 0,
   wheelRigCount: 0,
   wheelMeshCount: 0,
   vanBodyPitch: 0,
   vanBodyHeave: 0,
+  vanBodyRoll: 0,
   driverSeatPosition: [0, 0, 0],
   driverSeatDistance: null,
   remoteWaveHelpersVisible: 0,
@@ -792,6 +805,8 @@ const scratch = {
   viewDirection: new THREE.Vector3(),
   collisionPoint: new THREE.Vector2(),
   vehicleForward: new THREE.Vector3(),
+  vehicleHeadingForward: new THREE.Vector3(),
+  vehicleRearAxle: new THREE.Vector3(),
   vehiclePreviousPosition: new THREE.Vector3(),
   vehicleTravel: new THREE.Vector3(),
   vehicleDoor: new THREE.Vector3(),
@@ -1545,22 +1560,22 @@ async function loadCityVehicleModel() {
 function rigCityVehicleWheels(model) {
   const wheelSpecs = [
     {
-      name: 'Front Right',
+      name: 'Front Left',
       front: true,
       meshes: ['Circle_Material.002', 'Plane.010_Tire', 'Circle.001_Material.001'],
     },
     {
-      name: 'Rear Right',
+      name: 'Rear Left',
       front: false,
       meshes: ['Circle.002_Material.002', 'Plane.011_Tire', 'Circle.003_Material.001'],
     },
     {
-      name: 'Rear Left',
+      name: 'Rear Right',
       front: false,
       meshes: ['Circle.004_Material.002', 'Plane.012_Tire', 'Circle.005_Material.001'],
     },
     {
-      name: 'Front Left',
+      name: 'Front Right',
       front: true,
       meshes: ['Circle.006_Material.002', 'Plane.013_Tire', 'Circle.007_Material.001'],
     },
@@ -1591,7 +1606,7 @@ function rigCityVehicleWheels(model) {
     cityVehicle.root.updateMatrixWorld(true);
 
     for (const mesh of meshes) rollPivot.attach(mesh);
-    return { front, steeringPivot, rollPivot, meshCount: meshes.length };
+    return { front, centerX: center.x, steeringPivot, rollPivot, meshCount: meshes.length };
   });
 }
 
@@ -6644,6 +6659,9 @@ function stopPlayerMotion() {
   player.velocity.set(0, 0, 0);
   if (cityVehicle.occupied) {
     cityVehicle.speed = 0;
+    cityVehicle.acceleration = 0;
+    cityVehicle.turnRate = 0;
+    cityVehicle.lateralAcceleration = 0;
   }
   debugState.velocity = player.velocity.toArray();
 }
@@ -7177,6 +7195,8 @@ function enterCityVehicle() {
   cityVehicle.occupied = true;
   cityVehicle.speed = 0;
   cityVehicle.acceleration = 0;
+  cityVehicle.turnRate = 0;
+  cityVehicle.lateralAcceleration = 0;
   cityVehicle.heading = cityVehicle.root.rotation.y;
   player.velocity.set(0, 0, 0);
   player.jumpQueued = false;
@@ -7202,6 +7222,12 @@ function exitCityVehicle(options = {}) {
   cityVehicle.occupied = false;
   cityVehicle.speed = 0;
   cityVehicle.acceleration = 0;
+  cityVehicle.turnRate = 0;
+  cityVehicle.lateralAcceleration = 0;
+
+  if (!placeBesideVan) {
+    resetCityVehicleVisualState();
+  }
 
   if (placeBesideVan) {
     getCityVehicleExitPosition(scratch.vehicleExit);
@@ -7521,15 +7547,27 @@ function updateCityVehicle(dt) {
     0,
     1,
   );
-  if (speedRatio > 0.01) {
-    const reverseDirection = cityVehicle.speed < 0 ? -1 : 1;
-    cityVehicle.heading -= steering * reverseDirection * THREE.MathUtils.lerp(0.55, 1.45, speedRatio) * dt;
-  }
+  updateCityVehicleSteering(dt, steering, speedRatio);
+  cityVehicle.turnRate = Math.abs(cityVehicle.speed) > 0.01
+    ? (cityVehicle.speed / cityVehicle.wheelBase) * Math.tan(cityVehicle.steeringVisual)
+    : 0;
+  cityVehicle.lateralAcceleration = cityVehicle.speed * cityVehicle.turnRate;
+  const turnDelta = cityVehicle.turnRate * dt;
+  const movementHeading = cityVehicle.heading + turnDelta * 0.5;
+  scratch.vehiclePreviousPosition.copy(cityVehicle.root.position);
+  scratch.vehicleHeadingForward.set(Math.sin(cityVehicle.heading), 0, Math.cos(cityVehicle.heading));
+  scratch.vehicleRearAxle
+    .copy(cityVehicle.root.position)
+    .addScaledVector(scratch.vehicleHeadingForward, cityVehicle.rearAxleOffset);
+  scratch.vehicleForward.set(Math.sin(movementHeading), 0, Math.cos(movementHeading));
+  scratch.vehicleRearAxle.addScaledVector(scratch.vehicleForward, cityVehicle.speed * dt);
+  cityVehicle.heading += turnDelta;
+  scratch.vehicleHeadingForward.set(Math.sin(cityVehicle.heading), 0, Math.cos(cityVehicle.heading));
+  cityVehicle.root.position
+    .copy(scratch.vehicleRearAxle)
+    .addScaledVector(scratch.vehicleHeadingForward, -cityVehicle.rearAxleOffset);
 
   cityVehicle.root.rotation.y = cityVehicle.heading;
-  scratch.vehicleForward.set(Math.sin(cityVehicle.heading), 0, Math.cos(cityVehicle.heading));
-  scratch.vehiclePreviousPosition.copy(cityVehicle.root.position);
-  cityVehicle.root.position.addScaledVector(scratch.vehicleForward, cityVehicle.speed * dt);
 
   const bounds = places.city.bounds;
   const headingCos = Math.abs(Math.cos(cityVehicle.heading));
@@ -7545,6 +7583,10 @@ function updateCityVehicle(dt) {
   }
 
   resolveCityVehicleCollisions();
+  cityVehicle.turnRate = Math.abs(cityVehicle.speed) > 0.01
+    ? (cityVehicle.speed / cityVehicle.wheelBase) * Math.tan(cityVehicle.steeringVisual)
+    : 0;
+  cityVehicle.lateralAcceleration = cityVehicle.speed * cityVehicle.turnRate;
   scratch.vehicleTravel.subVectors(cityVehicle.root.position, scratch.vehiclePreviousPosition);
   const signedTravel = THREE.MathUtils.clamp(
     scratch.vehicleTravel.dot(scratch.vehicleForward),
@@ -7555,8 +7597,9 @@ function updateCityVehicle(dt) {
     cityVehicle.wheelSpin + signedTravel / 0.579 + Math.PI,
     Math.PI * 2,
   ) - Math.PI;
-  updateCityVehicleVisuals(dt, steering, cityVehicle.acceleration);
+  updateCityVehicleVisuals(dt, cityVehicle.acceleration, cityVehicle.lateralAcceleration);
   syncPlayerToCityVehicle(dt);
+  scratch.vehicleForward.copy(scratch.vehicleHeadingForward);
   player.velocity.copy(scratch.vehicleForward).multiplyScalar(cityVehicle.speed);
   player.lastMove.copy(scratch.vehicleForward);
   player.walkBlend = 0;
@@ -7570,24 +7613,66 @@ function updateCityVehicle(dt) {
   updateCityVehicleDebug();
 }
 
-function updateCityVehicleVisuals(dt, steering = 0, acceleration = 0) {
-  const targetSteering = cityVehicle.occupied ? -steering * 0.42 : 0;
+function updateCityVehicleSteering(dt, steering, speedRatio) {
+  const steeringSpeedRatio = THREE.MathUtils.smoothstep(speedRatio, 0, 1);
+  const maximumAngle = THREE.MathUtils.lerp(
+    cityVehicle.maxSteeringAngle,
+    cityVehicle.highSpeedSteeringAngle,
+    steeringSpeedRatio,
+  );
+  const targetSteering = cityVehicle.occupied ? -steering * maximumAngle : 0;
+  const response = Math.abs(steering) > 0.01 ? 8 : 10;
+  cityVehicle.steeringVisual = dampValue(cityVehicle.steeringVisual, targetSteering, response, dt);
+}
+
+function getCityVehicleAckermannAngle(wheel) {
+  if (!wheel.front || Math.abs(cityVehicle.steeringVisual) < 0.0001) return 0;
+
+  const signedTurnRadius = cityVehicle.wheelBase / Math.tan(cityVehicle.steeringVisual);
+  return Math.atan(cityVehicle.wheelBase / (signedTurnRadius - wheel.centerX));
+}
+
+function updateCityVehicleVisuals(dt, acceleration = 0, lateralAcceleration = 0) {
+  if (!cityVehicle.occupied) {
+    updateCityVehicleSteering(dt, 0, 0);
+    cityVehicle.turnRate = 0;
+    cityVehicle.lateralAcceleration = 0;
+  }
+
   const targetPitch = cityVehicle.occupied
     ? THREE.MathUtils.clamp(-acceleration * 0.0018, -0.045, 0.055)
     : 0;
   const targetHeave = cityVehicle.occupied
     ? THREE.MathUtils.clamp(acceleration * 0.0015, -0.035, 0.04)
     : 0;
+  const targetRoll = cityVehicle.occupied
+    ? THREE.MathUtils.clamp(lateralAcceleration * 0.0055, -0.045, 0.045)
+    : 0;
 
-  cityVehicle.steeringVisual = dampValue(cityVehicle.steeringVisual, targetSteering, 14, dt);
   cityVehicle.bodyPitch = dampValue(cityVehicle.bodyPitch, targetPitch, targetPitch === 0 ? 6 : 9, dt);
   cityVehicle.bodyHeave = dampValue(cityVehicle.bodyHeave, targetHeave, targetHeave === 0 ? 6 : 8, dt);
+  cityVehicle.bodyRoll = dampValue(cityVehicle.bodyRoll, targetRoll, targetRoll === 0 ? 5 : 7, dt);
   cityVehicle.visualRoot.rotation.x = cityVehicle.bodyPitch;
+  cityVehicle.visualRoot.rotation.z = cityVehicle.bodyRoll;
   cityVehicle.visualRoot.position.y = cityVehicle.bodyHeave;
 
   for (const wheel of cityVehicle.wheelRigs) {
-    wheel.steeringPivot.rotation.y = wheel.front ? cityVehicle.steeringVisual : 0;
+    wheel.steeringPivot.rotation.y = getCityVehicleAckermannAngle(wheel);
     wheel.rollPivot.rotation.x = cityVehicle.wheelSpin;
+  }
+}
+
+function resetCityVehicleVisualState() {
+  cityVehicle.steeringVisual = 0;
+  cityVehicle.bodyPitch = 0;
+  cityVehicle.bodyHeave = 0;
+  cityVehicle.bodyRoll = 0;
+  cityVehicle.visualRoot.position.y = 0;
+  cityVehicle.visualRoot.rotation.x = 0;
+  cityVehicle.visualRoot.rotation.z = 0;
+
+  for (const wheel of cityVehicle.wheelRigs) {
+    wheel.steeringPivot.rotation.y = 0;
   }
 }
 
@@ -7737,12 +7822,24 @@ function updateCityVehicleDebug() {
   debugState.vehicleSpeed = cityVehicle.speed;
   debugState.vehicleAcceleration = cityVehicle.acceleration;
   debugState.vehicleSteering = cityVehicle.steeringVisual;
+  debugState.vehicleTurnRate = cityVehicle.turnRate;
+  debugState.vehicleTurnRadius = Math.abs(cityVehicle.turnRate) > 0.0001
+    ? Math.abs(cityVehicle.wheelBase / Math.tan(cityVehicle.steeringVisual))
+    : null;
+  debugState.vehicleLateralAcceleration = cityVehicle.lateralAcceleration;
   debugState.frontWheelAngle = cityVehicle.steeringVisual;
+  debugState.frontWheelLeftAngle = cityVehicle.wheelRigs.find(
+    (wheel) => wheel.front && wheel.centerX > 0,
+  )?.steeringPivot.rotation.y || 0;
+  debugState.frontWheelRightAngle = cityVehicle.wheelRigs.find(
+    (wheel) => wheel.front && wheel.centerX < 0,
+  )?.steeringPivot.rotation.y || 0;
   debugState.wheelSpin = cityVehicle.wheelSpin;
   debugState.wheelRigCount = cityVehicle.wheelRigs.length;
   debugState.wheelMeshCount = cityVehicle.wheelRigs.reduce((count, wheel) => count + wheel.meshCount, 0);
   debugState.vanBodyPitch = cityVehicle.bodyPitch;
   debugState.vanBodyHeave = cityVehicle.bodyHeave;
+  debugState.vanBodyRoll = cityVehicle.bodyRoll;
   debugState.driverSeatPosition = scratch.driverSeat.toArray();
   debugState.driverSeatDistance = cityVehicle.occupied
     ? player.root.position.distanceTo(scratch.driverSeat)

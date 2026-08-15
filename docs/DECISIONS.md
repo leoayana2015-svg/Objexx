@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-08-15 — Derive vehicle turning from wheel geometry
+
+**Decision:** Turn the Supervan with a rear-axle bicycle model using its measured wheelbase, then derive separate front-wheel Ackermann angles from each wheel's actual lateral position. Limit steering progressively as speed rises and keep the physics root upright while the visual body rolls outward.
+
+**Why:** Directly adding yaw from raw input allowed unrealistic near-stationary rotation and made the visible wheel direction disagree with the path. A geometry-based model produces one consistent rule for forward motion, reverse, keyboard input, and analog controller input.
+
+**Consequence:** The van cannot pivot while stopped, has a tight low-speed parking angle and a calmer high-speed radius, and visibly loads its suspension during a turn. Its measured wheelbase and rear-axle offset are now handling constants that must be retuned if the vehicle model is replaced or rescaled.
+
 ## 2026-08-05 — Start with a safe public source snapshot
 
 **Decision:** Publish source code and project documentation, but exclude local data, generated artifacts, private handoff material, and unverified media.
