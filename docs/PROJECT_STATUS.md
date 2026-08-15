@@ -4,7 +4,7 @@ Last updated: 2026-08-14
 
 ## Product snapshot
 
-Objexx is a local-browser 3D object-character game and social-site prototype. The current beta includes a neighborhood and city, playable characters, local multiplayer, chat, profiles, social pages, messages, a test shop, equipable gear, and a local-only drivable city van with a visible seated character.
+Objexx is a local-browser 3D object-character game and social-site prototype. The current beta includes a neighborhood and city, playable characters, local multiplayer, chat, profiles, social pages, messages, a test shop, equipable gear, and a local-only drivable city van with a visible seated character, animated wheels, and acceleration/braking suspension response.
 
 ## Main code map
 

@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-08-14 — Animate van wheels and suspension
+
+- **Changed:** The front wheels now turn with steering input, all four wheels spin from the van's actual resolved travel distance, and the body subtly rises and pitches back under acceleration before dipping forward under braking. The wheels stay on their unpitched road-contact frame while the cabin and visible driver move together.
+- **Why:** The van moved like one rigid model, so steering, speed changes, and braking lacked the expected visual feedback.
+- **Validation:** `npm run build` passed on 2026-08-14 with the existing large-bundle warning. A browser drive verified four wheel rigs containing all 12 wheel meshes, right steering produced a negative front-wheel angle, wheel spin changed with vehicle displacement, acceleration produced nose-up pitch/body rise, braking produced nose-down pitch/body dip, and the character remained exactly on the driver-seat anchor. No page errors or application console errors appeared; autoplay notices remain expected.
+- **Learned:** The imported model's front faces local +Z, its wheel axles run along local X, and its wheel radius is about 0.579 units. Keeping collision/yaw on an upright root prevents suspension visuals from changing the van footprint.
+- **Next:** Check the suspension strength and steering angle on a physical controller, then tune only if the motion feels too strong or too subtle.
+
 ## 2026-08-14 — Put van throttle and brake on controller triggers
 
 - **Changed:** Right trigger now accelerates the van, left trigger brakes and reverses, and the left stick's horizontal axis only steers. Corrected the van-specific steering sign so right input turns right instead of being inverted, added a small trigger deadzone, and added vehicle-specific control hints to the game menu.

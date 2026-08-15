@@ -663,13 +663,20 @@ const cityVehicle = {
   id: 'freesmart-supervan',
   name: 'FreeSmart Supervan',
   root: new THREE.Group(),
+  visualRoot: new THREE.Group(),
   model: null,
   driverSeat: new THREE.Object3D(),
+  wheelRigs: [],
   loaded: false,
   loadError: '',
   occupied: false,
   speed: 0,
   heading: 0,
+  acceleration: 0,
+  steeringVisual: 0,
+  wheelSpin: 0,
+  bodyPitch: 0,
+  bodyHeave: 0,
   interactionRadius: 3.1,
   collisionHalfWidth: 2.3,
   collisionHalfLength: 4.55,
@@ -733,6 +740,14 @@ const debugState = {
   vanYaw: 0,
   driving: false,
   vehicleSpeed: 0,
+  vehicleAcceleration: 0,
+  vehicleSteering: 0,
+  frontWheelAngle: 0,
+  wheelSpin: 0,
+  wheelRigCount: 0,
+  wheelMeshCount: 0,
+  vanBodyPitch: 0,
+  vanBodyHeave: 0,
   driverSeatPosition: [0, 0, 0],
   driverSeatDistance: null,
   remoteWaveHelpersVisible: 0,
@@ -777,6 +792,8 @@ const scratch = {
   viewDirection: new THREE.Vector3(),
   collisionPoint: new THREE.Vector2(),
   vehicleForward: new THREE.Vector3(),
+  vehiclePreviousPosition: new THREE.Vector3(),
+  vehicleTravel: new THREE.Vector3(),
   vehicleDoor: new THREE.Vector3(),
   vehicleExit: new THREE.Vector3(),
   driverSeat: new THREE.Vector3(),
@@ -1462,15 +1479,18 @@ function createCityVehicle(cityGroup) {
   cityVehicle.root.rotation.y = 0.18;
   cityVehicle.heading = cityVehicle.root.rotation.y;
 
+  cityVehicle.visualRoot.name = 'Supervan Body Suspension';
+  cityVehicle.root.add(cityVehicle.visualRoot);
+
   cityVehicle.driverSeat.name = 'Supervan Driver Seat';
   cityVehicle.driverSeat.position.set(0.68, 0.42, 1.52);
-  cityVehicle.root.add(cityVehicle.driverSeat);
+  cityVehicle.visualRoot.add(cityVehicle.driverSeat);
 
   const cabinLight = new THREE.PointLight(0xfff1da, 18, 6, 2);
   cabinLight.name = 'Supervan Cabin Light';
   cabinLight.position.set(0.55, 2.7, 1.25);
   cabinLight.castShadow = false;
-  cityVehicle.root.add(cabinLight);
+  cityVehicle.visualRoot.add(cabinLight);
   cityGroup.add(cityVehicle.root);
   updateCityVehicleDebug();
 
@@ -1514,11 +1534,65 @@ async function loadCityVehicleModel() {
     object.receiveShadow = true;
   });
 
-  cityVehicle.root.add(model);
+  cityVehicle.visualRoot.add(model);
+  rigCityVehicleWheels(model);
   cityVehicle.model = model;
   cityVehicle.loaded = true;
   cityVehicle.loadError = '';
   updateCityVehicleDebug();
+}
+
+function rigCityVehicleWheels(model) {
+  const wheelSpecs = [
+    {
+      name: 'Front Right',
+      front: true,
+      meshes: ['Circle_Material.002', 'Plane.010_Tire', 'Circle.001_Material.001'],
+    },
+    {
+      name: 'Rear Right',
+      front: false,
+      meshes: ['Circle.002_Material.002', 'Plane.011_Tire', 'Circle.003_Material.001'],
+    },
+    {
+      name: 'Rear Left',
+      front: false,
+      meshes: ['Circle.004_Material.002', 'Plane.012_Tire', 'Circle.005_Material.001'],
+    },
+    {
+      name: 'Front Left',
+      front: true,
+      meshes: ['Circle.006_Material.002', 'Plane.013_Tire', 'Circle.007_Material.001'],
+    },
+  ];
+
+  cityVehicle.root.updateMatrixWorld(true);
+  const assemblies = wheelSpecs.map((spec) => {
+    const meshes = spec.meshes.map((name) => model.getObjectByName(name)).filter(Boolean);
+    if (meshes.length !== spec.meshes.length) {
+      throw new Error(`Could not find every mesh for the Supervan ${spec.name} wheel.`);
+    }
+
+    const bounds = new THREE.Box3();
+    for (const mesh of meshes) bounds.expandByObject(mesh);
+    const center = bounds.getCenter(new THREE.Vector3());
+    cityVehicle.root.worldToLocal(center);
+    return { ...spec, meshes, center };
+  });
+
+  cityVehicle.wheelRigs = assemblies.map(({ name, front, meshes, center }) => {
+    const steeringPivot = new THREE.Group();
+    const rollPivot = new THREE.Group();
+    steeringPivot.name = `Supervan ${name} Steering`;
+    rollPivot.name = `Supervan ${name} Roll`;
+    steeringPivot.position.copy(center);
+    steeringPivot.add(rollPivot);
+    cityVehicle.root.add(steeringPivot);
+    cityVehicle.root.updateMatrixWorld(true);
+
+    for (const mesh of meshes) rollPivot.attach(mesh);
+    return { front, steeringPivot, rollPivot, meshCount: meshes.length };
+  });
 }
 
 function createCityBuilding({
@@ -7102,6 +7176,7 @@ function enterCityVehicle() {
 
   cityVehicle.occupied = true;
   cityVehicle.speed = 0;
+  cityVehicle.acceleration = 0;
   cityVehicle.heading = cityVehicle.root.rotation.y;
   player.velocity.set(0, 0, 0);
   player.jumpQueued = false;
@@ -7126,6 +7201,7 @@ function exitCityVehicle(options = {}) {
   const placeBesideVan = options.placeBesideVan !== false;
   cityVehicle.occupied = false;
   cityVehicle.speed = 0;
+  cityVehicle.acceleration = 0;
 
   if (placeBesideVan) {
     getCityVehicleExitPosition(scratch.vehicleExit);
@@ -7133,7 +7209,7 @@ function exitCityVehicle(options = {}) {
     resolvePlayerCollisions();
   }
 
-  player.root.rotation.y = cityVehicle.root.rotation.y;
+  player.root.rotation.set(0, cityVehicle.root.rotation.y, 0);
   player.velocity.set(0, 0, 0);
   player.jumpY = 0;
   player.verticalVelocity = 0;
@@ -7290,6 +7366,8 @@ function updatePlayer(dt) {
     return;
   }
 
+  updateCityVehicleVisuals(dt);
+
   if (world.insideHouseId) {
     getFirstPersonDirection(scratch.cameraFacing);
   } else {
@@ -7426,11 +7504,17 @@ function updateCityVehicle(dt) {
     ? throttle * cityVehicle.maxForwardSpeed
     : throttle * cityVehicle.maxReverseSpeed;
   const response = Math.abs(throttle) > 0.01 ? 2.7 : 3.8;
+  const previousSpeed = cityVehicle.speed;
 
   cityVehicle.speed = dampValue(cityVehicle.speed, targetSpeed, response, dt);
   if (Math.abs(cityVehicle.speed) < 0.025 && Math.abs(throttle) < 0.01) {
     cityVehicle.speed = 0;
   }
+  cityVehicle.acceleration = THREE.MathUtils.clamp(
+    (cityVehicle.speed - previousSpeed) / Math.max(dt, 0.0001),
+    -24,
+    24,
+  );
 
   const speedRatio = THREE.MathUtils.clamp(
     Math.abs(cityVehicle.speed) / cityVehicle.maxForwardSpeed,
@@ -7444,6 +7528,7 @@ function updateCityVehicle(dt) {
 
   cityVehicle.root.rotation.y = cityVehicle.heading;
   scratch.vehicleForward.set(Math.sin(cityVehicle.heading), 0, Math.cos(cityVehicle.heading));
+  scratch.vehiclePreviousPosition.copy(cityVehicle.root.position);
   cityVehicle.root.position.addScaledVector(scratch.vehicleForward, cityVehicle.speed * dt);
 
   const bounds = places.city.bounds;
@@ -7460,6 +7545,17 @@ function updateCityVehicle(dt) {
   }
 
   resolveCityVehicleCollisions();
+  scratch.vehicleTravel.subVectors(cityVehicle.root.position, scratch.vehiclePreviousPosition);
+  const signedTravel = THREE.MathUtils.clamp(
+    scratch.vehicleTravel.dot(scratch.vehicleForward),
+    -cityVehicle.maxReverseSpeed * dt * 1.5,
+    cityVehicle.maxForwardSpeed * dt * 1.5,
+  );
+  cityVehicle.wheelSpin = THREE.MathUtils.euclideanModulo(
+    cityVehicle.wheelSpin + signedTravel / 0.579 + Math.PI,
+    Math.PI * 2,
+  ) - Math.PI;
+  updateCityVehicleVisuals(dt, steering, cityVehicle.acceleration);
   syncPlayerToCityVehicle(dt);
   player.velocity.copy(scratch.vehicleForward).multiplyScalar(cityVehicle.speed);
   player.lastMove.copy(scratch.vehicleForward);
@@ -7472,6 +7568,27 @@ function updateCityVehicle(dt) {
   debugState.velocity = player.velocity.toArray();
   debugState.grounded = true;
   updateCityVehicleDebug();
+}
+
+function updateCityVehicleVisuals(dt, steering = 0, acceleration = 0) {
+  const targetSteering = cityVehicle.occupied ? -steering * 0.42 : 0;
+  const targetPitch = cityVehicle.occupied
+    ? THREE.MathUtils.clamp(-acceleration * 0.0018, -0.045, 0.055)
+    : 0;
+  const targetHeave = cityVehicle.occupied
+    ? THREE.MathUtils.clamp(acceleration * 0.0015, -0.035, 0.04)
+    : 0;
+
+  cityVehicle.steeringVisual = dampValue(cityVehicle.steeringVisual, targetSteering, 14, dt);
+  cityVehicle.bodyPitch = dampValue(cityVehicle.bodyPitch, targetPitch, targetPitch === 0 ? 6 : 9, dt);
+  cityVehicle.bodyHeave = dampValue(cityVehicle.bodyHeave, targetHeave, targetHeave === 0 ? 6 : 8, dt);
+  cityVehicle.visualRoot.rotation.x = cityVehicle.bodyPitch;
+  cityVehicle.visualRoot.position.y = cityVehicle.bodyHeave;
+
+  for (const wheel of cityVehicle.wheelRigs) {
+    wheel.steeringPivot.rotation.y = wheel.front ? cityVehicle.steeringVisual : 0;
+    wheel.rollPivot.rotation.x = cityVehicle.wheelSpin;
+  }
 }
 
 function resolveCityVehicleCollisions() {
@@ -7618,6 +7735,14 @@ function updateCityVehicleDebug() {
   debugState.vanYaw = cityVehicle.root.rotation.y;
   debugState.driving = cityVehicle.occupied;
   debugState.vehicleSpeed = cityVehicle.speed;
+  debugState.vehicleAcceleration = cityVehicle.acceleration;
+  debugState.vehicleSteering = cityVehicle.steeringVisual;
+  debugState.frontWheelAngle = cityVehicle.steeringVisual;
+  debugState.wheelSpin = cityVehicle.wheelSpin;
+  debugState.wheelRigCount = cityVehicle.wheelRigs.length;
+  debugState.wheelMeshCount = cityVehicle.wheelRigs.reduce((count, wheel) => count + wheel.meshCount, 0);
+  debugState.vanBodyPitch = cityVehicle.bodyPitch;
+  debugState.vanBodyHeave = cityVehicle.bodyHeave;
   debugState.driverSeatPosition = scratch.driverSeat.toArray();
   debugState.driverSeatDistance = cityVehicle.occupied
     ? player.root.position.distanceTo(scratch.driverSeat)
