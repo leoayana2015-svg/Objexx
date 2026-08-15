@@ -2,9 +2,17 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-08-14 — Use anonymous Supervan credit
+
+- **Changed:** Replaced the Supervan creator's account attribution with **Anonymous** at the creator's request and clarified that all Objexx application source code and project configuration are public.
+- **Why:** Respect the creator's preferred credit while making the repository's public-code scope unambiguous.
+- **Validation:** Confirmed the GitHub repository is public and compared local code-like files against Git tracking. Every source/configuration file is tracked; only generated `.verify/` debug records were excluded by that audit. Secrets, local account data, generated builds, and unapproved media remain intentionally private.
+- **Learned:** Public source code does not require publishing credentials, user data, build output, or unrelated unapproved assets.
+- **Next:** Choose a code and asset license if broader third-party reuse should be allowed.
+
 ## 2026-08-14 — Publish the creator-approved Supervan export
 
-- **Changed:** Approved and added the Supervan OBJ/MTL export to the public repository after the repository owner identified themself as its creator and explicitly granted permission to make it public. Updated the asset register, public-project wording, and ignore rules while leaving every unrelated media asset private.
+- **Changed:** Approved and added the Supervan OBJ/MTL export to the public repository after its creator explicitly granted permission to make it public. Updated the asset register, public-project wording, and ignore rules while leaving every unrelated media asset private.
 - **Why:** The driving code was public, but fresh clones could not display the van because its unapproved local model files were excluded.
 - **Validation:** Confirmed the OBJ and MTL checksums match the audited export, the 11 MB OBJ is below GitHub's per-file limit, the MTL does not reference either missing source texture, and `npm run build` includes the model successfully.
 - **Learned:** This permission covers public inclusion and redistribution through Objexx; it does not establish a separate open-source or commercial-use license for the asset.
