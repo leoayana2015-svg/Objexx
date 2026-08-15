@@ -6,7 +6,7 @@ Objexx is an experimental browser-based 3D BFDI ROBLOX ARG game and old-web soci
 
 This is an early local-beta codebase. It has a playable 3D world, character selection, local multiplayer through the Vite development server, profile/social prototype pages, and a test shop/gear flow, AND FREESMART SUPERVAN!!!!!!.
 
-The first public snapshot intentionally contains source code and development documentation only. Local account data, verification output, and media assets are excluded until their source and redistribution rights are recorded. See [the asset register](docs/ASSET_REGISTER.md) before adding media back to the repository.
+The public repository contains source code, development documentation, and individually approved assets. Local account data, verification output, and unapproved media remain excluded. See [the asset register](docs/ASSET_REGISTER.md) before adding media to the repository.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ Build the project with:
 npm run build
 ```
 
-The project can build without the excluded media, but the full visual/gameplay experience needs appropriately licensed replacements in `public/assets/`.
+The project can build without excluded media, but some parts of the visual/gameplay experience still need appropriately licensed replacements in `public/assets/`.
 
 ## Important safety note
 

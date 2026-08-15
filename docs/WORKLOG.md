@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-08-14 — Publish the creator-approved Supervan export
+
+- **Changed:** Approved and added the Supervan OBJ/MTL export to the public repository after the repository owner identified themself as its creator and explicitly granted permission to make it public. Updated the asset register, public-project wording, and ignore rules while leaving every unrelated media asset private.
+- **Why:** The driving code was public, but fresh clones could not display the van because its unapproved local model files were excluded.
+- **Validation:** Confirmed the OBJ and MTL checksums match the audited export, the 11 MB OBJ is below GitHub's per-file limit, the MTL does not reference either missing source texture, and `npm run build` includes the model successfully.
+- **Learned:** This permission covers public inclusion and redistribution through Objexx; it does not establish a separate open-source or commercial-use license for the asset.
+- **Next:** Optimize the approximately 155k-triangle model without changing its appearance or wheel hierarchy.
+
 ## 2026-08-14 — Animate van wheels and suspension
 
 - **Changed:** The front wheels now turn with steering input, all four wheels spin from the van's actual resolved travel distance, and the body subtly rises and pitches back under acceleration before dipping forward under braking. The wheels stay on their unpitched road-contact frame while the cabin and visible driver move together.

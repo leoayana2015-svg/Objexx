@@ -4,7 +4,7 @@ Last updated: 2026-08-14
 
 ## Product snapshot
 
-Objexx is a local-browser 3D object-character game and social-site prototype. The current beta includes a neighborhood and city, playable characters, local multiplayer, chat, profiles, social pages, messages, a test shop, equipable gear, and a local-only drivable city van with a visible seated character, animated wheels, and acceleration/braking suspension response.
+Objexx is a local-browser 3D object-character game and social-site prototype. The current beta includes a neighborhood and city, playable characters, local multiplayer, chat, profiles, social pages, messages, a test shop, equipable gear, and a drivable city van with a visible seated character, animated wheels, and acceleration/braking suspension response.
 
 ## Main code map
 
@@ -30,9 +30,9 @@ Objexx is a local-browser 3D object-character game and social-site prototype. Th
 - Multiplayer works only against the same local development server.
 - The Three.js bundle is relatively large.
 - The public source snapshot excludes unverified media assets, so the complete experience needs approved assets added locally.
-- The supplied Supervan model is ignored and local-only because its source and redistribution rights are unverified. The committed vehicle code expects `public/assets/vehicles/freesmart-supervan/supervan-test.obj` and `.mtl`.
+- The Supervan OBJ/MTL export is public with its creator's explicit permission for inclusion and redistribution through Objexx. No broader standalone or commercial asset license is recorded.
 - Vehicle position and occupancy are not synchronized to multiplayer peers.
 
 ## Next handoff
 
-Read `docs/WORKLOG.md`, then choose one narrowly scoped task. The next vehicle task is to replace or approve and optimize the private model before any publication; multiplayer driving should remain a separate change.
+Read `docs/WORKLOG.md`, then choose one narrowly scoped task. The next vehicle task is to optimize the 155k-triangle model; multiplayer driving should remain a separate change.
