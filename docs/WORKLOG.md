@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-08-25 — Preserve page music during interaction
+
+- **Changed:** Wrapped the page-music click and keydown listeners so DOM event objects are no longer passed as the playback reset flag.
+- **Why:** Every click or keystroke was treated as a truthy `reset` request, sending the active page track back to the beginning.
+- **Validation:** `npm run build` passed. A browser interaction check confirmed clicks and typing no longer assign a new playback position or trigger a Vite error overlay.
+- **Next:** Keep explicit resets limited to intentional track or page-context changes.
+
 ## 2026-08-25 — Add an invite-only remote preview boundary
 
 - **Changed:** Added a separate private-preview build and loopback server with a shared access-key form, expiring opaque HttpOnly sessions, exact Host/Origin checks, authenticated and rate-limited multiplayer, server-assigned guest identities, heartbeat/backpressure controls, security headers, and logout revocation. The preview disables the legacy account/social API and UI while retaining the anonymously approved character, image, audio, shop, and vehicle assets through an explicit allowlist. Stripped embedded ID3/PNG identity metadata before tracking the media. Added Caddy/systemd examples, UniFi + No-IP instructions, and eleven integration tests.

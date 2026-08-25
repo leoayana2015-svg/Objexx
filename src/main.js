@@ -2755,8 +2755,8 @@ function bindInput() {
       playPageMusic();
     }
   });
-  window.addEventListener('click', playPageMusic);
-  window.addEventListener('keydown', playPageMusic);
+  window.addEventListener('click', () => playPageMusic());
+  window.addEventListener('keydown', () => playPageMusic());
 
   chatForm.addEventListener('submit', (event) => {
     event.preventDefault();
