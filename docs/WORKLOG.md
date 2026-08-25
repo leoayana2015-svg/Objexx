@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-08-25 — Add an invite-only remote preview boundary
+
+- **Changed:** Added a separate private-preview build and loopback server with a shared access-key form, expiring opaque HttpOnly sessions, exact Host/Origin checks, authenticated and rate-limited multiplayer, server-assigned guest identities, heartbeat/backpressure controls, security headers, and logout revocation. The preview disables the legacy account/social API and UI while retaining the anonymously approved character, image, audio, shop, and vehicle assets through an explicit allowlist. Stripped embedded ID3/PNG identity metadata before tracking the media. Added Caddy/systemd examples, UniFi + No-IP instructions, and eleven integration tests.
+- **Why:** Port-forwarding Vite would expose plaintext-password data, unauthenticated messages/actions/WebSockets, and development-only tooling. The separate target creates a narrow trusted-testers boundary without claiming the prototype account system is production-safe.
+- **Validation:** `npm test` passed all 11 private-preview security/build/privacy tests with all 34 approved assets present, and `npm run build` passed; both retain the existing large-bundle warning. Playwright verified the anonymous gate, original logo/thumbnails, Pen/Marker/Liy model loading, sword preview, private-mode UI, authenticated multiplayer, 3D game entry, clean asset responses, no page/console errors, and logout revocation. After metadata sanitization, every displayed image had a valid natural width and all seven MP3s reached `loadedmetadata` with valid durations. Media requests aborted by deliberate page/track changes only. External HTTPS/router checks remain before forwarding is enabled.
+- **Learned:** A shared gate is sufficient for a small trusted preview only when the legacy API is absent, WebSockets share the gate, sessions can be revoked, the origin is exact, and the build starts from an explicit asset allowlist.
+- **Next:** Configure the exact No-IP hostname, Caddy, service, and UniFi TCP 80/443 rules, then validate the login/game/logout flow from cellular.
+
 ## 2026-08-15 — Make Supervan steering follow its wheel geometry
 
 - **Changed:** Replaced the van's arcade yaw formula with a rear-axle bicycle model based on its measured 5.695-unit wheelbase. Steering now tightens at parking speeds, softens smoothly at high speed, cannot rotate the van while stopped, reverses correctly, gives the inside and outside front wheels distinct Ackermann angles, and adds subtle outward body roll.

@@ -1,0 +1,26 @@
+[Unit]
+Description=Objexx invite-only private preview
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=objexx
+Group=objexx
+WorkingDirectory=/opt/objexx
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/objexx/private-preview
+ExecStart=/usr/bin/node server/start-private-preview.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

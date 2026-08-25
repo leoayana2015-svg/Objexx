@@ -1,6 +1,7 @@
 # Dependencies and generated output
 node_modules/
 dist/
+private-dist/
 .verify/
 coverage/
 playwright-report/
@@ -16,13 +17,5 @@ OBJEXX_HANDOFF.md
 *.local
 *.tmp
 
-# Project media is kept local until its author, source, and redistribution
-# rights are recorded in docs/ASSET_REGISTER.md.
-public/assets/*
-!public/assets/.gitkeep
-!public/assets/vehicles/
-public/assets/vehicles/*
-!public/assets/vehicles/freesmart-supervan/
-public/assets/vehicles/freesmart-supervan/*
-!public/assets/vehicles/freesmart-supervan/supervan-test.obj
-!public/assets/vehicles/freesmart-supervan/supervan-test.mtl
+# Media may be tracked only after its anonymous source and redistribution
+# permission are recorded in docs/ASSET_REGISTER.md.

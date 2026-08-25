@@ -10,6 +10,14 @@ npm run build
 
 This catches syntax, bundling, and import problems. A successful build is necessary but does not prove gameplay works.
 
+Run the private-preview build and security integration suite with:
+
+```bash
+npm test
+```
+
+The suite verifies access gating, cookie behavior, login limits, security headers, traversal denial, disabled legacy APIs, WebSocket authentication/origin checks, payload isolation, logout revocation, approved-assets-only output, and absence of embedded identity metadata/local paths.
+
 ## Browser checks
 
 Use the development server for user-visible work:

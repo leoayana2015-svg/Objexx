@@ -1,0 +1,51 @@
+# Objexx beta shop material file for Sword.obj
+
+newmtl BelowBlade
+Ns 60.000000
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.150000 0.150000 0.150000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd Sword_low_BelowBlade_BaseColor.png
+
+newmtl Pommel
+Ns 80.000000
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.180000 0.180000 0.180000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd Sword_low_Pommel_BaseColor.png
+
+newmtl Handle
+Ns 50.000000
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.090000 0.090000 0.090000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd Sword_low_Handle_BaseColor.png
+
+newmtl TopPommel
+Ns 80.000000
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.180000 0.180000 0.180000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd Sword_low_TopPommel_BaseColor.png
+
+newmtl Blade
+Ns 110.000000
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.240000 0.240000 0.240000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd Sword_low_Blade_BaseColor.png

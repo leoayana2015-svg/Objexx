@@ -25,11 +25,19 @@ Build the project with:
 npm run build
 ```
 
-The project can build without excluded media, but some parts of the visual/gameplay experience still need appropriately licensed replacements in `public/assets/`.
+For an invite-only remote test, do not expose Vite. Use the isolated private-preview target documented in [Invite-only Private Preview](docs/PRIVATE_PREVIEW.md):
+
+```bash
+npm test
+npm run build:private
+npm run start:private
+```
+
+All currently registered media is included. Any new media must stay excluded until its source and redistribution permission are recorded in `docs/ASSET_REGISTER.md`.
 
 ## Important safety note
 
-The development server includes prototype account endpoints intended only for local testing. Its local data store is deliberately ignored because it may contain plaintext test passwords and user-generated content. Do not deploy this server or use real passwords until authentication and storage have been redesigned. See [Security](docs/SECURITY.md).
+The development server includes prototype account endpoints intended only for local testing. Its local data store is deliberately ignored because it may contain plaintext test passwords and user-generated content. Never expose Vite or use real passwords. The separate private-preview server disables those endpoints and social pages; it is still a trusted-testers preview, not production authentication. See [Security](docs/SECURITY.md).
 
 ## Working on the project
 

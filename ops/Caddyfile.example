@@ -1,0 +1,5 @@
+# Replace this hostname with the exact No-IP hostname configured in UniFi.
+objexx-preview.example.ddns.net {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:8080
+}

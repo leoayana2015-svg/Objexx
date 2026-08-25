@@ -12,9 +12,10 @@ const messagesLimit = 80;
 const playableCharacterIds = new Set(['pen', 'marker', 'liy']);
 const favoriteObjects = ['Pen', 'Marker', 'Liy'];
 
-export default defineConfig({
-  plugins: [objexxPublicDataPlugin(), objexxMultiplayerPlugin()],
-});
+export default defineConfig(({ mode }) => ({
+  publicDir: mode === 'private-preview' ? false : 'public',
+  plugins: mode === 'private-preview' ? [] : [objexxPublicDataPlugin(), objexxMultiplayerPlugin()],
+}));
 
 function objexxMultiplayerPlugin() {
   return {

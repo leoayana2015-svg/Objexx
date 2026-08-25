@@ -24,6 +24,8 @@ Three.js world   Browser UI/storage
 
 `vite.config.js` configures Vite and adds a small local API plus WebSocket behavior for development. It is useful for iterating on the prototype but is not a production backend. Restart the Vite server after changing this file.
 
+The separate `private-preview` mode builds without Vite middleware or the `public/` directory. `scripts/build-private-preview.mjs` copies only its explicit approved-asset allowlist into `private-dist/`. `server/private-preview.mjs` serves that directory from loopback, gates HTTP and WebSockets with expiring in-memory sessions, and keeps multiplayer state in memory. A TLS reverse proxy is required for remote use.
+
 ## Data boundary
 
 Local prototype account data lives outside version control. Never inspect or expose it casually, and never use it as a model for production authentication. A future production design needs hashed passwords or an identity provider, access controls, and a real database.

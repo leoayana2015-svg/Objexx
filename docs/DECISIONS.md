@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-08-25 — Isolate remote testing behind a private-preview target
+
+**Decision:** Do not harden or expose the Vite development server. Build a separate approved-assets-only target and serve it from loopback behind an HTTPS access gate. Disable the prototype account API and social pages, use temporary guest multiplayer identities, and require exact-origin authenticated WebSockets.
+
+**Why:** The local account system stores plaintext test passwords and has no real authorization, and the development server exposes tooling and data paths that do not belong in a remote preview. A separate fail-closed target preserves remote trusted-friend testing without treating the prototype as public authentication or reading local account data.
+
+**Consequence:** Private preview users get the approved game, character, shop, image, and audio assets plus multiplayer, but not shared accounts, profiles, messages, comments, or forums. A public social launch still needs a production identity/data redesign; any future asset still needs approval before inclusion.
+
 ## 2026-08-15 — Derive vehicle turning from wheel geometry
 
 **Decision:** Turn the Supervan with a rear-axle bicycle model using its measured wheelbase, then derive separate front-wheel Ackermann angles from each wheel's actual lateral position. Limit steering progressively as speed rises and keep the physics root upright while the visual body rolls outward.

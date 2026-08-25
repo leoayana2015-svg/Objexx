@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 249 464" role="img" aria-labelledby="title desc">
+  <title id="title">Objexx Test Place Thumbnail</title>
+  <desc id="desc">A close-up of the blue pen character used in the Objexx beta.</desc>
+  <defs>
+    <filter id="shadow" x="-25%" y="-10%" width="150%" height="125%">
+      <feDropShadow dx="4" dy="3" stdDeviation="0" flood-color="#000000" flood-opacity="0.55" />
+    </filter>
+    <linearGradient id="cap" x1="40" x2="146" y1="10" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4db2ff" />
+      <stop offset="0.5" stop-color="#1582ff" />
+      <stop offset="1" stop-color="#0056dc" />
+    </linearGradient>
+    <linearGradient id="body" x1="80" x2="150" y1="190" y2="455" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" />
+      <stop offset="0.45" stop-color="#eeeeee" />
+      <stop offset="1" stop-color="#d7d7d7" />
+    </linearGradient>
+  </defs>
+  <g filter="url(#shadow)">
+    <path d="M36 119 105 111 126 224 36 222Z" fill="#167cff" stroke="#0053c5" stroke-width="3" />
+    <path d="M45 12 129 9 149 214 64 219Z" fill="url(#cap)" stroke="#004bb8" stroke-width="4" />
+    <path d="M92 80 129 9 149 214 124 215Z" fill="#68b9ff" opacity="0.5" />
+    <path d="M22 184 63 179 70 429 8 430Z" fill="#0f74f5" stroke="#004bb8" stroke-width="3" />
+    <path d="M68 207 150 203 158 455 76 459Z" fill="url(#body)" stroke="#2a2a2a" stroke-width="4" />
+    <path d="M128 207 150 203 158 455 136 456Z" fill="#bdbdbd" opacity="0.42" />
+    <path d="M76 459 158 455 157 463 77 463Z" fill="#070707" />
+    <path d="M82 268 104 267 101 304 88 304Z" fill="#080808" />
+    <path d="M140 264 158 264 156 299 146 300Z" fill="#080808" />
+    <path d="M77 324 C95 365 130 365 155 327" fill="none" stroke="#050505" stroke-width="5" stroke-linecap="round" />
+  </g>
+</svg>

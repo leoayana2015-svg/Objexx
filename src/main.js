@@ -4,6 +4,8 @@ import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 
+const privatePreview = import.meta.env.MODE === 'private-preview';
+
 const canvas = document.querySelector('#game');
 const chatForm = document.querySelector('#chatbox');
 const chatInput = document.querySelector('#chat-input');
@@ -820,15 +822,21 @@ setupWorld();
 scene.add(player.root);
 player.root.add(player.pivot);
 player.root.add(gearState.root);
-initializeAuth();
 renderOnlineList();
-publicDataReady = initializePublicData();
-publicDataReady.then(() => {
+
+if (privatePreview) {
+  initializePrivatePreview();
+} else {
   initializeAuth();
-  renderComments();
-  renderPeopleDirectory();
-  refreshVisibleProfileViews();
-});
+  publicDataReady = initializePublicData();
+  publicDataReady.then(() => {
+    initializeAuth();
+    renderComments();
+    renderPeopleDirectory();
+    refreshVisibleProfileViews();
+  });
+}
+
 setSelectedCharacter(loadSelectedCharacterId(), { save: false, load: false });
 
 loadPlayerModel(player.characterId).catch((error) => {
@@ -838,8 +846,10 @@ bindInput();
 updateMusicToggleUi();
 playPageMusic();
 updateControlModeUi();
-renderComments();
-renderPeopleDirectory();
+if (!privatePreview) {
+  renderComments();
+  renderPeopleDirectory();
+}
 const startupGamepad = getActiveGamepad();
 if (startupGamepad) {
   setControlMode('controller', { manual: false });
@@ -3059,6 +3069,53 @@ function initializeAuth() {
   populateProfileEditor(loadProfile());
 }
 
+function initializePrivatePreview() {
+  document.body.dataset.privatePreview = 'true';
+  setLocalPlayerName('Guest');
+  publicDataReady = Promise.resolve(publicData);
+
+  for (const element of [
+    document.querySelector('.login-panel'),
+    myObjexxLink,
+    messagesLink,
+    friendsLink,
+    peopleTabLink,
+    forumTabLink,
+    commentsTabLink,
+    catalogMyPageButton,
+    helpMyPageButton,
+    helpPeopleButton,
+    helpMessagesButton,
+    helpForumButton,
+    helpCommentsButton,
+  ]) {
+    if (element) element.hidden = true;
+  }
+
+  const userbar = document.querySelector('.home-userbar');
+  if (userbar) {
+    const logoutForm = document.createElement('form');
+    const logoutButton = document.createElement('button');
+    logoutForm.method = 'post';
+    logoutForm.action = '/_objexx/logout';
+    logoutForm.className = 'preview-logout-form';
+    logoutButton.type = 'submit';
+    logoutButton.textContent = 'Exit Preview';
+    logoutForm.append(logoutButton);
+    userbar.append(logoutForm);
+  }
+
+  const announcement = document.querySelector('.home-announcement');
+  if (announcement) {
+    announcement.replaceChildren();
+    const title = document.createElement('strong');
+    const detail = document.createElement('span');
+    title.textContent = 'PRIVATE PREVIEW';
+    detail.textContent = 'Accounts and social pages are disabled. Multiplayer uses temporary guest names.';
+    announcement.append(title, detail);
+  }
+}
+
 async function registerAccount() {
   const username = sanitizeUsername(loginUsernameInput.value);
   const password = loginPasswordInput.value;
@@ -3238,6 +3295,7 @@ function createOnlineListItem(onlinePlayer) {
 }
 
 function showMyObjexxPage() {
+  if (privatePreview) return;
   populateProfileEditor(loadProfile());
   showHomeView('my-objexx');
   setHomeTabActive(null);
@@ -3285,6 +3343,7 @@ function showBrowsePage() {
 }
 
 async function showForumPage() {
+  if (privatePreview) return;
   showHomeView('forum');
   setHomeTabActive(forumTabLink);
   renderForumThreads();
@@ -3296,6 +3355,7 @@ async function showForumPage() {
 }
 
 function showCommentsPage() {
+  if (privatePreview) return;
   showHomeView('comments');
   setHomeTabActive(commentsTabLink);
   renderComments();
@@ -3303,6 +3363,7 @@ function showCommentsPage() {
 }
 
 async function showMessagesPage() {
+  if (privatePreview) return;
   showHomeView('messages');
   setHomeTabActive(null);
   populateMessageRecipients();
@@ -3319,6 +3380,7 @@ async function showMessagesPage() {
 }
 
 async function showFriendsPage() {
+  if (privatePreview) return;
   showHomeView('friends');
   setHomeTabActive(null);
   renderFriendsPage();
@@ -3345,6 +3407,7 @@ function showNewsPage(newsId = newsPosts[0].id) {
 }
 
 async function showPeoplePage() {
+  if (privatePreview) return;
   showHomeView('people');
   setHomeTabActive(peopleTabLink);
   renderPeopleDirectory();
@@ -4168,9 +4231,11 @@ function renderBrowseResults() {
   if (!browseResults) return;
 
   const query = (browseSearchInput?.value || '').trim().toLowerCase();
-  const results = browseEntries.filter((entry) =>
-    [entry.title, entry.kind, entry.text].some((value) => value.toLowerCase().includes(query)),
-  );
+  const disabledPreviewActions = new Set(['people', 'forum']);
+  const results = browseEntries.filter((entry) => {
+    if (privatePreview && disabledPreviewActions.has(entry.action)) return false;
+    return [entry.title, entry.kind, entry.text].some((value) => value.toLowerCase().includes(query));
+  });
 
   browseResults.replaceChildren();
   browseStatus.textContent = results.length
@@ -6232,13 +6297,34 @@ function connectMultiplayer() {
     clearRemotePlayers();
 
     if (!document.body.classList.contains('home-active')) {
-      multiplayer.reconnectTimer = setTimeout(connectMultiplayer, 1500);
+      if (privatePreview) {
+        multiplayer.reconnectTimer = setTimeout(checkPrivatePreviewSession, 1500);
+      } else {
+        multiplayer.reconnectTimer = setTimeout(connectMultiplayer, 1500);
+      }
     }
   });
 
   socket.addEventListener('error', () => {
     socket.close();
   });
+}
+
+async function checkPrivatePreviewSession() {
+  try {
+    const response = await fetch('/_objexx/session', {
+      headers: { Accept: 'application/json' },
+    });
+    if (response.ok && (response.headers.get('content-type') || '').includes('application/json')) {
+      connectMultiplayer();
+      return;
+    }
+  } catch {
+    multiplayer.reconnectTimer = setTimeout(checkPrivatePreviewSession, 5000);
+    return;
+  }
+
+  window.location.assign('/_objexx/login');
 }
 
 function disconnectMultiplayer() {
