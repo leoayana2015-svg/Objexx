@@ -2,6 +2,11 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Point players to the green roof
+
+- **Changed** the home announcement in `index.html` to a developer asking testers to check an empty house. The existing encounter gives players a reason to question the note.
+- **Verified** the note fits at 390 and 1050 pixels wide in Chromium. Entering the house with the green roof revealed the character and triggered the speech bubble. The build and all 11 tests passed.
+
 ## 2026-12-29 — Reverse vertical camera controls
 
 - **Changed** mouse drag and right-stick input in `src/main.js` so pulling down raises the outdoor camera and looks up indoors. Pushing up reverses the motion.
