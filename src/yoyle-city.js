@@ -4,7 +4,9 @@ import { createYoyleTower } from './yoyle-tower.js';
 import { createYoyleStadium } from './yoyle-stadium.js';
 import { createYoyleMuseum } from './yoyle-museum.js';
 import { art, imageMap, createFacades } from './yoyle-surfaces.js';
+import { createBakery } from './yoyle-bakery.js';
 import { createHotel } from './yoyle-hotel.js';
+import { createFleet } from './yoyle-vans.js';
 import { createPoolWater } from './pool-water.js';
 import { createYoyleStreets } from './yoyle-streets.js';
 import { BLOCK, ROAD_WIDTH, readYoylePlan } from './yoyle-plan.js';
@@ -20,19 +22,21 @@ export function createYoyleCity(group, data, images) {
   const updatePoolDetails = createYoyleStreets(group, plan, images);
   const water = createPoolWater(group, plan.parks.filter(park => park.pool));
   const hotel = createHotel(group, plan.hotel);
+  const fleet = createFleet(group, plan);
+  const bakery = createBakery(group, plan.bakery);
   const landscape = createYoyleLandscape(group);
   const tower = createYoyleTower(group);
   const stadium = createYoyleStadium(group, plan.stadium);
   const museum = createYoyleMuseum(group, plan.museum.x, plan.museum.z);
   const updateShadows = createContactShadows(group, plan.stadium);
-  const colliders = [...tower.colliders, ...stadium.colliders, ...museum.colliders];
+  const colliders = [...bakery.colliders, ...tower.colliders, ...stadium.colliders, ...museum.colliders];
   for (const { x, z, w, d } of plan.banks)
     colliders.push({ x, z, halfX: w / 2, halfZ: d / 2, height: 0, rotation: 0 });
   colliders.push({ ...plan.fountain, halfX: 5.6, halfZ: 5.6, height: 1, rotation: 0 });
   // Keep a local collision list independent of render detail. The van and the
   // camera can reach neighbouring blocks even when standing outside a city lot.
   for (const [key, tile] of plan.tiles) {
-    tile.solids = tile.buildings.map(({ x, z, w, d, height }) => ({
+    tile.solids = tile.buildings.filter(b => b !== plan.bakery).map(({ x, z, w, d, height }) => ({
       x,
       z,
       height,
@@ -44,9 +48,10 @@ export function createYoyleCity(group, data, images) {
     // even as berry detail changes. A square footprint covers every rotation.
     if (key !== 0) {
       const radius = bushSize.width / 2;
-      for (const { type, roof, x, z } of tile.props) {
+      for (const prop of tile.props) {
+        const { type, roof, x, z } = prop;
         if (isYoyleBush(type, roof)) {
-          tile.solids.push({ x, z, halfX: radius, halfZ: radius, height: bushSize.height, rotation: 0 });
+          tile.solids.push({ bush: prop, x, z, halfX: radius, halfZ: radius, height: bushSize.height, rotation: 0 });
         }
       }
     }
@@ -173,7 +178,26 @@ export function createYoyleCity(group, data, images) {
     shadow(x + 0.8, z + 1, 2.3, 3.4);
   }
 
-  function bush(x, z, berry = false) {
+  // Save instance slots instead of mesh references. The batch can grow
+  // while a district is rebuilt, but existing slots keep their indices.
+  function flattenBush(prop) {
+    const batch = batches.get(globe.id + '/' + mat.id);
+    const m = new THREE.Matrix4();
+    const scale = new THREE.Vector3(1.28, .08, 1.28);
+    for (let i = prop.first; i < prop.last; i++) {
+      batch.getMatrixAt(i, m);
+      m.scale(scale);
+      m.elements[13] = i === prop.first ? .088 : .17;
+      batch.setMatrixAt(i, m);
+    }
+    prop.flat = true;
+    batch.instanceMatrix.needsUpdate = true;
+  }
+
+  function bush(prop, berry = false) {
+    const { x, z } = prop;
+    const key = globe.id + '/' + mat.id;
+    prop.first = batches.get(key)?.count ?? 0;
     const { width, height, depth } = bushSize;
     instance(globe, mat, x, 0.7, z, width, height, depth, 0x387346, random() * 4);
     if (berry)
@@ -191,6 +215,8 @@ export function createYoyleCity(group, data, images) {
           0x8122af,
         );
       }
+    prop.last = batches.get(key).count;
+    if (prop.flat) flattenBush(prop);
   }
 
   function flagpole(x, z, angle, h = 11) {
@@ -237,7 +263,7 @@ export function createYoyleCity(group, data, images) {
   // Follow the sketch's nine roof families, including both ridge directions,
   // stepped rooftops and masts. Keep the same silhouette in the distance.
   function building(b, near) {
-    if (b === plan.hotel) {
+    if (b === plan.hotel || b === plan.bakery) {
       if (near) shadow(b.x, b.z, b.w + 1.2, b.d + 1.2);
       return;
     }
@@ -334,12 +360,13 @@ export function createYoyleCity(group, data, images) {
         }
         for (const b of tile.buildings) building(b, r <= 9);
         if (r > 16 || key === 0) continue;
-        for (const { x, z, type, height, roof, color, angle } of tile.props) {
+        for (const prop of tile.props) {
+          const { x, z, type, height, roof, color, angle } = prop;
           // Leave the hotel entrance and sign clear of telephone poles.
           if (type === 8 && Math.abs(z - plan.hotel.z) < plan.hotel.d / 2 &&
               Math.abs(x - plan.hotel.x) < plan.hotel.w / 2 + 3) continue;
           if (type === 4) {
-            if (isYoyleBush(type, roof)) bush(x, z, r < 5);
+            if (isYoyleBush(type, roof)) bush(prop, r < 5);
             else
               tree(
                 x,
@@ -366,15 +393,16 @@ export function createYoyleCity(group, data, images) {
     updateFacades(buildings);
   }
   let current = -Infinity;
-  function updateDistrict(position) {
+  function updateDistrict(position, paint) {
     landscape.position.set(position.x, 0, position.z);
     const i = Math.round(position.x / BLOCK),
       j = Math.round(position.z / BLOCK);
     const key = i + 300 * j;
-    if (key === current) return;
+    if (!fleet.refresh(key, paint) && key === current) return;
     current = key;
     updatePoolDetails(position);
     updateLocalColliders(i, j);
+    fleet.update(i * BLOCK, j * BLOCK, paint, nearby);
     populate(i, j);
   }
 
@@ -386,6 +414,10 @@ export function createYoyleCity(group, data, images) {
     plan,
     nearby,
     water,
+    bakeryCameraBox: { x: plan.bakery.x, z: plan.bakery.z, height: plan.bakery.height,
+      halfX: plan.bakery.w / 2, halfZ: plan.bakery.d / 2 },
+    fleet,
+    flattenBush,
     updateShadows,
     updateDistrict,
     buildingCount: plan.buildingCount,

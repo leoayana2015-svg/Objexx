@@ -2,17 +2,27 @@
 
 ## 2026-12-29 — Keep navigation, hotel rooms and vehicles in the existing Yoyle world
 
-The minimap shares the visitor map’s street drawing and router. It uses the van heading while driving and the camera heading on foot. It limits redraws while moving and pauses when hidden. View opens the map outdoors in Yoyle City. The full map takes controller input before gameplay, so selecting a stop cannot also jump or exit the van.
+Both maps use the camera heading by default, with an optional north lock. The route still uses the van’s heading for driving directions so orbiting the camera leaves the next turn unchanged. Map clicks and controller pins use the inverse view rotation. Pins inside a building or the river move to a clear edge. The full map takes controller input before gameplay so choosing a stop cannot also jump or exit the van.
 
-The four hotel rooms share a corridor, interior ID and collision space. The chase sequence in the supplied *Well Rested* video guided the colors, furniture, damaged wall and door styles. Door animations run only in the hotel. This change adds the environment without a scripted chase.
+The Science Museum uses a single interior ID for both floors. A ramp follows the modeled treads so players can walk continuously between floors. The city stays visible through the open doors and gallery windows. The French Bakery opens directly onto the street.
 
-Liy’s driving pose scales and offsets only the visual pivot so the switch plate fits under the Supervan roof. Leaving the seat restores her normal size. The van drifts and tips with a time-based animation, releases the driver after 1.15 seconds, and returns to its original parking spot after nine seconds or on leaving the map. The driver uses the existing swimming physics and can bump into the submerged van. Yoyleberry collisions share the visible prop selection and stay active when distant rendering detail changes.
+The optional museum flashback plays once per visit after a short pause behind the vases downstairs. Playback suspends game input and music. Escape, a click or controller B returns to play. Vite requires all three local clips at startup so every playable character has a matching take. The private preview excludes these clips.
+
+The four hotel rooms share a corridor, interior ID and collision space. The chase sequence in the supplied *Well Rested* video guided the colors, furniture, damaged wall and door styles. Hotel door animations run only while visiting the hotel. This change adds the environment without a scripted chase.
+
+## 2026-12-29 — Share one driving rig across the fleet
+
+Yoyle City places pink vans in parks beside roads, clear of junctions and travel lanes. Only nearby parked vans need simplified meshes. Switching vehicles moves the full rig to the selected van and leaves a parked copy behind. Each character’s seated pose puts the hands on the turning wheel and feet by the pedals. Exiting restores the normal pose and scale.
+
+Steering eases toward the requested angle and limits tight turns at speed. Collision checks use the van’s rotated footprint and the obstacle axes to avoid false contact at corners. Glancing hits slide along the surface. Yoyleberry bushes block walking until a van flattens them for the session.
+
+The end entering a pool first tips down. The driver starts swimming after 1.15 seconds and can bump into the submerged van. After nine seconds or on leaving the map, recovery looks for a clear road near the player and falls back to the original parking spot.
 
 ## 2026-12-29 — Simulate the active swimming pool locally
 
 The 641 pool lots share instanced basin geometry. Their inner 80% is open in the terrain. Parking checks and street routing avoid the water. The van can cross the rim, with its centre triggering the splash and sink. On foot, the tile lookup switches to buoyancy, drag and wall constraints when the player reaches the water. River banks are separate.
 
-One disturbed basin at a time gets a detailed mesh. Its damped height field advances at 60 steps per second and reflects waves off the walls. Swimmers sample the displaced height. The mesh retires five seconds after the last contact. Remote players use their existing position and room data for animation. This avoids simulating hundreds of empty pools or sending grids over multiplayer.
+One disturbed basin at a time gets a detailed mesh. Its damped height field advances at 60 steps per second and reflects waves off the walls. Swimmers sample the displaced height. The water shader computes distance to the rim per pixel so changing mesh detail keeps the same lighting. The mesh retires five seconds after the last contact. Remote players use their existing position and room data for animation. This avoids simulating hundreds of empty pools or sending grids over multiplayer.
 
 ## 2026-12-29 — Give Evil Here Hotel a dedicated model
 

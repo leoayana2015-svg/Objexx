@@ -22,6 +22,7 @@ export function startVanSink(pool, position, heading, speed) {
     dz,
     time: 0,
     nextBubble: 1,
+    leadingEnd: Math.sign(speed || 1),
     x: position.x,
     z: position.z,
     endX: pool.x + inward(position.x + distance * dx - pool.x, pool.w),
@@ -40,7 +41,35 @@ export function vanSinkPose(state, time) {
     x: state.x + (state.endX - state.x) * drift,
     z: state.z + (state.endZ - state.z) * drift,
     y: 0.08 - (1 - Math.exp(-3 * time)) + 0.17 * rock + (FLOOR_Y + 0.96) * flooded,
-    pitch: (0.12 + 0.11 * state.impact) * (1 - Math.exp(-5 * time)) * (1 - flooded) + 0.17 * rock,
+    pitch: state.leadingEnd * ((0.19 + 0.11 * state.impact) * (1 - Math.exp(-5 * time)) * (1 - flooded) + 0.17 * rock),
     roll: 0.1 * rock,
   };
+}
+
+// Return to the closest clear lane. Stay on a straight stretch away from
+// crossings, allowing the driver to walk back to a door from either side.
+export function nearbyParking(plan, origin, clear) {
+  let best, distance = Infinity;
+  for (const {x1, z1, x2, z2} of plan.roads) {
+    const vertical = x1 === x2;
+    const project = offset => vertical
+      ? clamp(origin.z + offset, Math.min(z1,z2)+12, Math.max(z1,z2)-12)
+      : clamp(origin.x + offset, Math.min(x1,x2)+12, Math.max(x1,x2)-12);
+    const x = vertical ? x1 : project(0);
+    const z = vertical ? project(0) : z1;
+    if ((x-origin.x)**2 + (z-origin.z)**2 > (Math.sqrt(distance)+4)**2) continue;
+    // The driver may already have walked onto the closest road.
+    for (const offset of [0, -8, 8]) for (const side of [-1, 1]) {
+      const candidate = {
+        x: vertical ? x + side*3.1 : project(offset),
+        z: vertical ? project(offset) : z + side*3.1,
+        heading: vertical ? (side < 0 ? 0 : Math.PI) : side * Math.PI / 2,
+      };
+      const gap = (candidate.x-origin.x)**2 + (candidate.z-origin.z)**2;
+      if (gap < 36 || gap >= distance || !clear(candidate)) continue;
+      best = candidate;
+      distance = gap;
+    }
+  }
+  return best;
 }

@@ -28,9 +28,12 @@ function surface(group, name, map, y, offset = 0) {
       map,
       // Draw the land, parks and water behind the streets even at long distances.
       depthWrite: offset === 0,
+      // These layers precede the 3D world. The long triangles used for the
+      // grass can otherwise cover nearby pavement at low camera angles.
+      depthFunc: THREE.AlwaysDepth,
     }));
     mesh.name = name;
-    mesh.renderOrder = -offset;
+    mesh.renderOrder = -offset - 1;
     group.add(mesh);
     return mesh;
   }
@@ -165,7 +168,7 @@ function ground(group, plan) {
   const pools = plan.parks.filter(p => p.pool);
   const grassland = terrain(group, 'Purple grass', land(plan.bounds, pools), grass(random, false), -.04, 3);
   // The earth must hide submerged geometry beyond the deck at grazing
-  // angles. Bias it back slightly so road textures still win at a distance.
+  // angles. Bias it back slightly to keep shadows and tires above it.
   Object.assign(grassland.material, {
     depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
   });

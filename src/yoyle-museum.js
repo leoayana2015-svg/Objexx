@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createYoyleGallery } from './yoyle-gallery.js';
+import { cutOpening, galleryWindow, stairHeight, stairs } from './yoyle-museum-layout.js';
 
 const tau = 2 * Math.PI;
 const brass = 0xb4842a;
@@ -21,14 +23,29 @@ export function createYoyleMuseum(group, x = -78, z = 78) {
   let seed = 773;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   buildFacade(exterior, random);
+  const door = buildDoor(exterior);
   const interiorColliders = buildGallery(interior, random, obstacle);
+  const gallery = createYoyleGallery(x, z);
+  interior.add(gallery.interior);
+  function resolve(player, radius, collide) {
+    const point = player.root.position;
+    player.groundedY = stairHeight(point, interior.position, player.groundedY, radius);
+    const upstairs = player.groundedY === stairs.rise;
+    const open = !upstairs && door.passable && Math.abs(point.x - x) < 2 - radius;
+    point.x = THREE.MathUtils.clamp(point.x, x - 14 + radius, x + 14 - radius);
+    point.z = THREE.MathUtils.clamp(point.z, z - 14 + radius, z + (open ? 15.4 : 14) - radius);
+    for (const obstacle of upstairs ? gallery.interiorColliders : interiorColliders) {
+      if (obstacle.rope && player.jumpY > .78) continue;
+      collide(obstacle, radius);
+    }
+    return open && point.z > z + 14.48;
+  }
 
   return {
     colliders: [obstacle(0, 0, 15.6, 15), obstacle(0, 14.88, 2.7, 0.62)],
     entry: { x, z: z + 17.5 },
     interior,
-    interiorColliders,
-    bounds: { minX: x - 13.45, maxX: x + 13.45, minZ: z - 13.4, maxZ: z + 13.4 },
+    resolve, door,
     exit: { x, z: z + 12.5 },
   };
 }
@@ -289,18 +306,22 @@ function plaster(random, facade = false) {
   });
 }
 
-function doorway(group, v, facing) {
-  const door = new THREE.Group();
-  door.position.z = v;
-  door.rotation.y = facing;
-  group.add(door);
-  const m = architecture(door);
+function doorFrame(group, v, facing) {
+  const frame = new THREE.Group();
+  frame.position.z = v;
+  frame.rotation.y = facing;
+  group.add(frame);
+  const m = architecture(frame);
   function arch(radius, h, rise, depth, tint) {
     const path = new THREE.Shape();
     path.moveTo(-radius, 0);
     path.lineTo(-radius, h);
     path.quadraticCurveTo(0, h + 2 * rise, radius, h);
     path.lineTo(radius, 0);
+    path.lineTo(2.04, 0);
+    path.lineTo(2.04, 5.19);
+    path.lineTo(-2.04, 5.19);
+    path.lineTo(-2.04, 0);
     path.closePath();
     m.shape(new THREE.ExtrudeGeometry(path, { depth, bevelEnabled: false }), 0, 0, 0, tint);
   }
@@ -308,53 +329,90 @@ function doorway(group, v, facing) {
   arch(2.58, 5.41, 1.02, .26, 0xe4dfdf);
   arch(2.36, 5.34, .87, .32, 0x9e96a5);
   arch(2.24, 5.27, .76, .36, 0xf5efee);
-  // The inner doors face the gallery. One leaf stands open onto a strip of
-  // sunlit pavement, even when the outdoor map is culled.
-  const inside = facing === Math.PI;
-  m.box(0, 2.66, .38, 4.21, 5.32, .1, ink);
-  if (inside) {
-    const street = artwork(384, 480, c => {
-      c.fillStyle = '#868688';
-      c.fillRect(0, 0, 384, 480);
-      c.fillStyle = '#fff395';
-      c.fill(new Path2D('M58 122H243L214 145H15Z'));
-      c.fillStyle = '#f5f4f5';
-      c.fillRect(0, 310, 384, 170);
-      c.strokeStyle = '#cac8ca';
-      c.lineWidth = 4;
-      c.stroke(new Path2D('M0 327H384M0 405H384M225 311L343 480'));
-      c.fillStyle = '#77b757';
-      c.fill(new Path2D('M296 403L289 390L298 397L302 384L303 403Z'));
-    });
-    panel(door, street, 0, 2.6, .437, 4.06, 5.17);
-  }
-  for (const side of [-1, 1]) {
-    const angle = inside && side === 1 ? 1.48 : 0;
-    const x = side * (2.04 - 1.012 * Math.cos(angle));
-    const z = .5 + 1.012 * Math.sin(angle);
-    m.shape(new THREE.BoxGeometry(2.035, 5.19, .12).rotateY(angle), x, 2.6, z, ink);
-    m.shape(new THREE.BoxGeometry(1.96, 5.12, .136).rotateY(angle), x, 2.6, z,
-      inside ? (side < 0 ? 0x484748 : 0x69686a) : 0x858486, true);
-  }
   m.finish();
+}
+
+// Both sides of the threshold share the same hinged leaves. The inner handle
+// opens them for a look outside. Crossing the sill switches back to orbit view.
+function buildDoor(group) {
+  const jamb = architecture(group);
+  jamb.box(0, .035, 14.4, 4.1, .07, 1.6, 0xc1b7b8);
+  jamb.box(0, 5.24, 14.4, 4.1, .12, 1.6, 0x9f959e);
+  const hinges = [-1, 1].map(side => {
+    jamb.box(side * 2.12, 2.6, 14.4, .16, 5.2, 1.6, 0x9f959e);
+    const leaf = new THREE.Group();
+    leaf.position.set(side * 2.03, 0, 14.43);
+    group.add(leaf);
+    const m = architecture(leaf);
+    m.box(-side * 1.015, 2.6, 0, 2.03, 5.2, .125, ink);
+    m.box(-side * 1.015, 2.6, 0, 1.96, 5.12, .136, 0x818084, 0, true);
+    for (const face of [-1, 1]) {
+      m.box(-side * 1.77, 2.05, face * .095, .19, .54, .055, 0x4c434b);
+      m.shape(new THREE.SphereGeometry(.109, 12, 8), -side * 1.77, 2.1, face * .18, brass);
+    }
+    m.finish();
+    return leaf;
+  });
+  jamb.finish();
+  let openness = 0, hold = 0;
+  return {
+    get passable() { return hold > 0 && openness > .94; },
+    get opened() { return hold > 0; },
+    open(entering = false) {
+      hold = entering ? .62 : Infinity;
+      if (entering) openness = 1;
+    },
+    update(dt, distance) {
+      if (distance > 4) hold = 0;
+      hold = Math.max(0, hold - dt);
+      if (!hold && !openness) return;
+      openness = THREE.MathUtils.clamp(openness + (hold ? 1 : -1) * dt * 2, 0, 1);
+      const angle = 1.54 * THREE.MathUtils.smoothstep(openness, 0, 1);
+      hinges[0].rotation.y = -angle;
+      hinges[1].rotation.y = angle;
+    },
+  };
 }
 
 function buildFacade(group, random) {
   const m = architecture(group);
   const width = 31;
   const front = 14.85;
-  const height = 12.75;
+  const height = stairs.rise + 9.06;
   const outside = plaster(random, true);
   const side = plaster(random);
-  for (const direction of [-1, 1]) {
-    const a = direction * Math.PI / 2;
-    panel(group, side, direction * width / 2, height / 2, 0, front * 2, height, a);
+  const { halfWidth, landingX, landingHalf, sill, top } = galleryWindow;
+  const offset = stairs.rise - height / 2;
+  panel(group, side, -width / 2, height / 2, 0, front * 2, height, -Math.PI / 2);
+  cutOpening(panel(group, side, width / 2, height / 2, 0, front * 2, height, Math.PI / 2),
+    -halfWidth, halfWidth, offset + sill, offset + top);
+  cutOpening(panel(group, side, 0, height / 2, -front, width, height, Math.PI),
+    -landingX - landingHalf, -landingX + landingHalf, offset + sill, offset + top);
+
+  // The panes catch the sky on the street side only. From inside, sightlines
+  // pass through matching holes in the plaster and the external walls.
+  const midY = stairs.rise + (sill + top) / 2;
+  function glass(x, z, yaw, half) {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, top - sill),
+      new THREE.MeshBasicMaterial({ color: 0x7797a4 }));
+    pane.position.set(x, midY, z);
+    pane.rotation.y = yaw;
+    group.add(pane);
   }
-  panel(group, side, 0, height / 2, -front, width, height, Math.PI);
-  panel(group, outside, 0, height / 2, front, width, height);
+  glass(width / 2, 0, Math.PI / 2, halfWidth);
+  glass(landingX, -front, Math.PI, landingHalf);
+  for (const v of [-halfWidth, -halfWidth / 2, 0, halfWidth / 2, halfWidth])
+    m.box(15.52, midY, v, .14, top - sill, .14, ink);
+  for (const u of [-landingHalf, -landingHalf / 3, landingHalf / 3, landingHalf])
+    m.box(landingX + u, midY, -front, .14, top - sill, .14, ink);
+  for (const h of [sill, top]) {
+    m.box(15.52, stairs.rise + h, 0, .24, .17, halfWidth * 2 + .32, ink);
+    m.box(landingX, stairs.rise + h, -front, landingHalf * 2 + .32, .17, .24, ink);
+  }
+  cutOpening(panel(group, outside, 0, height / 2, front, width, height), -2.04, 2.04, -height / 2, 5.19 - height / 2);
   m.box(0, height - .05, 0, width + .14, .21, 2 * front + .1, 0x463550);
   m.box(0, height + .074, 0, width - .32, .06, 2 * front - .37, 0x5d4a67);
-  doorway(group, front, 0);
+  doorFrame(group, front, 0);
   const angle = -.052;
   m.box(0, 8.81, 15.04, 12.74, 3.62, .33, 0x704525, angle);
   panel(group, plaque(random), 0, 8.81, 15.22, 12.6, 3.52).rotation.z = angle;
@@ -423,7 +481,7 @@ function buildGallery(room, random, obstacle) {
   const colliders = [];
   const wall = plaster(random);
   const floor = stoneFloor(random);
-  panel(room, floor, 0, 0, 0, 28.2, 28.2, 0, -Math.PI / 2);
+  panel(room, floor, 0, .012, 0, 28.2, 28.2, 0, -Math.PI / 2);
   const shadow = artwork(128, 128, c => {
     const gradient = c.createRadialGradient(64, 64, 0, 64, 64, 64);
     gradient.addColorStop(0, '#150d20c5');
@@ -435,40 +493,46 @@ function buildGallery(room, random, obstacle) {
   function shade(u, v, w, d) {
     panel(room, shadow, u, .018, v, w, d, 0, -Math.PI / 2, true);
   }
-  const wallHeight = 10.5;
-  m.box(0, wallHeight, 0, 29, .26, 29, 0x422e4a, 0, true);
+  const wallHeight = stairs.rise;
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
-    panel(room, wall, -14 * Math.sin(a), wallHeight / 2, -14 * Math.cos(a), 28.2, wallHeight, a);
+    const plane = panel(room, wall, -14 * Math.sin(a), wallHeight / 2, -14 * Math.cos(a), 28.2, wallHeight, a);
+    if (i === 2) cutOpening(plane, -2.04, 2.04, -wallHeight / 2, 5.19 - wallHeight / 2);
   }
-  doorway(room, 13.99, Math.PI);
+  doorFrame(room, 13.99, Math.PI);
 
   // Walls on either side of the recessed main stair.
-  const stairsCenter = 4.95;
+  const { left, right, head, foot, rise, steps } = stairs;
+  const stairsCenter = (left + right) / 2;
+  const run = (foot - head) / steps;
   const rear = -8.18;
-  for (const [l, r] of [[-14, 1.78], [8.12, 14]]) {
+  for (const [l, r] of [[-14, left], [right, 14]]) {
     const x = (l + r) / 2;
     const w = r - l;
-    m.box(x, wallHeight / 2, rear - 3, w, wallHeight, 5.97, 0x523958);
+    m.box(x, wallHeight / 2 - .01, rear - 3, w, wallHeight - .02, 5.97, 0x523958);
     panel(room, plaster(random), x, wallHeight / 2, rear, w, wallHeight);
     colliders.push(obstacle(x, rear - 3, w / 2, 3));
   }
-  for (let i = 0; i < 14; i++) {
-    const h = (i + 1) * .46;
-    const z = -7.62 - i * .468;
+  for (const x of [left, right]) {
+    // Continue the lower stair sides to the foot, leaving the vases clear.
+    m.box(x, .86, (rear + foot) / 2, .13, 1.72, foot - rear, 0x523958);
+    colliders.push(obstacle(x, (rear + foot) / 2, .065, (foot - rear) / 2));
+  }
+  for (let i = 0; i < steps; i++) {
+    const h = (i + 1) * rise / steps;
+    const z = foot - (i + .5) * run;
     const gray = i % 3 ? 0x8b8586 : 0x807b7c;
-    m.box(stairsCenter, h / 2, z, 6.32, h, .47, gray);
-    m.box(stairsCenter, h, z, 6.33, .07, .52, 0xaaa4a0, 0, true);
-    m.box(stairsCenter, h - .087, z + .243, 6.33, .079, .034, 0x564f54);
+    m.box(stairsCenter, h / 2, z, right - left, h, run, gray);
+    m.box(stairsCenter, h - .035, z, right - left, .07, run + .04, 0xaaa4a0, 0, true);
+    m.box(stairsCenter, h - .087, z + run / 2, right - left, .079, .034, 0x564f54);
     if (i % 3 === 0) {
-      m.shape(new THREE.IcosahedronGeometry(.2).scale(1.24, .55, .1), 2.47 + 4.67 * random(), h - .23, z + .246, 0x70686c);
+      m.shape(new THREE.IcosahedronGeometry(.2).scale(1.24, .55, .1), 2.47 + 4.67 * random(), h - .23, z + run / 2 + .015, 0x70686c);
     }
   }
-  m.box(stairsCenter, 8.62, -13.89, 6.29, 4.48, .14, 0x332339);
-  colliders.push(obstacle(stairsCenter, -10.74, 3.19, 3.34));
+  m.box(stairsCenter, rise / 2, head - .9, right - left, rise - .01, 1.8, 0x523958);
   panel(room, plaque(random, true), 10.05, 4.72, -8.07, 3.23, .94);
-  plant(m, 2.72, -7.13, .77);
-  plant(m, 7.52, -7.13, 1.03, true);
+  plant(m, 2.72, foot + .28, .77);
+  plant(m, 7.52, foot + .28, 1.03, true);
   plant(m, 1.43, -5.02, .74, true);
 
   buildCabinet(room, m, random);
@@ -528,6 +592,11 @@ function buildGallery(room, random, obstacle) {
     center.y = Math.max(.14, center.y - a.distanceTo(b) * .16);
     const curve = new THREE.QuadraticBezierCurve3(a, center, b);
     m.shape(new THREE.TubeGeometry(curve, 18, .063, 6), 0, 0, 0, 0x9e0f16);
+    const dx = b.x - a.x, dz = b.z - a.z;
+    colliders.push({
+      ...obstacle(center.x, center.z, Math.hypot(dx, dz) / 2, .07),
+      rotation: Math.atan2(-dz, dx), rope: true,
+    });
   }
   m.finish();
   return colliders;

@@ -308,6 +308,20 @@ test('Yoyle music is optional locally and always omitted from the private previe
   assert.equal(track('private-preview'), '');
 });
 
+test('local cutscenes and effects require their files and stay out of the private preview', () => {
+  const groups = [
+    ['OBJEXX_EFFECTS', '/local-audio/fx/', ['motor.mp3', 'brakes.mp3', 'horn.mp3', 'splash.mp3', 'swim.mp3', 'dive.mp3']],
+    ['OBJEXX_VASE_FILMS', '/local-scenes/', ['pen.mp4', 'marker.mp4', 'liy.mp4']],
+  ];
+  for (const [key, folder, names] of groups) {
+    const present = names.every(name => existsSync(resolve(import.meta.dirname, '../public' + folder + name)));
+    const source = (mode) => JSON.parse(viteConfig({ mode }).define['import.meta.env.' + key]);
+    assert.equal(source('development'), present ? folder : '');
+    assert.equal(source('production'), present ? folder : '');
+    assert.equal(source('private-preview'), '');
+  }
+});
+
 test('private build contains only generated bundles and approved public assets', async () => {
   const projectRoot = resolve(import.meta.dirname, '..');
   const sourceAssets = (await listFiles(join(projectRoot, 'public', 'assets')))

@@ -1,0 +1,175 @@
+import * as THREE from 'three';
+import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { art } from './yoyle-surfaces.js';
+
+const pinkColors = {
+  Paint: 0xffc3f9, Paint_2: 0xffc3f9, Paint_3: 0xffffff, Window: 0x18141a,
+  Bumper: 0xc5c1c6, 'Material.002': 0xc7c4ca, Taillight: 0xef4078,
+  Light: 0xfffbf7, 'Light.001': 0xede6eb,
+};
+
+const logoWidth = 3.83, logoHeight = 1.27;
+const logoCenter = new THREE.Vector3(1.75, 1.29, -.16);
+
+// Project onto the curved side panels in body coordinates. The opposite
+// flank has its own projection so the lettering stays readable on both sides.
+function project(model, name, center, width, height, depth = .26) {
+  const surface = model.getObjectByName(name).clone();
+  surface.position.copy(model.position);
+  surface.updateMatrixWorld();
+  return [-1, 1].map(side => {
+    const panel = new DecalGeometry(
+      surface,
+      center.clone().setX(side * center.x),
+      new THREE.Euler(0, side * Math.PI / 2, 0),
+      new THREE.Vector3(width, height, depth),
+    );
+    return panel.translate(side * .006, 0, 0);
+  });
+}
+
+function vanLettering() {
+  return art(768, 256, c => {
+    c.translate(384, 128);
+    c.rotate(.087);
+    c.fillStyle = '#ce5bbb';
+    c.textBaseline = 'middle';
+    c.textAlign = 'center';
+    // Follow the small, staggered words in the supplied side view.
+    for (const [word, x, y, size, width] of [
+      ['The', -164, -75, 80, 148],
+      ['FreeSmart', 0, 0, 138, 634],
+      ['Van', 125, 78, 80, 145],
+    ]) {
+      c.font = 'italic ' + (word === 'FreeSmart' ? 'bold ' : '') + size + 'px Arial, sans-serif';
+      c.fillText(word, x, y, width);
+    }
+  });
+}
+
+// The Supervan's two original 3D badges have over 56,000 triangles.
+// Flatten one to a shared canvas for the parked copies only.
+function supervanLettering(model) {
+  const text = model.getObjectByName('Text.003_Text');
+  const pos = text.geometry.attributes.position;
+  const offset = model.position;
+  return art(768, 256, c => {
+    c.fillStyle = '#261485';
+    c.translate(384, 128);
+    c.scale(768 / logoWidth, 256 / logoHeight);
+    // Batch the outward-facing triangles so the canvas doesn't have to
+    // resolve the entire mesh as a single self-intersecting path.
+    c.beginPath();
+    for (let i = 0; i < pos.count; i += 3) {
+      if (i % 768 === 0) {
+        c.fill();
+        c.beginPath();
+      }
+      if (pos.getX(i) + offset.x < 0 || text.geometry.attributes.normal.getX(i) < .5) continue;
+      for (let j = i; j < i + 3; j++) {
+        const x = logoCenter.z - pos.getZ(j) - offset.z;
+        const y = logoCenter.y - pos.getY(j) - offset.y;
+        if (j === i) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+    }
+    c.fill();
+  });
+}
+
+function decal(geometry, map) {
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    map, alphaTest: .32, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }));
+}
+
+// Two draws per parked van. Opaque windows hide the missing cabin furniture,
+// and three concentric cylinders replace each high-detail tread and hub.
+function parkedBody(model, wheelRigs, glass) {
+  const pink = Boolean(glass);
+  const parts = [];
+  function add(geometry, color) {
+    geometry.deleteAttribute('uv');
+    const count = geometry.attributes.position.count;
+    const tint = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    for (let i = 0; i < count; i++) tint.setXYZ(i, color.r, color.g, color.b);
+    geometry.setAttribute('color', tint);
+    parts.push(geometry);
+  }
+  for (const part of model.children) {
+    const { name, color, emissive } = part.material;
+    if (!/^(Paint(_[23])?|Window|Bumper|Carborn|Mirror|Dark|Light(\.001)?|Taillight)$/.test(name)) continue;
+    const paint = pink ? pinkColors[name] : undefined;
+    const tint = paint ? new THREE.Color(paint) : color.clone().add(emissive);
+    if (name === 'Window') tint.setHex(0x191823);
+    if (pink && (name === 'Paint' || name === 'Paint_2')) tint.multiplyScalar(1.29);
+    add(part.geometry.clone().translate(...model.position.toArray()), tint);
+  }
+  if (glass) add(glass.geometry.clone(), glass.material.color);
+  for (const { steeringPivot } of wheelRigs) {
+    const { x, y, z } = steeringPivot.position;
+    for (const [radius, width, sides, color] of [
+      [.576, .46, 22, 0x171419], [.32, .49, 18, pink ? 0xc9c6ca : 0x949398], [.105, .51, 6, 0x29282a],
+    ]) {
+      const disc = new THREE.CylinderGeometry(radius, radius, width, sides);
+      disc.rotateZ(Math.PI / 2).translate(x, y, z);
+      add(disc.toNonIndexed(), new THREE.Color(color));
+    }
+  }
+  return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
+}
+
+export function createVanPaint(model, { visualRoot, wheelRigs }) {
+  const panels = mergeGeometries(['Plane_Paint', 'Plane_Paint_2'].flatMap(name =>
+    project(model, name, logoCenter, logoWidth, logoHeight)));
+  // On the smaller van the two rear panes read as one dark window, leaving
+  // the windshield and both front side windows clear for the driver.
+  const center = new THREE.Vector3(1.62, 2.71, -1.68);
+  const glass = new THREE.Mesh(mergeGeometries([
+    ...project(model, 'Plane_Window', center, 4.99, 1.43, .72),
+    ...project(model, 'Plane_Paint', center, .49, 1.415, .72),
+    ...project(model, 'Plane_Carborn', center, .49, 1.415, .72),
+  ]), new THREE.MeshLambertMaterial({ color: 0x191823 }));
+  const pinkBadge = decal(panels, vanLettering());
+  const parked = new THREE.Group();
+  const parkedSupervan = new THREE.Group();
+  parked.add(parkedBody(model, wheelRigs, glass), pinkBadge.clone());
+  parkedSupervan.add(parkedBody(model, wheelRigs), decal(panels, supervanLettering(model)));
+
+  const finishes = [];
+  const materials = new Map();
+  function register(mesh) {
+    if (!mesh.isMesh) return;
+    const original = mesh.material;
+    const color = pinkColors[original.name];
+    if (!color) return;
+    if (!materials.has(original)) {
+      const paint = original.clone();
+      paint.color.setHex(color);
+      paint.specular.setScalar(.09);
+      paint.shininess = 32;
+      if (original.name === 'Window') paint.opacity = .38;
+      if (original.name === 'Paint' || original.name === 'Paint_2') {
+        paint.emissive.copy(paint.color).multiplyScalar(.18);
+      }
+      if (original.emissive.getHex()) {
+        paint.emissive.copy(paint.color).multiplyScalar(.54);
+      }
+      materials.set(original, paint);
+    }
+    finishes.push({ mesh, original, pink: materials.get(original) });
+  }
+  model.traverse(register);
+  for (const { rollPivot } of wheelRigs) rollPivot.traverse(register);
+  const badge = model.getObjectByName('Text.003_Text');
+  visualRoot.add(pinkBadge, glass);
+  function setPink(isPink) {
+    badge.visible = !isPink;
+    pinkBadge.visible = glass.visible = isPink;
+    for (const { mesh, original, pink } of finishes) mesh.material = isPink ? pink : original;
+  }
+  setPink(false);
+  return { setPink, parked, parkedSupervan };
+}

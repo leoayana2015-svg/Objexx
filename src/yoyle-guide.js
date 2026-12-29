@@ -3,6 +3,25 @@ import './yoyle-guide.css';
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
+// On the canvas +z points down. Rotating by the camera yaw puts the view
+// direction at the top. The inverse rotation converts pointer drags to streets.
+function rotate(x, z, yaw) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return [c * x - s * z, s * x + c * z];
+}
+
+function project({ x, z, yaw, w, h, scale }) {
+  return (u, v) => {
+    const [dx, dz] = rotate(u - x, v - z, yaw);
+    return [w / 2 + dx * scale, h / 2 + dz * scale];
+  };
+}
+
+function rotatedSize(w, h, yaw) {
+  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+  return [w * c + h * s, w * s + h * c];
+}
+
 function distanceLabel(distance, block) {
   const count = Math.round(distance / block * 10) / 10;
   if (count === 0.5) return '½ block';
@@ -36,12 +55,11 @@ function footprintIndex(buildings, cell) {
 }
 
 function drawStreets(ctx, plan, footprints, view) {
-  const { x, z, scale, w, h } = view;
+  const { x, z, scale, w, h, yaw } = view;
   const { bounds, block, water, parks, roads } = plan;
-  const l = x - w / scale / 2;
-  const r = x + w / scale / 2;
-  const t = z - h / scale / 2;
-  const b = z + h / scale / 2;
+  const [width, height] = rotatedSize(w / scale, h / scale, yaw);
+  const l = x - width / 2, r = x + width / 2;
+  const t = z - height / 2, b = z + height / 2;
   const detail = scale * block;
   const visible = item => item.x + item.w / 2 >= l && item.x - item.w / 2 <= r &&
     item.z + item.d / 2 >= t && item.z - item.d / 2 <= b;
@@ -49,8 +67,10 @@ function drawStreets(ctx, plan, footprints, view) {
   ctx.fillStyle = '#d5e2c5';
   ctx.fillRect(0, 0, w, h);
   ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(yaw);
   ctx.scale(scale, scale);
-  ctx.translate(-l, -t);
+  ctx.translate(-x, -z);
   ctx.fillStyle = '#f3eedc';
   ctx.fillRect(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
 
@@ -133,7 +153,7 @@ function traceRoute(ctx, route, point) {
 
 // Numbered labels move only as far as needed when two landmarks share a block.
 // The underlying positions and route endpoints stay in world coordinates.
-function drawPins(ctx, view, stops, selected, player, point) {
+function drawPins(ctx, view, stops, selected, player, point, waypoint) {
   const { w, h } = view;
   const [px, py] = point(player.x, player.z);
   const occupied = [[px - 16, py - 16, 32, 32], [w - 51, 0, 51, 64], [0, h - 31, 132, 31]];
@@ -141,6 +161,7 @@ function drawPins(ctx, view, stops, selected, player, point) {
   const room = (x, y, width, height) => x > 1 && y > 1 && x + width < w && y + height < h &&
     occupied.every(([a, b, sw, sh]) => x >= a + sw || y >= b + sh || x + width <= a || y + height <= b);
   const markers = stops.map((stop, i) => ({ ...stop, i }));
+  if (waypoint) markers.push({ ...waypoint, i: stops.length });
   if (selected >= 0) markers.unshift(...markers.splice(selected, 1));
   for (const stop of markers) {
     if (stop.i === stops.length - 1 && player.driving) continue;
@@ -170,7 +191,7 @@ function drawPins(ctx, view, stops, selected, player, point) {
     ctx.font = 'bold 13px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
-    ctx.fillText(stop.i + 1, x, y + 4.4);
+    ctx.fillText(stop.i === stops.length ? '◆' : stop.i + 1, x, y + 4.4);
     occupied.push([x - 12, y - 12, 24, 24]);
     hits.push({ ...stop, x, y });
   }
@@ -192,7 +213,7 @@ function drawPins(ctx, view, stops, selected, player, point) {
     ctx.fillStyle = pin.i === selected ? '#a42916' : '#223a54';
     ctx.fillText(pin.name, x + 3, y + 14);
   }
-  drawPlayer(ctx, px, py, player.yaw);
+  drawPlayer(ctx, px, py, player.yaw - view.yaw);
   return hits;
 }
 
@@ -246,7 +267,8 @@ function drawScale(ctx, view, block) {
 // already in a lane should see the upcoming turn, not a turn into that link.
 function nextStep(player, route, target, block) {
   const range = Math.hypot(target.x - player.x, target.z - player.z);
-  if (range < (player.driving ? 7 : 5)) return ['arrived', 'You have arrived'];
+  const arrival = player.driving ? 7 : 5;
+  if (range < arrival) return ['arrived', 'You have arrived'];
   if (route.length < 2) return ['missing', 'No road route'];
 
   let i = 1;
@@ -263,7 +285,8 @@ function nextStep(player, route, target, block) {
     return [side, 'Turn ' + side];
   }
   const distance = Math.hypot(x - player.x, z - player.z);
-  if (i === route.length - 1) {
+  // If the next junction already counts as arrival, skip a tiny curb turn.
+  if (i === route.length - 1 || Math.hypot(x - target.x, z - target.z) < arrival) {
     return ['straight', distance < 13 ? 'Just ahead' : 'Ahead · ' + distanceLabel(distance, block)];
   }
   const [nx, nz] = route[i + 1];
@@ -279,8 +302,13 @@ function drawRouteEnd(ctx, route, point, w, h) {
   for (let i = 1; i < route.length; i++) {
     const [u, v] = point(...route[i]);
     if (u < 10 || u > w - 10 || v < 10 || v > h - 10) {
+      // Intersect the outgoing segment with the border, including turns
+      // between the cardinal directions, so the arrow stays on the route.
+      const tx = u < 10 ? (10 - x) / (u - x) : u > w - 10 ? (w - 10 - x) / (u - x) : 1;
+      const ty = v < 10 ? (10 - y) / (v - y) : v > h - 10 ? (h - 10 - y) / (v - y) : 1;
+      const fraction = Math.min(tx, ty);
       ctx.save();
-      ctx.translate(clamp(u, 10, w - 10), clamp(v, 10, h - 10));
+      ctx.translate(x + fraction * (u - x), y + fraction * (v - y));
       ctx.rotate(Math.atan2(v - y, u - x));
       ctx.beginPath();
       ctx.moveTo(-6, -7);
@@ -309,6 +337,7 @@ function drawRouteEnd(ctx, route, point, w, h) {
 export function createYoyleGuide(plan) {
   const { bounds, block } = plan;
   const stops = plan.stops.map(stop => ({ ...stop }));
+  const waypointIndex = stops.length;
   const footprints = footprintIndex(plan.buildings, block * 8);
   const host = document.createElement('div');
   host.className = 'yg-host';
@@ -316,12 +345,12 @@ export function createYoyleGuide(plan) {
   host.innerHTML = `
     <button type="button" class="yg-button" aria-controls="yg-guide" aria-expanded="false">Map [V]</button>
     <aside class="yg-mini" aria-label="Navigation" hidden>
-      <header>
+      <header title="Drag to move the minimap">
         <strong></strong>
         <button type="button" class="yg-cancel" aria-label="Stop navigation" title="Stop navigation">×</button>
       </header>
       <button type="button" class="yg-expand" aria-label="Open street map" title="Open street map [V]">
-        <canvas aria-label="North-up route map"></canvas>
+        <canvas aria-label="Route map facing the camera direction"></canvas>
         <span aria-hidden="true">N</span>
       </button>
       <div class="yg-next" role="status">
@@ -344,24 +373,30 @@ export function createYoyleGuide(plan) {
           <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
           <button type="button" data-view="player">My location</button>
           <button type="button" data-view="city">Whole city</button>
-          <span>Drag to pan · Scroll to zoom</span>
+          <span>Click to set a waypoint · Drag to pan · Scroll to zoom</span>
           <div class="yg-pad-help">
             <b>D-pad</b> Choose · <b>A</b> Go · <b>X</b> Clear route · <b>B</b> Close
-            <br><b>Left stick</b> Pan · <b>LB/RB</b> Zoom · <b>Y</b> My location
+            <br><b>Left stick</b> Pan · <b>R3</b> Pin · <b>LB/RB</b> Zoom · <b>Y</b> Center
           </div>
         </nav>
         <div class="yg-content">
           <div class="yg-viewport">
-            <canvas class="yg-map" aria-label="North-up street map of Yoyle City"></canvas>
-            <svg class="yg-north" viewBox="0 0 36 52" aria-hidden="true">
-              <text x="18" y="13" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e3141">N</text>
-              <path d="M18 17L29 46L18 39L7 46Z" stroke="#1e3141" stroke-width="1.5" fill="#f6fafc"/>
-              <path d="M18 17L18 39L7 46Z" fill="#b33123" stroke="#1e3141"/>
+            <canvas class="yg-map" aria-label="Street map of Yoyle City. Click a location to set a waypoint."></canvas>
+            <button type="button" class="yg-north" aria-pressed="false" title="Toggle north up" aria-label="Lock north up">
+              N
+              <svg viewBox="0 0 36 36" aria-hidden="true">
+                <path d="M18 3L29 32L18 25L7 32Z" stroke="#1e3141" stroke-width="1.5" fill="#f6fafc"/>
+                <path d="M18 3L18 25L7 32Z" fill="#b33123" stroke="#1e3141"/>
+              </svg>
+            </button>
+            <svg class="yg-crosshair" viewBox="0 0 28 28" aria-hidden="true">
+              <path d="M14 1v8m0 10v8M1 14h8m10 0h8" stroke="white" stroke-width="5"/>
+              <path d="M14 1v8m0 10v8M1 14h8m10 0h8" stroke="#9c2c17" stroke-width="2"/>
             </svg>
           </div>
           <aside class="yg-index">
             <h3>Directions</h3>
-            <div class="yg-status" role="status"></div>
+            <div class="yg-status"><span role="status"></span><button class="yg-clear" type="button" hidden>Clear</button></div>
             <div class="yg-stops"></div>
             <div class="yg-key">
               <span><i class="yg-you"></i>You</span><span><i class="yg-route"></i>Route</span>
@@ -379,7 +414,9 @@ export function createYoyleGuide(plan) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const overlay = find('.yg-overlay');
   const button = find('.yg-button');
-  const status = find('.yg-status');
+  const status = find('.yg-status span');
+  const clear = find('.yg-clear');
+  const compass = find('.yg-north');
   const mini = find('.yg-mini');
   const miniCanvas = mini.querySelector('canvas');
   const miniCtx = miniCanvas.getContext('2d', { alpha: false });
@@ -405,16 +442,20 @@ export function createYoyleGuide(plan) {
     return element;
   });
 
-  const view = { x: 0, z: 0, w: 0, h: 0, scale: 0 };
-  const player = { x: 0, z: 0, yaw: 0, driving: false };
+  const view = { x: 0, z: 0, w: 0, h: 0, scale: 0, yaw: 0 };
+  const player = { x: 0, z: 0, yaw: 0, cameraYaw: 0, driving: false };
+  let northUp = false;
+  let waypoint;
   let selected = -1;
   let controller = false;
   let route = [];
   let hits = [];
   let dirty = false;
-  const minScale = () => Math.min((view.w - 30) / (bounds.maxX - bounds.minX), (view.h - 30) / (bounds.maxZ - bounds.minZ));
+  function minScale() {
+    const [sw, sh] = rotatedSize(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ, view.yaw);
+    return Math.max(.0001, Math.min((view.w - 30) / sw, (view.h - 30) / sh));
+  }
   const localScale = () => Math.max(minScale(), Math.min(view.w / 7, view.h / 8) / block);
-  const point = (x, z) => [view.w / 2 + (x - view.x) * view.scale, view.h / 2 + (z - view.z) * view.scale];
 
   function render() {
     dirty = false;
@@ -422,9 +463,11 @@ export function createYoyleGuide(plan) {
     view.x = clamp(view.x, bounds.minX, bounds.maxX);
     view.z = clamp(view.z, bounds.minZ, bounds.maxZ);
     ctx.setTransform(canvas.width / view.w, 0, 0, canvas.height / view.h, 0, 0);
+    const point = project(view);
+    compass.style.setProperty('--north', view.yaw + 'rad');
     drawStreets(ctx, plan, footprints, view);
     traceRoute(ctx, route, point);
-    hits = drawPins(ctx, view, stops, selected, player, point);
+    hits = drawPins(ctx, view, stops, selected, player, point, waypoint);
     drawScale(ctx, view, block);
     find('[data-zoom="-1"]').disabled = view.scale <= minScale();
     find('[data-zoom="1"]').disabled = view.scale >= 6;
@@ -443,8 +486,9 @@ export function createYoyleGuide(plan) {
   }
   function zoom(factor, dx = 0, dy = 0) {
     const next = clamp(view.scale * factor, minScale(), 6);
-    view.x += dx * (1 / view.scale - 1 / next);
-    view.z += dy * (1 / view.scale - 1 / next);
+    const [x, z] = rotate(dx, dy, -view.yaw);
+    view.x += x * (1 / view.scale - 1 / next);
+    view.z += z * (1 / view.scale - 1 / next);
     view.scale = next;
     invalidate();
   }
@@ -461,7 +505,8 @@ export function createYoyleGuide(plan) {
   new ResizeObserver(resize).observe(canvas);
 
   function directions(fit = false) {
-    const target = stops[selected];
+    const target = waypoint ?? stops[selected];
+    clear.hidden = !target;
     route = [];
     if (target) {
       const dx = target.x - player.x;
@@ -472,16 +517,19 @@ export function createYoyleGuide(plan) {
         total + Math.hypot(x - route[i - 1][0], z - route[i - 1][1]), 0);
       status.textContent = Math.hypot(dx, dz) < 5 ? 'You are here.' :
         route.length > 1 ? `${heading} · ${distanceLabel(length, block)} by road` : 'No street route found.';
+      if (waypoint) status.textContent = '◆ Waypoint · ' + status.textContent;
       if (fit) {
-        const xs = [player.x, target.x, ...route.map(p => p[0])];
-        const zs = [player.z, target.z, ...route.map(p => p[1])];
-        view.x = (Math.min(...xs) + Math.max(...xs)) / 2;
-        view.z = (Math.min(...zs) + Math.max(...zs)) / 2;
-        view.scale = clamp(Math.min((view.w - 96) / (Math.max(...xs) - Math.min(...xs)),
-          (view.h - 96) / (Math.max(...zs) - Math.min(...zs))), minScale(), 3.3);
+        const points = [[player.x, player.z], [target.x, target.z], ...route].map(([x, z]) => rotate(x, z, view.yaw));
+        const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+        const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+        [view.x, view.z] = rotate(cx, cz, -view.yaw);
+        const sx = (view.w - Math.min(96, view.w * .4)) / Math.max(1, Math.max(...xs) - Math.min(...xs));
+        const sz = (view.h - Math.min(96, view.h * .4)) / Math.max(1, Math.max(...zs) - Math.min(...zs));
+        view.scale = clamp(Math.min(sx, sz), minScale(), 3.3);
       }
     } else {
-      status.textContent = 'Choose a destination to show the route.';
+      status.textContent = controller ? 'Choose a stop or press R3 to set a waypoint.' : 'Choose a stop or tap the map to set a waypoint.';
     }
     invalidate();
   }
@@ -491,7 +539,7 @@ export function createYoyleGuide(plan) {
   let nextRoute = 0;
 
   function renderMini(force = false) {
-    const target = stops[selected];
+    const target = waypoint ?? stops[selected];
     const hidden = !target || !overlay.hidden || host.hidden;
     if (mini.hidden !== hidden) mini.hidden = hidden;
     if (hidden) {
@@ -503,7 +551,7 @@ export function createYoyleGuide(plan) {
     if (!force && (!miniDirty || now < nextPaint)) return;
     const w = miniCanvas.clientWidth, h = miniCanvas.clientHeight;
     if (!w || !h) return;
-    nextPaint = now + 70;
+    nextPaint = now + 45;
     miniDirty = false;
     // Route from the current street again after deviating. The router
     // caches junction distances across calls for the same destination.
@@ -521,13 +569,16 @@ export function createYoyleGuide(plan) {
     }
     miniCtx.setTransform(width / w, 0, 0, height / h, 0, 0);
     const scale = w / (block * (player.driving ? 3.5 : 2.5));
-    const point = (x, z) => [w / 2 + (x - player.x) * scale, h / 2 + (z - player.z) * scale];
-    drawStreets(miniCtx, plan, footprints, { ...player, w, h, scale });
+    const yaw = northUp ? 0 : player.cameraYaw;
+    const miniView = { x: player.x, z: player.z, w, h, yaw, scale };
+    const point = project(miniView);
+    mini.style.setProperty('--north', yaw + 'rad');
+    drawStreets(miniCtx, plan, footprints, miniView);
     if (route.length > 1) {
       traceRoute(miniCtx, route, point);
       drawRouteEnd(miniCtx, route, point, w, h);
     }
-    drawPlayer(miniCtx, w / 2, h / 2, player.yaw, .78);
+    drawPlayer(miniCtx, w / 2, h / 2, player.yaw - yaw, .78);
     const [icon, text] = nextStep(player, route, target, block);
     if (miniName.textContent !== target.name) miniName.textContent = target.name;
     if (cue.textContent !== text) {
@@ -537,17 +588,45 @@ export function createYoyleGuide(plan) {
   }
   new ResizeObserver(() => renderMini(true)).observe(miniCanvas);
 
-  function select(i) {
-    selected = selected === i ? -1 : i;
+  function select(i, pin) {
+    selected = selected === i && !pin ? -1 : i;
+    waypoint = pin;
     entries.forEach((entry, n) => entry.setAttribute('aria-pressed', String(n === selected)));
     if (selected < 0) center();
     directions(true);
     renderMini(true);
   }
+
+  function placeWaypoint(x, z) {
+    // Snap subpixel rounding noise away on the road centerlines.
+    x = clamp(Math.round(x * 100) / 100, bounds.minX + 1, bounds.maxX - 1);
+    z = clamp(Math.round(z * 100) / 100, bounds.minZ + 1, bounds.maxZ - 1);
+    // Aim for an accessible wall or river bank. Check every side since
+    // the closest edge can face a gap too narrow to walk through.
+    const obstacles = [...plan.banks];
+    footprints(x - block, z - block, x + block, z + block, b => obstacles.push(b));
+    const wall = (u, v) => obstacles.find(b =>
+      Math.abs(u - b.x) < b.w / 2 + .6 && Math.abs(v - b.z) < b.d / 2 + .6);
+    const hit = wall(x, z);
+    if (hit) {
+      const edges = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => {
+        let u = x, v = z;
+        for (let box = hit; box; box = wall(u, v)) {
+          if (dx) u = box.x + dx * (box.w / 2 + .75);
+          if (dz) v = box.z + dz * (box.d / 2 + .75);
+        }
+        return { x: u, z: v, distance: Math.abs(u - x) + Math.abs(v - z) };
+      });
+      ({ x, z } = edges.sort((a, b) => a.distance - b.distance)[0]);
+    }
+    select(waypointIndex, { name: 'Waypoint', x, z });
+  }
+
   function setOpen(open) {
     overlay.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
     if (open) {
+      view.yaw = northUp ? 0 : player.cameraYaw;
       find('.yg-coords').textContent = `X ${Math.round(player.x)}   Z ${Math.round(player.z)}`;
       resize();
       center();
@@ -563,12 +642,16 @@ export function createYoyleGuide(plan) {
     if (!host.hidden) setOpen(overlay.hidden);
   }
   function focusStop(index) {
-    const entry = entries[index];
+    const entry = entries[index] ?? entries[0];
     entry.focus({ preventScroll: true });
     entry.scrollIntoView({ block: 'nearest' });
   }
   function handleController(pressed, x, z, dt) {
     if (pressed('b') || pressed('view') || pressed('menu')) return setOpen(false);
+    if (pressed('rightStick')) {
+      placeWaypoint(view.x, view.z);
+      return setOpen(false);
+    }
     // Browsing the list leaves the active route alone until A confirms it.
     const current = entries.indexOf(document.activeElement);
     const count = entries.length - Number(player.driving);
@@ -595,8 +678,9 @@ export function createYoyleGuide(plan) {
       zoom(pressed('rightBumper') ? 1.6 : 1 / 1.6);
     } else if (x || z) {
       const travel = 380 * dt / view.scale;
-      view.x += x * travel;
-      view.z += z * travel;
+      const [dx, dz] = rotate(x, z, -view.yaw);
+      view.x += dx * travel;
+      view.z += dz * travel;
       invalidate();
     }
   }
@@ -605,7 +689,10 @@ export function createYoyleGuide(plan) {
       controller = connected;
       host.classList.toggle('yg-controller', controller);
       button.textContent = controller ? 'Map [View]' : 'Map [V]';
-      if (controller && !overlay.hidden) focusStop(Math.max(0, selected));
+      if (!overlay.hidden) {
+        if (controller) focusStop(Math.max(0, selected));
+        directions();
+      }
     }
     const hidden = !visible;
     if (hidden && !overlay.hidden) setOpen(false);
@@ -614,15 +701,20 @@ export function createYoyleGuide(plan) {
       renderMini(true);
     }
   }
-  function update(position, yaw, driving, van) {
+  function update(position, yaw, driving, van, cameraYaw = yaw, pink = false) {
     const last = stops.at(-1);
+    const vanName = pink ? 'FreeSmart Van' : 'Supervan';
+    if (last.name !== vanName) {
+      last.name = vanName;
+      entries.at(-1).querySelector('span').textContent = vanName;
+    }
     if (driving && van) {
       position = van;
       if (selected === stops.length - 1) select(selected);
     }
     const moved = player.x !== position.x || player.z !== position.z || player.driving !== driving ||
       (van && (last.x !== van.x || last.z !== van.z));
-    const changed = moved || player.yaw !== yaw;
+    const changed = moved || player.yaw !== yaw || player.cameraYaw !== cameraYaw;
     if (!changed) {
       if (miniDirty) renderMini();
       return;
@@ -630,6 +722,7 @@ export function createYoyleGuide(plan) {
     player.x = position.x;
     player.z = position.z;
     player.yaw = yaw;
+    player.cameraYaw = cameraYaw;
     if (player.driving !== driving) entries.at(-1).hidden = driving;
     player.driving = driving;
     if (van) {
@@ -648,8 +741,45 @@ export function createYoyleGuide(plan) {
     invalidate();
   }
   button.addEventListener('click', toggle);
-  find('.yg-expand').addEventListener('click', toggle);
+  // Keep the window inside the game even after a viewport or UI size change.
+  let moving = null;
+  let dragged = false;
+  function moveMini(x, y) {
+    mini.style.bottom = 'auto';
+    mini.style.left = clamp(x, 4, innerWidth - mini.offsetWidth - 4) + 'px';
+    mini.style.top = clamp(y, 4, innerHeight - mini.offsetHeight - 4) + 'px';
+  }
+  function keepVisible() {
+    if (mini.style.top && mini.offsetWidth) moveMini(mini.offsetLeft, mini.offsetTop);
+  }
+  window.addEventListener('resize', keepVisible);
+  new ResizeObserver(keepVisible).observe(mini);
+  mini.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('.yg-cancel')) return;
+    dragged = false;
+    moving = { x: event.clientX, y: event.clientY, left: mini.offsetLeft, top: mini.offsetTop };
+    event.target.setPointerCapture(event.pointerId);
+  });
+  mini.addEventListener('pointermove', event => {
+    if (!moving || !event.isPrimary) return;
+    const dx = event.clientX - moving.x, dy = event.clientY - moving.y;
+    if (!dragged && Math.hypot(dx, dy) < 4) return;
+    dragged = true;
+    moveMini(moving.left + dx, moving.top + dy);
+  });
+  mini.addEventListener('lostpointercapture', () => { moving = null; });
+  find('.yg-expand').addEventListener('click', event => {
+    if (!dragged || event.detail === 0) toggle();
+  });
   find('.yg-cancel').addEventListener('click', () => select(selected));
+  clear.addEventListener('click', () => select(selected));
+  compass.addEventListener('click', () => {
+    northUp = !northUp;
+    compass.setAttribute('aria-pressed', String(northUp));
+    view.yaw = northUp ? 0 : player.cameraYaw;
+    view.scale = Math.max(minScale(), view.scale);
+    invalidate();
+  });
   find('.yg-close').addEventListener('click', toggle);
   overlay.addEventListener('click', event => {
     if (event.target === overlay) return setOpen(false);
@@ -682,14 +812,22 @@ export function createYoyleGuide(plan) {
     const dy = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     drag.moved = true;
-    view.x = drag.cx - dx / view.scale;
-    view.z = drag.cz - dy / view.scale;
+    const [x, z] = rotate(dx, dy, -view.yaw);
+    view.x = drag.cx - x / view.scale;
+    view.z = drag.cz - z / view.scale;
     invalidate();
   });
   canvas.addEventListener('pointerup', event => {
     if (!drag || !event.isPrimary) return;
-    const pin = !drag.moved && hit(event);
-    if (pin) select(pin.i);
+    if (!drag.moved) {
+      const pin = hit(event);
+      if (pin) select(pin.i);
+      else {
+        const rect = canvas.getBoundingClientRect();
+        const [dx, dz] = rotate(event.clientX - rect.left - view.w / 2, event.clientY - rect.top - view.h / 2, -view.yaw);
+        placeWaypoint(view.x + dx / view.scale, view.z + dz / view.scale);
+      }
+    }
     drag = null;
   });
   canvas.addEventListener('lostpointercapture', () => { drag = null; });

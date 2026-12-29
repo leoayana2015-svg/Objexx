@@ -19,22 +19,24 @@ npm run dev
 
 Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
-Choose **Games** for either city. Objexx City has 36 blocks around the original shops. Use **F** / **X** to enter or exit the Supervan, open doors and use the tower lift or museum stairs.
+Choose **Games** for either city. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Your last van stays where you left it.
 
-Outdoors in Yoyle City, open the street map with **V** or controller **View/Back**. Select a destination and close the map for a corner minimap with your next turn. It updates the route if you miss a turn.
+In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Slow down before sharp turns. Honk with **H** or press the **left stick**.
 
-- On a controller, browse with the **D-pad** and press **A** to start directions. **B** closes the map and **X** clears the route. Pan with the left stick, zoom with **LB/RB** and recenter with **Y**. **Menu/Start** still pauses the game.
-- With a mouse, drag to pan, scroll to zoom and click a stop to select it. Press **V** or **Esc** to close the map. Click the minimap to reopen it or its **×** to cancel directions.
+Outdoors in Yoyle City, open the street map with **V** or controller **View/Back**. Both maps face the way the camera looks. Click the compass to lock north up. Select a destination for a route that updates if you miss a turn.
 
-Yoyle City loops the optional local track `public/local-audio/mj.mp3` at the usual world volume. The **Music** switch controls playback. The track stays on this computer. Other copies without the file use the neighborhood music.
+- On a controller, browse with the **D-pad** and press **A** for directions. Pan with the left stick and press **R3** to pin a custom waypoint at the center. Zoom with **LB/RB** and recenter with **Y**. **X** clears the route and **B** closes the map.
+- With a mouse, drag to pan, scroll to zoom and click a stop or any open spot to set a waypoint. Press **V** or **Esc** to close the map. The minimap starts at the bottom left. Drag it to move it, click it to reopen the map or click **×** to cancel directions.
 
-In either city, hold **W** / **RT** to accelerate in the Supervan, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Slow down before sharp turns.
+Walk into the **French Bakery** under the striped awning. Use **F** / **X** to operate the tower lift or enter the **Science Museum**. Walk up the stairs to the gallery. Jump over the velvet ropes with **Space** / **A**. To leave, open the museum doors with **F** / **X** and walk out.
 
 Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Enter with **F** / **X**, then turn right past reception for rooms **001–004**. Walk through the broken wall into 001. The remaining doors open as you approach.
 
 Walk or jump into a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out.
 
-The Yoyleberry bushes block both players and vehicles. Drive the Supervan into a Yoyle pool and it sinks. You automatically start swimming beside it. The van returns to its parking spot nine seconds after impact.
+Yoyleberry bushes block you on foot. Drive over them to flatten them. Drive or reverse into a pool and the van tips into the water. You start swimming beside it. After nine seconds the game looks for a clear spot nearby to return your van.
+
+Use **Music** and **Effects** in the game menu to control audio separately. Yoyle City loops the optional local track `public/local-audio/mj.mp3` when present and otherwise uses the neighborhood music. The **Effects** switch appears with the local driving and swimming sounds installed.
 
 Drag down or pull the right stick down to raise the orbit camera almost overhead. Scroll to change distance. Inside buildings and on the tower deck, move up to look up.
 
@@ -54,7 +56,7 @@ npm run build:private
 npm run start:private
 ```
 
-All currently registered media is included. Any new media must stay excluded until its source and redistribution permission are recorded in `docs/ASSET_REGISTER.md`.
+The private preview includes only approved media. Keep ordinary builds containing local audio or video on this computer. Any new media must stay excluded until its source and redistribution permission are recorded in `docs/ASSET_REGISTER.md`.
 
 ## Important safety note
 

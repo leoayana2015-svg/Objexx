@@ -20,7 +20,7 @@ function waterMaterial() {
       varying float crest;
       varying vec2 rim;
       void main() {
-        rim = min(uv,1.-uv);
+        rim = uv;
         vec4 p = vec4(position,1.);
         #ifdef USE_INSTANCING
           p = instanceMatrix * p;
@@ -56,7 +56,8 @@ function waterMaterial() {
         vec3 reflected = reflect(-view,n);
         float glint = pow(max(0.,dot(reflected,normalize(vec3(-.4,.75,-.62)))),110.);
         float lines = smoothstep(1.64,1.98,u+v) * .45;
-        float border = 1.-smoothstep(.001,.008,min(rim.x,rim.y));
+        vec2 edge = min(rim,1.-rim);
+        float border = 1.-smoothstep(.001,.008,min(edge.x,edge.y));
         // Small broken wavelets hug the body. Broad wakes use the simulated
         // height and normal, including the waves returning from the walls.
         float r = length(p-swimmer.xy) + .05*(u+v);
@@ -65,8 +66,8 @@ function waterMaterial() {
         float foam = smoothstep(.018,.105,abs(crest))*.62 + smoothstep(.14,.39,length(n.xz))*.54;
         foam += fringe * .95 + border*.59;
         float glitter = clamp(glint+lines+foam,0.,1.);
-        vec3 blue = mix(vec3(.002,.23,.55), vec3(.02,.72,.82),.48 + .20*(u+v));
-        vec3 tint = mix(blue,vec3(.58,.84,.98),fresnel);
+        vec3 blue = mix(vec3(.015,.40,.76), vec3(.09,.86,.97),.48 + .20*(u+v));
+        vec3 tint = mix(blue,vec3(.58,.84,.98),.16+.84*fresnel);
         tint = mix(tint,vec3(.91,1.,1.),glitter);
         gl_FragColor = vec4(tint,clamp(.46 + .32*fresnel + .55*glitter,0.,.95));
         #include <colorspace_fragment>

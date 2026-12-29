@@ -38,6 +38,42 @@ export function stepVanSpeed(speed, throttle, steering, dt) {
 export function vanSteeringLimit(speed, wheelBase) {
   const t = Math.min(1, Math.abs(speed) / cornerSpeed);
   const lock = 0.68 - 0.14 * t * t * (3 - 2 * t);
-  // Above city turning speeds, cap yaw at 2 rad/s while the van slows.
-  return Math.min(lock, Math.atan2(2 * wheelBase, Math.abs(speed)));
+  // Above city turning speeds, limit lateral acceleration on fast roads.
+  return Math.min(lock, Math.atan2(43 * wheelBase, speed * speed));
+}
+
+// Front wheels take time to turn. Small stick deflections are gentler than
+// full lock. Releasing the stick lets the rack return to center.
+export function stepSteering(angle, input, speed, wheelBase, dt) {
+  const lock = vanSteeringLimit(speed, wheelBase);
+  const target = -input * (0.64 + 0.36 * Math.abs(input)) * lock;
+  const returning = angle * target <= 0 || Math.abs(target) < Math.abs(angle);
+  const rate = 5;
+  const change = (target - angle) * (1 - Math.exp(-(returning ? 12.25 : 12) * dt));
+  return angle + Math.max(-rate * dt, Math.min(rate * dt, change));
+}
+
+// Test both rectangles' axes. A van cutting across a junction has empty
+// space near the corners of its axis-aligned bounding box.
+export function vanContact(position, heading, box, width = 2.3, length = 4.55) {
+  const dx = position.x - box.x, dz = position.z - box.z;
+  const bx = box.halfX, bz = box.halfZ;
+  const rotation = box.rotation || 0;
+  const radius = Math.sqrt(width * width + length * length);
+  if (rotation === 0 && (Math.abs(dx) > bx + radius || Math.abs(dz) > bz + radius)) return;
+  const c = Math.cos(heading), s = Math.sin(heading);
+  const u = Math.cos(rotation), v = Math.sin(rotation);
+  const a = Math.abs(c*u+s*v), b = Math.abs(s*u-c*v);
+  const x = dx*u-dz*v, z = dx*v+dz*u;
+  const right = dx*c-dz*s, front = dx*s+dz*c;
+  const px = bx + width*a + length*b - Math.abs(x);
+  const pz = bz + width*b + length*a - Math.abs(z);
+  const pr = width + bx*a + bz*b - Math.abs(right);
+  const pf = length + bx*b + bz*a - Math.abs(front);
+  const depth = Math.min(px,pz,pr,pf);
+  if (depth <= 1e-7) return;
+  if (depth === px) return { x: x < 0 ? -u : u, z: x < 0 ? v : -v, depth };
+  if (depth === pz) return { x: z < 0 ? -v : v, z: z < 0 ? -u : u, depth };
+  if (depth === pr) return { x: right < 0 ? -c : c, z: right < 0 ? s : -s, depth };
+  return { x: front < 0 ? -s : s, z: front < 0 ? -c : c, depth };
 }

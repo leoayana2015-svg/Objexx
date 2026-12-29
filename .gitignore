@@ -6,6 +6,8 @@ private-dist/
 /public/assets/yoyle/city.bin
 /public/assets/yoyle/textures.json
 /public/local-audio/mj.mp3
+/public/local-audio/fx/
+/public/local-scenes/
 coverage/
 playwright-report/
 test-results/

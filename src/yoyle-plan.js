@@ -178,13 +178,14 @@ export function readYoylePlan(buffer) {
   // The double doors sit left of centre on the long, east-facing wall.
   hotel.entry = { x: hotel.x + hotel.w / 2 + 1.9, z: hotel.z + hotel.d * (278 / 1098) };
   const bakery = business(2, -52, -174);
+  bakery.height = 8.5;
   const stops = [
     { name: 'Tower lift', x: 0, z: 15 },
     { name: 'Science Museum', x: museum.x, z: museum.z + 17.5 },
     { name: 'Yoyleball Stadium', x: stadium.x, z: stadium.z - 33 },
     { name: 'Evil Here Hotel', x: 52, z: hotel.entry.z },
     { name: 'Yoyle Fountain', x: fountain.x, z: fountain.z + 9 },
-    { name: 'French Bakery', x: -52, z: bakery.z },
+    { name: 'French Bakery', x: -52, z: bakery.z - 7 },
     { name: 'Yoyle River', x: X(147), z: Z(128.5) },
     { name: 'Supervan', ...PARKING },
   ];
@@ -203,6 +204,7 @@ export function readYoylePlan(buffer) {
     stops,
     stadium,
     hotel,
+    bakery,
     museum,
     fountain,
   };

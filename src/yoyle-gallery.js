@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { cutOpening, galleryWindow, stairs } from './yoyle-museum-layout.js';
 import { art } from './yoyle-surfaces.js';
 
 const pi = Math.PI;
@@ -148,43 +149,10 @@ function information(chart) {
   });
 }
 
-function overlook(random) {
-  return art(1536, 512, c => {
-    const sky = c.createLinearGradient(0, 0, 0, 512);
-    sky.addColorStop(0, '#ffd846');
-    sky.addColorStop(.68, '#fff691');
-    sky.addColorStop(1, '#d08988');
-    c.fillStyle = sky;
-    c.fillRect(0, 0, 1536, 512);
-    c.fillStyle = '#fffde5';
-    c.beginPath();
-    c.arc(516, 136, 62, 0, pi * 2);
-    c.fill();
-    for (const [i, color] of ['#dba768', '#a09c59', '#947d58', '#a5617f'].entries()) {
-      c.fillStyle = color;
-      c.beginPath();
-      c.moveTo(0, 512);
-      for (let x = 0; x <= 1540; x += 10) {
-        c.lineTo(x, 185 + i * 49 + Math.sin(x / 189 + i) * 54 + Math.cos(x / 63) * 22 + random() * 9);
-      }
-      c.lineTo(1540, 512);
-      c.fill();
-    }
-    for (let i = 0; i < 620; i++) {
-      const x = random() * 1536;
-      const y = 342 + i * .31 - random() * (52 + 117 * Math.exp(-(((x - 845) / 360) ** 2)));
-      c.fillStyle = ['#995f96','#8587aa','#d39c80','#4b8d98','#d184a8','#81a185'][i % 6];
-      c.fillRect(x, y, 24, 192);
-      c.fillStyle = '#43345073';
-      for (let j = 0; j < 17; j++) c.fillRect(x + 3, y + 6 + j * 8, 18, 4);
-    }
-  });
-}
-
 export function createYoyleGallery(x, z) {
   const interior = new THREE.Group();
   interior.name = 'Science Museum • Enhancement L-Yoy-Ser';
-  interior.position.set(x, 0, z);
+  interior.position.y = stairs.rise;
   const interiorColliders = [];
   const block = (u, v, halfX, halfZ) => interiorColliders.push({ x: x + u, z: z + v, halfX, halfZ, rotation: 0 });
   let seed = 987;
@@ -214,31 +182,41 @@ export function createYoyleGallery(x, z) {
     return p;
   }
 
-  panel(parquet(random), 0, 0, 2.5, 17, 18.5, 0, -pi / 2);
-  panel(plaster(random), 0, 4.4, -6.7, 17, 8.8);
-  box(0, 8.84, 4, 17, .1, 21.6, 0x57435f);
+  const { left, right, foot, head } = stairs;
+  const floor = cutOpening(panel(parquet(random), 0, 0, 0, 28.2, 28.2, 0, -pi / 2),
+    left, right, -foot, -head);
+  const ceiling = new THREE.Mesh(floor.geometry, new THREE.MeshBasicMaterial({ color: 0x422e4a, side: THREE.BackSide }));
+  ceiling.rotation.copy(floor.rotation);
+  ceiling.position.y = -.15;
+  interior.add(ceiling);
+  for (const x of [left, right]) box(x, -.08, (foot + head) / 2, .13, .16, foot - head, 0x523958);
+  box((left + right) / 2, -.08, foot, right - left, .16, .12, 0x523958);
+  const { halfWidth, landingX, landingHalf, sill, top } = galleryWindow;
+  const wall = plaster(random);
+  cutOpening(panel(wall, 0, 4.4, -14, 28.2, 8.8),
+    landingX - landingHalf, landingX + landingHalf, sill - 4.4, top - 4.4);
+  panel(wall, 0, 4.4, 14, 28.2, 8.8, pi);
+  panel(wall, -8.5, 4.4, 0, 28.2, 8.8, pi / 2);
+  cutOpening(panel(wall, 14, 4.4, 0, 28.2, 8.8, -pi / 2),
+    -halfWidth, halfWidth, sill - 4.4, top - 4.4);
+  box(0, 8.84, 0, 28.3, .1, 28.3, 0x57435f);
+  block(-11.25, 0, 2.75, 14);
   for (const side of [-1, 1]) {
-    panel(plaster(random), side * 8.49, 4.4, 4, 21.5, 8.8, -side * pi / 2).material.color.set(0xdad3dd);
     for (let i = 0; i < 6; i++) {
       const a = i * 1.8, len = side > 0 ? [4.4, 5.6, 4.8, 3.1, 5.86, 4.9][i] : 3.05 + random() * 2.94;
       const points = Array.from({length: 12}, (_, j) => new THREE.Vector3(
-        side * (8.32 + .08 * Math.cos(j + a)), 8.8 - len * j / 11, [-5.1, -3.2, .42, -3.1, .81, 1.07][i] + .17 * Math.sin(a + .8 * j)
+        (side < 0 ? -8.32 : 13.82) + .08 * Math.cos(j + a), 8.8 - len * j / 11,
+        (side > 0 ? -12 + i * .65 : [-5.1, -3.2, .42, -3.1, .81, 1.07][i]) + .17 * Math.sin(a + .8 * j)
       ));
       solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 38, .05, 6), 0, 0, 0, 0x609692);
     }
   }
-  // Shuttered stair, bench and the broken chart.
-  box(-4.35, 2.14, -6.59, 4.27, 4.28, .16, 0x47354d);
-  for (let i = 0; i < 10; i++) {
-    const w = 4 - i * .35;
-    box(-2.35 - w / 2, .21 + .42 * i, -6.45, w, .409, .14, 0x726d71);
-    box(-2.35 - w / 2, .4 + .42 * i, -6.37, w, .045, .05, 0x9d9b9e);
-  }
-  box(-4.48, 2.44, -6.33, .11, 5.6, .1, 0x332938, -.7);
-  box(4.75, .67, -6.04, 7.3, .28, 1.18, 0x926457);
-  block(4.75, -6.04, 3.65, .59);
-  box(-2.35, 6, -6.31, 4.13, 4.1, .2, mint, .117);
-  panel(information(true), -2.35, 6, -6.19, 4.1, 4.08, 0, 0, .117);
+  // The exhibit bench sits west of the landing, clear of the stair opening.
+  box(-3.6, .67, -13.3, 7.3, .28, 1.18, 0x926457);
+  for (const leg of [-6.6, -.6]) box(leg, .28, -13.3, .22, .56, 1, 0x57434e);
+  block(-3.6, -13.3, 3.65, .59);
+  box(-3.6, 4.3, -13.81, 4.13, 4.1, .2, mint, .117);
+  panel(information(true), -3.6, 4.3, -13.69, 4.1, 4.08, 0, 0, .117);
   box(-8.37, 3.21, -1.38, .21, 4.81, 5.19, mint);
   panel(information(false), -8.24, 3.21, -1.38, 5.15, 4.77, pi / 2);
   box(-7.86, .54, -1.21, 1.21, .18, 7.23, 0x966359);
@@ -251,18 +229,32 @@ export function createYoyleGallery(x, z) {
   }
   block(-7.86, -1.21, .62, 3.62);
 
-  // The upper landing opens onto the sunny side of the valley.
-  box(0, 3, 14.79, 17, 12, .16, 0x5c4766);
-  panel(overlook(random), 0, 3.89, 14.68, 15.54, 5.75, pi);
-  for (let i = -2; i <= 2; i++) box(i * 3.9, 3.9, 14.55, .17, 5.96, .22, 0x473447);
-  for (const y of [.94, 6.81]) box(0, y, 14.55, 15.89, .18, .3, 0x46364a);
+  // North-facing stairwell and east-facing gallery lookouts.
+  const midY = (sill + top) / 2;
   for (const side of [-1, 1]) {
-    box(side * 1.91, .95, 14.42, .1, 1.86, .12, 0x53404d);
-    box(side * 5.48, -1.56, 13.22, 6.07, 3.12, 2.95, 0x614b42);
-    box(side * 2.46, .64, 13.14, .12, .12, 4.04, 0xb19063, 0, .42);
-    box(side * 2.46, .65, 11.55, .1, 1.3, .1, 0xb19063);
+    box(14.73, midY, side * halfWidth, 1.65, top - sill, .15, 0x473447);
+    box(landingX + side * landingHalf, midY, -14.4, .15, top - sill, 1.03, 0x473447);
   }
-  for (let i = 0; i < 7; i++) box(0, -.21 - i * .23, 11.96 + i * .42, 4.9, .38, .423, 0x9c9798);
+  for (const y of [sill, top]) {
+    box(14.58, y, 0, 1.92, .17, 2 * halfWidth + .28, 0x483545);
+    box(14.55, y + .095, 0, 1.95, .046, 2 * halfWidth + .35, 0x9e8580);
+    box(landingX, y, -14.35, 2 * landingHalf + .28, .17, 1.3, 0x483545);
+    box(landingX, y + .095, -14.35, 2 * landingHalf + .35, .046, 1.35, 0x9e8580);
+  }
+
+  // Guard the opening on three sides, leaving the north landing clear.
+  function railing(x1, z1, x2, z2) {
+    const width = Math.abs(x2 - x1), depth = Math.abs(z2 - z1);
+    const x = (x1 + x2) / 2, z = (z1 + z2) / 2;
+    for (const h of [.21, 1.17]) box(x, h, z, width + .12, .14, depth + .12, 0x8f5e37);
+    box(x, 1.26, z, width + .17, .08, depth + .17, 0xd19d55);
+    for (let n = 0; n <= 8; n++) {
+      box(x1 + n * width / 8, .6, z1 + n * depth / 8, .095, 1.2, .095, 0x584047);
+    }
+    block(x, z, width / 2 + .055, depth / 2 + .055);
+  }
+  for (const u of [left, right]) railing(u, head, u, foot);
+  railing(left, foot, right, foot);
   const sign = art(512, 112, c => {
     c.fillStyle = '#e0af5b';
     c.fillRect(0, 0, 512, 112);
@@ -270,16 +262,13 @@ export function createYoyleGallery(x, z) {
     c.font = 'bold 58px sans-serif';
     c.fillText('↓  MAIN HALL', 46, 77, 420);
   });
-  panel(sign, 0, 1.5, 14.31, 4.33, .95, pi);
+  panel(sign, (left + right) / 2, .74, foot + .1, 4.33, .78);
 
   buildMachine(interior, solid, box, panel);
   block(4.32, -.14, 2.13, 2.16);
   block(4.32, 2.64, .41, .67);
   interior.add(new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshBasicMaterial({ vertexColors: true })));
-  return {
-    interior, interiorColliders, exit: { x, z: z + 11 },
-    bounds: { minX: x - 8, maxX: x + 8, minZ: z - 6, maxZ: z + 11.65 },
-  };
+  return { interior, interiorColliders };
 }
 
 function buildMachine(group, solid, box, panel) {

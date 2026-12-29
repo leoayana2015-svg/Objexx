@@ -2,6 +2,15 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Add the FreeSmart fleet, street navigation and museum flashback
+
+- **Changed** both cities’ steering, corner collisions and seated poses. The wheel and hands move together. Yoyle City adds 154 drivable pink FreeSmart Vans, flattenable berry bushes, rear-first sinking, nearby recovery, consistent pool lighting and road rendering at low camera angles.
+- **Added** a draggable camera-oriented minimap, custom pins, quieter music and six optional driving and swimming effects. Rebuilt the bakery and museum with a walkable staircase, live views outside, working doors and jumpable ropes.
+- **Enabled** the locally approved Pen and Marker third takes and Liy’s original take behind the vases. The three clips and six effects are local files. See the asset register for sources and exclusions.
+- **Verified** both builds and 54 passing tests, including all parking bays and recovery near all 641 pools. Checked the local files against the built copies and confirmed the private preview omits them. Chrome checks covered vehicle swaps, turns, bushes, crashes, swimming, route changes, five map sizes, both interiors, sound, all clips and skips. Controller checks used simulated input.
+- **Learned** that Marker’s hands share the original leg groups. The driving rig and revised clip separate them. The earlier collision check treated empty corners of a rotated van as solid.
+- **Next** try steering, pin placement and flashback skipping with a physical controller.
+
 ## 2026-12-29 — Loop the supplied music in Yoyle City
 
 - **Changed** the local Yoyle world track to the supplied `mj.mp3` using the existing music switch, volume and loop. Vite falls back to the neighborhood track when the file is missing or the preview is built.

@@ -120,10 +120,24 @@
   top: 8px;
   right: 8px;
   width: 34px;
-  pointer-events: none;
+  padding: 1px 0;
+  color: #1e3141;
+  font: bold 13px/1 Tahoma, sans-serif;
   background: #fffc;
   border: 1px solid #a5a5a5;
 }
+.yg-north svg { display: block; transform: rotate(var(--north)); }
+.yg-north:hover, .yg-north[aria-pressed="true"] { background: #fffac3; border-color: #84611c; }
+.yg-crosshair {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  pointer-events: none;
+}
+.yg-controller .yg-crosshair { display: block; }
 
 .yg-index {
   display: flex;
@@ -141,6 +155,10 @@
   font-size: 13px;
 }
 .yg-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   font-size: 12px;
   padding: 7px 8px;
   min-height: 44px;
@@ -148,6 +166,14 @@
   background: #fffac3;
   border-bottom: 1px solid #c8b461;
 }
+.yg-clear {
+  padding: 4px 6px;
+  color: #163c6f;
+  background: #fffc;
+  border: 1px solid #c8b461;
+  font: bold 12px Tahoma, sans-serif;
+}
+.yg-clear:hover { background: white; }
 
 .yg-stops { overflow: auto; min-height: 0; }
 .yg-stops button {
@@ -235,14 +261,24 @@
   .yg-status { min-height: 0; }
   .yg-sheet footer { font-size: 10px; }
 }
+@media (min-width: 530px) and (max-width: 680px) and (max-height: 480px) {
+  .yg-content {
+    grid-template-columns: minmax(0, 1fr) 250px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .yg-stops button { min-height: 34px; font-size: 11px; }
+}
 
 /* Match the bevel and blue title bar of the other in-game windows. */
 .yg-mini {
   position: fixed;
-  top: 49px;
-  right: 12px;
+  bottom: 54px;
+  left: 12px;
   z-index: 5;
   width: 238px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
   padding: 4px;
   background: #c7c7c7;
   border: 2px solid;
@@ -259,12 +295,19 @@
   padding: 3px 5px;
 }
 .yg-mini header {
-  justify-content: space-between;
   padding-right: 3px;
   color: white;
   background: linear-gradient(180deg, #4f8fff, #0c56bf);
   text-shadow: 1px 1px #062d72;
 }
+.yg-mini header::before {
+  content: '';
+  width: 7px;
+  height: 15px;
+  background: radial-gradient(circle, #fff 1px, transparent 1.3px) 0 0 / 4px 4px;
+}
+.yg-mini header strong { flex: 1; }
+.yg-mini:active { cursor: grabbing; }
 .yg-mini button { cursor: pointer; }
 .yg-cancel {
   padding: 0;
@@ -305,6 +348,7 @@
   margin-bottom: 2px;
   width: 10px;
   height: 12px;
+  transform: rotate(var(--north));
   clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%);
   background: linear-gradient(to right, #b33123 50%, #26394b 50%);
 }
@@ -318,11 +362,19 @@
   stroke-width: 3;
 }
 @media (max-width: 760px), (max-height: 520px) {
-  .yg-mini { top: 45px; right: 8px; width: 192px; font-size: 12px; }
+  .yg-mini { bottom: 50px; left: 8px; width: 192px; font-size: 12px; }
   .yg-expand { height: clamp(84px, 18vh, 122px); }
+  body:has(.yg-host:not([hidden]) .yg-mini:not([hidden])) #door-prompt {
+    left: min(50vw, 210px);
+  }
 }
 @media (max-width: 540px) {
   .yg-mini { width: 47vw; }
   .yg-next { min-height: 35px; }
-  body:has(.yg-host:not([hidden]) .yg-mini:not([hidden])) #chat-panel { width: calc(53vw - 30px); }
+}
+@media (max-height: 390px) {
+  body:has(.yg-host:not([hidden]) .yg-mini:not([hidden])) .chat-log-section {
+    min-height: 52px;
+    max-height: 52px;
+  }
 }

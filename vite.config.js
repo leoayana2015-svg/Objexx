@@ -21,6 +21,14 @@ export default defineConfig(({ mode }) => ({
   define: {
     'import.meta.env.OBJEXX_VERSION': JSON.stringify(appPackage.version),
     'import.meta.env.OBJEXX_BUILD': JSON.stringify(getBuildNumber()),
+    'import.meta.env.OBJEXX_VASE_FILMS': JSON.stringify(
+      mode !== 'private-preview' && [...playableCharacterIds].every(id =>
+        existsSync(join(rootDir, 'public/local-scenes', id + '.mp4'))) ? '/local-scenes/' : '',
+    ),
+    'import.meta.env.OBJEXX_EFFECTS': JSON.stringify(
+      mode !== 'private-preview' && ['motor', 'brakes', 'horn', 'splash', 'swim', 'dive'].every(id =>
+        existsSync(join(rootDir, 'public/local-audio/fx', id + '.mp3'))) ? '/local-audio/fx/' : '',
+    ),
     // This optional local track is excluded from the approved preview bundle.
     'import.meta.env.OBJEXX_YOYLE_MUSIC': JSON.stringify(
       mode !== 'private-preview' && existsSync(join(rootDir, 'public', yoyleMusic)) ? yoyleMusic : '',
