@@ -22,10 +22,14 @@ The currently registered Objexx asset bundle has permission for inclusion and re
 
 | Asset group | Status | Required next step |
 | --- | --- | --- |
-| Audio | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
+| Original seven audio tracks | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 | Character models and textures | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 | Logos, icons, and thumbnails | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 | Shop models and textures | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
+
+## 2026-12-29 — Local Yoyle City music
+
+The owner supplied `mj.mp3` for Yoyle City on 2026-12-29. Its creator, license and redistribution terms are unconfirmed. Keep the track local. The game copy in `public/local-audio/mj.mp3` has its ID3 tags removed and the same audio packets as the supplied file. This file is ignored by Git and excluded from the private preview. The ordinary local build copies it into `dist/local-audio/`, so keep that build local too.
 
 ## 2026-12-29 local city and credits update
 

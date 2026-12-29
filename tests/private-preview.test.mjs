@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -296,6 +297,15 @@ test('logout revokes the session and closes its active WebSocket', async () => {
 
   const denied = await fetch(`${baseUrl}/`, { headers: { Cookie: cookie }, redirect: 'manual' });
   assert.equal(denied.status, 303);
+});
+
+test('Yoyle music is optional locally and always omitted from the private preview', () => {
+  const url = '/local-audio/mj.mp3';
+  const present = existsSync(resolve(import.meta.dirname, '../public' + url));
+  const track = (mode) => JSON.parse(viteConfig({ mode }).define['import.meta.env.OBJEXX_YOYLE_MUSIC']);
+  assert.equal(track('development'), present ? url : '');
+  assert.equal(track('production'), present ? url : '');
+  assert.equal(track('private-preview'), '');
 });
 
 test('private build contains only generated bundles and approved public assets', async () => {

@@ -9,6 +9,7 @@ import appPackage from './package.json' with { type: 'json' };
 import { clampNumber, sanitizePlayerPosition } from './server/player-position.mjs';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
+const yoyleMusic = '/local-audio/mj.mp3';
 const dbFile = join(rootDir, '.objexx-data', 'objexx-db.json');
 const commentsLimit = 40;
 const forumThreadsLimit = 40;
@@ -20,6 +21,10 @@ export default defineConfig(({ mode }) => ({
   define: {
     'import.meta.env.OBJEXX_VERSION': JSON.stringify(appPackage.version),
     'import.meta.env.OBJEXX_BUILD': JSON.stringify(getBuildNumber()),
+    // This optional local track is excluded from the approved preview bundle.
+    'import.meta.env.OBJEXX_YOYLE_MUSIC': JSON.stringify(
+      mode !== 'private-preview' && existsSync(join(rootDir, 'public', yoyleMusic)) ? yoyleMusic : '',
+    ),
   },
   publicDir: mode === 'private-preview' ? false : 'public',
   plugins: [

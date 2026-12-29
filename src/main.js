@@ -415,6 +415,7 @@ const pageMusicTracks = {
 const worldMusicTracks = {
   neighborhood: '/assets/audio/donor.mp3',
   city: '/assets/audio/tycoon.mp3',
+  yoyle: import.meta.env.OBJEXX_YOYLE_MUSIC,
   shop: '/assets/audio/whiskey-lounge.mp3',
 };
 let worldMusicTrack = worldMusicTracks.neighborhood;

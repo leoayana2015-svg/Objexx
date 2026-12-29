@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Loop the supplied music in Yoyle City
+
+- **Changed** the local Yoyle world track to the supplied `mj.mp3` using the existing music switch, volume and loop. Vite falls back to the neighborhood track when the file is missing or the preview is built.
+- **Learned** that placing a local track in the approved public asset folder failed the preview checks. Kept the existing approval list intact, removed ID3 tags from the working copy and placed it in the ignored local audio folder.
+- **Verified** unchanged audio packets, both builds, absence from the private preview, and all 42 tests. Chrome played the 73-second track, looped across the end, muted and resumed. Going home and switching maps restored their usual music.
+- **Next** confirm creator and redistribution permission before including the track in any shared build.
+
 ## 2026-12-29 — Connect the hotel rooms, add route guidance and let the Supervan sink
 
 - **Changed** Yoyle City with hotel rooms 001–004, a live route minimap, controller map controls, solid Yoyleberry bushes and pool crashes. Both cities use a seated pose that keeps Liy inside the van.

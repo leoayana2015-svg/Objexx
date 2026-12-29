@@ -14,6 +14,8 @@ Objexx City now has 36 blocks and 14 through roads. The four original buildings 
 
 Yoyle City loads on first play. The pinned sketch yields 63,998 buildings on 3,548 developed blocks. The street map opens with V or controller View/Back and routes along the connected street network. A corner minimap follows the player or van, displays the next turn and reroutes as needed. F operates both floors of the Science Museum and the tower lift. The Evil Here Hotel lobby connects to four furnished rooms through a walkable hallway. All 641 pools support swimming, diving and climbing out. The Supervan can sink, releasing its driver into the water before returning to its parking spot. Yoyleberry bushes stop players and vehicles. Walking into the stadium ball kicks it. The river and visitor landmarks are game adaptations. See [Decisions](DECISIONS.md) for details.
 
+The optional soundtrack for Yoyle City lives in `public/local-audio/mj.mp3`. Vite checks for it at startup. A clean checkout or a private preview uses the existing neighborhood track. See the [asset register](ASSET_REGISTER.md) before sharing any build.
+
 The home header shows the package version and Git commit count at server startup or build time. Restart Vite after a commit to refresh the number. Downloads without Git history show a UTC timestamp instead.
 
 ## Main code map

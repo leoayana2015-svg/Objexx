@@ -26,6 +26,8 @@ Outdoors in Yoyle City, open the street map with **V** or controller **View/Back
 - On a controller, browse with the **D-pad** and press **A** to start directions. **B** closes the map and **X** clears the route. Pan with the left stick, zoom with **LB/RB** and recenter with **Y**. **Menu/Start** still pauses the game.
 - With a mouse, drag to pan, scroll to zoom and click a stop to select it. Press **V** or **Esc** to close the map. Click the minimap to reopen it or its **×** to cancel directions.
 
+Yoyle City loops the optional local track `public/local-audio/mj.mp3` at the usual world volume. The **Music** switch controls playback. The track stays on this computer. Other copies without the file use the neighborhood music.
+
 In either city, hold **W** / **RT** to accelerate in the Supervan, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Slow down before sharp turns.
 
 Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Enter with **F** / **X**, then turn right past reception for rooms **001–004**. Walk through the broken wall into 001. The remaining doors open as you approach.
