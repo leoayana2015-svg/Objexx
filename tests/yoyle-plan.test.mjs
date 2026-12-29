@@ -112,7 +112,7 @@ function assertRoute(from, to) {
 }
 
 test('directions go from spawn to each named stop and back', () => {
-  assert.equal(plan.stops.length, 8);
+  assert.equal(plan.stops.length, 8 + plan.plazas.length);
   const start = [SPAWN.x, SPAWN.z];
   for (const { x, z } of plan.stops) {
     assertRoute(start, [x, z]);

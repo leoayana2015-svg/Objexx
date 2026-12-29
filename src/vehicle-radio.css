@@ -1,0 +1,55 @@
+.vehicle-radio {
+  position: fixed;
+  bottom: 54px;
+  right: 12px;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 35px 1fr 35px;
+  gap: 4px;
+  width: 238px;
+  padding: 4px;
+  background: #c7c7c7;
+  border: 2px solid;
+  border-color: #fff #4f4f4f #4f4f4f #fff;
+  box-shadow: 2px 2px 0 #0006;
+  font: bold 14px/1.2 Tahoma, Arial, sans-serif;
+  user-select: none;
+}
+.vehicle-radio[hidden], .home-active .vehicle-radio { display: none; }
+.vehicle-radio div {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 42px;
+  text-align: center;
+  color: #ffea9c;
+  background: linear-gradient(#131e33, #193451);
+  border: 2px solid;
+  border-color: #555 #eee #eee #555;
+}
+.vehicle-radio small {
+  color: #a8dcff;
+  font: bold 10px/1.15 Tahoma, Arial, sans-serif;
+  white-space: pre;
+}
+.vehicle-radio button {
+  display: grid;
+  place-items: center;
+  color: white;
+  cursor: pointer;
+  background: linear-gradient(#4f8fff, #0c56bf);
+  border: 2px solid;
+  border-color: #8db8ff #062d72 #062d72 #8db8ff;
+}
+.vehicle-radio button:hover { color: #fff0a9; }
+.vehicle-radio button:active { border-color: #062d72 #8db8ff #8db8ff #062d72; }
+.vehicle-radio svg { width: 17px; fill: currentColor; filter: drop-shadow(1px 1px #062d72); }
+@media (max-width: 760px) {
+  .vehicle-radio { bottom: 94px; right: 8px; }
+}
+@media (max-width: 530px) {
+  .vehicle-radio { grid-template-columns: 1fr 1fr; width: min(45vw, 180px); font-size: 13px; }
+  .vehicle-radio div { grid-column: span 2; grid-row: 1; }
+  .vehicle-radio button { height: 32px; }
+  .vehicle-radio small { font-size: 9px; }
+}

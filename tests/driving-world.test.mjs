@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { FORWARD_LIMIT, REVERSE_LIMIT, stepSteering, vanContact, vanSteeringLimit } from '../src/supervan.js';
+import { vanDoorZ, vanHalfLength, vanWheelBase, vanRearAxle, FORWARD_LIMIT, REVERSE_LIMIT, stepSteering, vanContact, vanSteeringLimit } from '../src/supervan.js';
 import { nearbyParking, startVanSink, vanSinkPose } from '../src/van-sink.js';
 import { BLOCK, BOUNDS, ROAD_WIDTH, readYoylePlan } from '../src/yoyle-plan.js';
+import { atRearHatch, cabinEntrance, cabinSize } from '../src/van-doors.js';
 import { parkingBays } from '../src/yoyle-vans.js';
 
 const bytes = readFileSync(new URL('../public/assets/yoyle/city.bin', import.meta.url));
@@ -67,7 +68,7 @@ test('parking clearance checks include the extra space around the body', () => {
   assert.ok(vanContact(position, 0, prop, 3.6, 5.5));
 });
 
-test('parked vans fit on grass, clear travel lanes, and leave the driver’s door accessible', () => {
+test('parked vans fit on grass, clear travel lanes, and leave both entrances accessible', () => {
   assert.ok(bays.length > 100);
   const grass = plan.parks.filter(p => p.pool === false);
   for (const van of bays) {
@@ -81,13 +82,21 @@ test('parked vans fit on grass, clear travel lanes, and leave the driver’s doo
       assert.ok(Math.max(dx, dz) >= ROAD_WIDTH / 2, 'The entire road, including intersections, must stay clear');
     }
     const tile = plan.tiles.get(Math.round(van.x / BLOCK) + 300 * Math.round(van.z / BLOCK));
-    const doorX = van.x + 3.45 * c + 1.45 * s;
-    const doorZ = van.z - 3.45 * s + 1.45 * c;
+    const doorX = van.x + 3.45 * c + (vanDoorZ(van.pink) - .05) * s;
+    const doorZ = van.z - 3.45 * s + (vanDoorZ(van.pink) - .05) * c;
     for (const { x, z, w, d } of [...tile.buildings, ...tile.pools]) {
       assert.ok(Math.abs(doorX - x) >= w / 2 + .55 || Math.abs(doorZ - z) >= d / 2 + .55);
     }
     for (const { x, z } of tile.props) {
       assert.equal(vanContact(van, van.rotation, { x, z, halfX: 1, halfZ: 1 }, 3.6, 5.5), undefined);
+    }
+    const rearX = van.x - (van.halfZ + .86) * s;
+    const rearZ = van.z - (van.halfZ + .86) * c;
+    for (const obstacle of [...tile.buildings, ...tile.pools, ...tile.flags, ...tile.props, ...(tile.plaza?.objects ?? [])]) {
+      const halfX = obstacle.w / 2 || obstacle.halfX || .3;
+      const halfZ = obstacle.d / 2 || obstacle.halfZ || .3;
+      assert.ok(Math.abs(rearX - obstacle.x) >= halfX + .55 || Math.abs(rearZ - obstacle.z) >= halfZ + .55,
+        'Allow boarding from behind every van');
     }
     assert.ok(!bays.some(other => van !== other && vanContact(van, van.rotation, other)));
   }
@@ -150,6 +159,40 @@ test('all 641 pools have a nearby recovery lane outside intersections and clear 
     for (const { x, z, w, d } of obstacles) {
       const box = { x, z, halfX: w / 2, halfZ: d / 2 };
       assert.equal(vanContact(van, van.heading, box, 2.65, 4.95), undefined);
+    }
+  }
+});
+
+test('shortening the pink van preserves the overhangs, wheels and door clearance', () => {
+  assert.ok(vanHalfLength(true) / vanHalfLength(false) < .7);
+  assert.ok(vanWheelBase(true) > 2.8);
+  const rear = pink => vanHalfLength(pink) + vanRearAxle(pink);
+  const front = pink => vanHalfLength(pink) - vanRearAxle(pink) - vanWheelBase(pink);
+  for (const clearance of [rear, front]) {
+    assert.ok(Math.abs(clearance(true) - clearance(false)) < .00001);
+  }
+  for (const bay of bays) assert.equal(bay.halfZ, vanHalfLength(true));
+});
+
+test('both van sizes have a rear entrance distinct from driving and a return to the entry point', () => {
+  assert.ok(cabinSize(true).d < cabinSize(false).d);
+  assert.equal(new Set(bays.map(b => b.cabinIndex)).size, bays.length);
+  for (const pink of [true, false]) {
+    for (const heading of [0, .7, -Math.PI / 2, Math.PI, 4.6]) {
+      const root = { position: { x: 5, z: -18 } };
+      const c = Math.cos(heading), s = Math.sin(heading);
+      const local = (x, z) => ({ x: 5 + x * c + z * s, z: -18 - x * s + z * c });
+      const rear = local(.7, -vanHalfLength(pink) - .6);
+      for (const van of [{ pink, heading, root }, { pink, rotation: heading, ...root.position }]) {
+        assert.ok(atRearHatch(rear, van));
+        assert.ok(!atRearHatch(local(2.72, vanDoorZ(pink)), van));
+        assert.ok(!atRearHatch(local(0, vanHalfLength(pink) + .6), van));
+        assert.ok(!atRearHatch(local(0, -vanHalfLength(pink) - 3), van));
+        const door = cabinEntrance(van, rear);
+        assert.deepEqual(door.hatch.target, rear);
+        assert.equal(door.hatch.yaw, heading);
+        assert.ok(door.target.z < cabinSize(pink).d - 2);
+      }
     }
   }
 });

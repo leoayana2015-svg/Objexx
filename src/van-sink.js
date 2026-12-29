@@ -1,3 +1,4 @@
+import { vanHalfLength } from './supervan.js';
 import { FLOOR_Y } from './pool-physics.js';
 
 export const VAN_EXIT_TIME = 1.15;
@@ -9,11 +10,11 @@ export function vanDriverExit(state, pose) {
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 const smooth = (v) => v * v * (3 - 2 * v);
 
-export function startVanSink(pool, position, heading, speed) {
+export function startVanSink(pool, position, heading, speed, pink = false) {
   const dx = Math.sin(heading),
     dz = Math.cos(heading);
-  const distance = Math.sign(speed || 1) * (4.6 + Math.abs(speed) * 0.15);
-  // Even at a diagonal keep the 9.1 by 4.6 body clear of all four walls.
+  const distance = Math.sign(speed || 1) * (vanHalfLength(pink) + .05 + Math.abs(speed) * 0.15);
+  // Allow room for the larger van on a diagonal and for the driver to swim clear.
   const clearance = 5.45;
   const inward = (v, size) => clamp(v, clearance - size * 0.4, size * 0.4 - clearance);
   return {

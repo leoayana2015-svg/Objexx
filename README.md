@@ -19,20 +19,29 @@ npm run dev
 
 Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
-Choose **Games** for either city. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Your last van stays where you left it.
+Choose **Games** for either city. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Your last van stays where you left it unless another van knocks it away.
 
-In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Slow down before sharp turns. Honk with **H** or press the **left stick**.
+For a walk inside, approach the rear doors on foot and press **F** / **X**. The Supervan opens into a long, star-lined cabin. The shorter pink van has a smaller interior. Return to the doors marked **EXIT** and use the same button to get back out.
+
+In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Honk with **H** or press the **left stick**.
+
+- Hold **Space** / **A** in a fast, sharp turn to drift. Release to regain traction. At low speed the same control stops the van.
+- Change songs with **[** and **]**, **D-pad left/right** or the radio arrows. Stepping out restores the city music.
+- Opening a menu, map or chat releases the controls while the world keeps moving. A moving van coasts. Stop before looking away.
+- A slow bump stops at a tree trunk. A hard hit uproots it. Walk into the loose tree to kick it, or drive into it again.
 
 Outdoors in Yoyle City, open the street map with **V** or controller **View/Back**. Both maps face the way the camera looks. Click the compass to lock north up. Select a destination for a route that updates if you miss a turn.
 
 - On a controller, browse with the **D-pad** and press **A** for directions. Pan with the left stick and press **R3** to pin a custom waypoint at the center. Zoom with **LB/RB** and recenter with **Y**. **X** clears the route and **B** closes the map.
 - With a mouse, drag to pan, scroll to zoom and click a stop or any open spot to set a waypoint. Press **V** or **Esc** to close the map. The minimap starts at the bottom left. Drag it to move it, click it to reopen the map or click **×** to cancel directions.
 
-Walk into the **French Bakery** under the striped awning. Use **F** / **X** to operate the tower lift or enter the **Science Museum**. Walk up the stairs to the gallery. Jump over the velvet ropes with **Space** / **A**. To leave, open the museum doors with **F** / **X** and walk out.
+Meet friends at **Berry Square** in the center, **Chime Plaza** or **Orbit Court** on the middle ring, or **Kite Plaza** or **Lantern Garden** on the outer ring. All five are on the map and have parking. Use **F** / **X** at a bench to sit or stand. Moving or jumping also gets you up.
+
+Walk into the **French Bakery** under the striped awning. Use **F** / **X** to ride the glass elevator up or down Yoyle Needy or enter the **Science Museum**. Walk up the stairs to the gallery. Jump over the velvet ropes with **Space** / **A**. To leave, open the museum doors with **F** / **X** and walk out.
 
 Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Enter with **F** / **X**, then turn right past reception for rooms **001–004**. Walk through the broken wall into 001. The remaining doors open as you approach.
 
-Walk or jump into a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out.
+Walk or jump into a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out. Swim toward the ladder or press **F** / **X** within reach to climb the rungs, even from underwater.
 
 Yoyleberry bushes block you on foot. Drive over them to flatten them. Drive or reverse into a pool and the van tips into the water. You start swimming beside it. After nine seconds the game looks for a clear spot nearby to return your van.
 

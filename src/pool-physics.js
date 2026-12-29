@@ -1,6 +1,9 @@
 // Pool coordinates are world units. The paved coping occupies the outer 10% on each side.
 export const WATER_Y = -0.28;
 export const FLOOR_Y = -4.2;
+// Rung zero is the highest step. Basin geometry and climbing share these dimensions.
+export const LADDER = { inset: .55, halfWidth: .66, top: .57, pitch: .49, count: 9, thickness: .09 };
+export const rungY = index => LADDER.top - index * LADDER.pitch;
 const WALL_GAP = 0.62;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -35,10 +38,39 @@ export function enterPool(pool, fallSpeed) {
     vy: clamp(fallSpeed, -9, -2.4),
     diving: false,
     pushing: 0,
+    ladder: ladderPoint(pool),
+    grabbing: 0,
     climb: null,
     stroke: 0,
     wet: false,
   };
+}
+
+export function withinLadderReach({ ladder }, position) {
+  const dx = position.x - ladder.x, dz = position.z - ladder.z;
+  return Math.abs(dx * ladder.inwardX + dz * ladder.inwardZ) < 1.82 &&
+    Math.abs(dx * ladder.inwardZ - dz * ladder.inwardX) < LADDER.halfWidth + .42;
+}
+
+const smooth = t => t * t * (3 - 2 * t);
+
+// First line up with the rails, then transfer weight one rung at a time.
+// Keep the torso on the water side until the leading foot can clear the top.
+function climbLadder(c, position, dt) {
+  const { x, z, inwardX, inwardZ } = c.ladder;
+  c.time += dt;
+  c.mount = smooth(Math.min(1, c.time / .26));
+  const stepTime = .238;
+  const steps = Math.max(0, (c.time - .26) / stepTime);
+  c.rung = Math.max(0, c.start - steps);
+  c.exit = smooth(clamp((steps - c.start) * stepTime / .62, 0, 1));
+  c.inset = LADDER.inset + .52 - 2 * c.exit;
+  position.x = c.x + (x + inwardX * c.inset - c.x) * c.mount;
+  position.z = c.z + (z + inwardZ * c.inset - c.z) * c.mount;
+  const height = rungY(c.rung) + .095 - .028 * Math.sin(c.rung * Math.PI * 2);
+  position.y = c.exit === 1 ? 0 : c.y * (1 - c.mount) + c.mount *
+    (height * (1 - c.exit) + .35 * Math.sin(Math.PI * c.exit));
+  return c.exit === 1;
 }
 
 // Keep the swimmer inside the basin until they pull themselves out. A short,
@@ -55,7 +87,17 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
     const pushing = edge.distance < WALL_GAP + 0.08 && outward > 0.5 && !state.diving;
     state.pushing = pushing ? state.pushing + dt : 0;
 
-    if (
+    const { ladder } = state;
+    const near = state.wet && withinLadderReach(state, position);
+    const approach = -velocity.x * ladder.inwardX - velocity.z * ladder.inwardZ;
+    state.grabbing = near && edge.distance < 1.23 && approach > .5 ? state.grabbing + dt : 0;
+    if (near && (input.climb || state.grabbing >= .1)) {
+      state.diving = false;
+      state.climb = {
+        ladder, time: 0, x: position.x, y: state.y, z: position.z,
+        start: clamp(Math.round((LADDER.top - state.y) / LADDER.pitch), 3, LADDER.count - 1),
+      };
+    } else if (
       state.y > -2.1 &&
       state.wet &&
       !state.diving &&
@@ -75,12 +117,13 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
 
   if (state.climb) {
     const c = state.climb;
+    velocity.x = velocity.z = state.vy = 0;
+    if (c.ladder) return climbLadder(c, position, dt);
     c.t = Math.min(1, c.t + dt / 0.46);
-    const t = c.t * c.t * (3 - 2 * c.t);
+    const t = smooth(c.t);
     position.x = c.x + c.dx * t;
     position.z = c.z + c.dz * t;
     position.y = c.y * (1 - t) + Math.sin(Math.PI * t) * 0.9;
-    velocity.x = velocity.z = state.vy = 0;
     return c.t === 1;
   }
 

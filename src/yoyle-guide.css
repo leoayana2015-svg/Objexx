@@ -179,8 +179,8 @@
 .yg-stops button {
   width: 100%;
   display: flex;
-  min-height: 41px;
-  padding: 6px;
+  min-height: 33px;
+  padding: 3px 6px;
   align-items: center;
   gap: 7px;
   font: bold 13px/1.25 Tahoma, Arial, sans-serif;
@@ -209,6 +209,8 @@
   background: #314c69;
 }
 
+.yg-stops .yg-plaza b { background: #187363; }
+.yg-plaza small { display: block; font: 11px Tahoma, sans-serif; color: #296153; }
 .yg-stops button[aria-pressed="true"] b { background: #be351e; }
 
 .yg-key {

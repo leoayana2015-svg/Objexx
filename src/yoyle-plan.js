@@ -208,6 +208,104 @@ export function readYoylePlan(buffer) {
     museum,
     fountain,
   };
+  placeFlags(plan);
+  plan.plazas = placePlazas(plan);
+  stops.splice(stops.length - 1, 0, ...plan.plazas.map(plaza => plaza.stop));
   plan.route = createYoyleRouter(plan);
   return plan;
+}
+
+// Fit the whole wind sweep once, after the landmark footprints are final.
+// The widest flag spans 7.48 units, less than the street separating two lots.
+function placeFlags({ tiles, bakery, hotel }) {
+  const directions = [0, 1, -1, 2, -2, 3, -3, 4].map(n => n * Math.PI / 4);
+  const boulevard = [bakery.z - bakery.d / 2 - 2.5, -169, -139, -108, -79, -35];
+  const base = .21;
+  for (const [key, tile] of tiles) {
+    tile.flags = [];
+    const obstacles = tile.buildings.map(b => {
+      // The striped awning overhangs the west wall. Leave space for the hotel trim too.
+      if (b === bakery) return { x: b.x - .8, z: b.z, w: b.w + 1.6, d: b.d };
+      if (b === hotel) return { ...b, w: b.w + 2, d: b.d + 3 };
+      return b;
+    });
+    function add(x, z, heading, height) {
+      if (tile.pools.some(p => Math.abs(p.x - x) < p.w / 2 + base && Math.abs(p.z - z) < p.d / 2 + base)) return;
+      const length = height * .44;
+      const sway = length * .1;
+      for (const turn of directions) {
+        const angle = heading + turn;
+        const dx = Math.cos(angle) * length, dz = -Math.sin(angle) * length;
+        // The free edge can move sideways and draw up by 6% of the length.
+        // All folds stay between this envelope and the fixed pole.
+        const reach = Math.hypot(sway, .06 * length);
+        const left = Math.min(-base, dx - reach), right = Math.max(base, dx + reach);
+        const top = Math.min(-base, dz - reach), bottom = Math.max(base, dz + reach);
+        const sweep = {
+          x: x + (left + right) / 2, z: z + (top + bottom) / 2,
+          w: right - left, d: bottom - top,
+        };
+        if (obstacles.some(b => Math.abs(b.x - sweep.x) < (b.w + sweep.w) / 2 + .12 &&
+                                Math.abs(b.z - sweep.z) < (b.d + sweep.d) / 2 + .12)) continue;
+        // Only the foot of the pole blocks movement. Cloth is overhead.
+        tile.flags.push({ x, z, angle, height, length, sway, halfX: base, halfZ: base, rotation: 0 });
+        obstacles.push(sweep);
+        return;
+      }
+    }
+    // The two rows on the approach to the tower supplement the sketch.
+    for (const side of [-1, 1]) {
+      const x = -BLOCK / 2 + side * 7.4;
+      for (const z of boulevard) {
+        if (key === Math.round(x / BLOCK) + 300 * Math.round(z / BLOCK))
+          add(x, z, side < 0 ? Math.PI + .18 : -.18, 11);
+      }
+    }
+    if (key !== 0) {
+      for (const p of tile.props) {
+        if (p.type === 5) add(p.x, p.z, p.angle, Math.min(17, p.height));
+      }
+    }
+  }
+}
+
+// Each site is a park already next to a van bay in the pinned sketch. Local
+// +Z faces the road. The walking route enters beside the van, clear of seats.
+function placePlazas(plan) {
+  const sites = [
+    [-13, -15, 0, 'berry', 'Berry Square', 'Center'],
+    [-32, -46, 1, 'clock', 'Chime Plaza', 'Middle ring'],
+    [14, 15, 2, 'orbit', 'Orbit Court', 'Middle ring'],
+    [-53, -43, 0, 'kite', 'Kite Plaza', 'Outer ring'],
+    [36, 20, 2, 'lantern', 'Lantern Garden', 'Outer ring'],
+  ];
+  return sites.map(([i, j, turn, theme, name, district]) => {
+    const key = i + 300 * j;
+    const tile = plan.tiles.get(key);
+    const park = plan.parks.find(p => !p.pool && Math.min(p.w, p.d) > 35 &&
+      Math.round(p.x / BLOCK) === i && Math.round(p.z / BLOCK) === j);
+    const angle = turn * Math.PI / 2;
+    const c = Math.round(Math.cos(angle)), s = Math.round(Math.sin(angle));
+    const world = (x, z) => ({ x: park.x + x*c + z*s, z: park.z - x*s + z*c });
+    const objects = [], seats = [];
+    function place(kind, x, z, width, depth, height, yaw = 0) {
+      const rotation = angle + yaw;
+      objects.push({ kind, u: x, v: z, yaw, ...world(x, z), rotation, height, halfX: width / 2, halfZ: depth / 2 });
+      if (kind !== 'bench') return;
+      for (const side of [-1, 1]) {
+        const dx = side * 1.35;
+        seats.push({ ...world(x + dx * Math.cos(yaw), z - dx * Math.sin(yaw)), yaw: rotation });
+      }
+    }
+    place(theme, 0, -2, 5.5, 5.5, theme === 'clock' ? 15 : 10);
+    place('sign', -7.7, 8, 7, 1, 3.5);
+    for (const side of [-1, 1]) {
+      for (const z of [-5, 2.1]) place('bench', side*10, z, 5.7, 1.32, 1.84, -side*Math.PI/2);
+      place('bench', side*4.65, -10.4, 5.7, 1.32, 1.84);
+      for (const z of [-12.7, 8.8]) place('lamp', side*12.6, z, 1.7, 1.7, 6.5);
+    }
+    tile.plaza = { x: park.x, z: park.z, name, district, theme, angle, objects, seats,
+      stop: { ...world(7.8, 8), name, district } };
+    return tile.plaza;
+  });
 }

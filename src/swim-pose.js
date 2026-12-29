@@ -1,4 +1,5 @@
-import { Quaternion, Vector3 } from 'three';
+import { CylinderGeometry, Group, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { LADDER, rungY } from './pool-physics.js';
 
 const swimmers = new WeakMap();
 const direction = new Vector3();
@@ -7,9 +8,9 @@ const rotation = new Quaternion();
 const mix = (a, b, t) => a + (b - a) * t;
 
 // Marker’s imported hands and arms are low enough that the walking rig groups
-// them with its legs. During swimming only, pivot the two outer pieces at the
+// them with its legs. For swimming or sitting, pivot the two outer pieces at the
 // actual shoulder. Leave shared geometry, equipment and wave helpers intact.
-function bindMarkerArm(arm, leg, moved) {
+export function bindMarkerArm(arm, leg, moved) {
   if (arm.children.some((child) => child.isMesh)) return;
   const pieces = leg.children.filter((child) => {
     const bounds = child.geometry?.boundingBox;
@@ -45,10 +46,117 @@ function beginSwim(player, clock) {
   return state;
 }
 
+// Keep the imported hands and shoes intact while bending elbows and knees
+// independently. Original walking and swimming limbs stay on their rig.
+const bone = new CylinderGeometry(.037, .037, 1, 8);
+const joint = new SphereGeometry(.038, 8, 6);
+const ink = new MeshLambertMaterial({ color: 0x101018 });
+const up = new Vector3(0, 1, 0);
+const anchor = new Vector3();
+const target = new Vector3();
+
+function bindClimber(root, pivot, state) {
+  const frame = new Group();
+  frame.name = 'Ladder pose';
+  root.add(frame);
+  state.frame = frame;
+  state.entryRotation = pivot.quaternion.clone();
+  state.entryOffset = pivot.position.clone();
+  function chain(group, hand) {
+    const score = mesh => {
+      const size = mesh.geometry.boundingBox.getSize(direction);
+      return hand ? -size.length() : size.z;
+    };
+    const tip = group.children.filter(m => m.isMesh).reduce((a, b) => score(a) > score(b) ? a : b);
+    const center = tip.geometry.boundingBox.getCenter(new Vector3());
+    const from = center.clone().add(tip.position).applyQuaternion(group.quaternion).add(group.position)
+      .applyQuaternion(pivot.quaternion).add(pivot.position);
+    const end = tip.clone();
+    end.position.copy(center).negate();
+    const socket = new Group();
+    socket.add(end);
+    const a = new Mesh(bone, ink), b = new Mesh(bone, ink), bend = new Mesh(joint, ink);
+    frame.add(socket, a, b, bend);
+    group.visible = false;
+    return { a, b, bend, socket, from, sole: center.y - tip.geometry.boundingBox.min.y };
+  }
+  for (const limb of state.limbs) {
+    limb.hand = chain(limb.arm, true);
+    limb.foot = chain(limb.leg, false);
+  }
+}
+
+function connect(mesh, a, b) {
+  direction.subVectors(b, a);
+  mesh.position.lerpVectors(a, b, .5);
+  mesh.scale.y = direction.length();
+  mesh.quaternion.setFromUnitVectors(up, direction.normalize());
+}
+
+function reach(link, part, pivot, mount, spread, bend) {
+  const { a, b, socket, from } = link;
+  anchor.copy(part.position).applyQuaternion(pivot.quaternion).add(pivot.position);
+  socket.position.lerpVectors(from, target, mount);
+  const middle = link.bend.position.lerpVectors(anchor, socket.position, .5);
+  middle.x += spread;
+  middle.z += bend;
+  connect(a, anchor, middle);
+  connect(b, middle, socket.position);
+}
+
+function animateClimber(player, state, c) {
+  const { root, pivot } = player;
+  if (!state.frame) bindClimber(root, pivot, state);
+  const { mount, rung, inset, exit } = c;
+  const k = Math.ceil(rung);
+  const progress = k - rung;
+  const swing = progress * progress * (3 - 2 * progress);
+  const lift = Math.sin(Math.PI * swing);
+  const weight = Math.sin(Math.PI * rung);
+  rotation.setFromAxisAngle(direction.set(1, 0, 0), .06 + .12 * Math.sin(Math.PI * exit));
+  pivot.quaternion.slerpQuaternions(state.entryRotation, rotation, mount);
+  pivot.position.copy(state.entryOffset).multiplyScalar(1 - mount);
+  pivot.position.x += .048 * weight * mount;
+  const y = root.position.y;
+  for (const { side, arm, leg, hand, foot } of state.limbs) {
+    // The supporting shoe and the opposite hand stay on fixed rungs.
+    // Alternate on each step, finishing with a grip on the two curved rails.
+    const planted = side === (k % 2 ? -1 : 1);
+    const next = Math.min(k + 1, LADDER.count - 1);
+    const step = planted ? k : mix(next, k - 1, swing);
+    const grip = Math.max(-2, planted ? k - 2 - 2 * swing : k - 3);
+    const rail = Math.min(1, Math.max(0, -grip));
+    const letGo = Math.min(1, Math.max(0, (exit - .25) * 1.65));
+    target.set(
+      side * mix(.415, LADDER.halfWidth, rail),
+      Math.min(1.38, rungY(grip)) - y,
+      inset - LADDER.inset - (planted ? .16 * lift : 0) + .22 * Math.max(0, -grip - 1),
+    );
+    target.lerp(direction.copy(arm.position).addScaledVector(up, -.48), letGo);
+    reach(hand, arm, pivot, mount, side * .13, -.09);
+
+    const stride = Math.min(1, Math.max(0, (exit - (side > 0 ? .33 : 0)) / .67));
+    // Draw the toes back on the upswing. Lift the lower shoe to the top
+    // step before carrying it forward over the deck.
+    const lead = side < 0 ? Math.min(1, stride * 3.5) : 0;
+    const forward = side < 0 ? Math.max(0, (stride - .28) / .72) : stride;
+    target.set(
+      side * .27,
+      (rungY(step) + lead * LADDER.pitch + LADDER.thickness / 2) * (1 - forward) +
+        foot.sole - y + .37 * Math.sin(Math.PI * forward),
+      inset - LADDER.inset - (planted ? 0 : .37 * lift) - .25 * Math.sin(Math.PI * lead) +
+        forward * (LADDER.inset + 1.03),
+    );
+    reach(foot, leg, pivot, mount, side * .045, .08);
+  }
+}
+
 export function animateSwimmer(rigPlayer, dt, clock, speed, diving) {
   if (!rigPlayer.parts) return;
   if (swimmers.get(rigPlayer)?.parts !== rigPlayer.parts) resetSwimPose(rigPlayer);
   const state = swimmers.get(rigPlayer) ?? beginSwim(rigPlayer, clock);
+  const climb = rigPlayer.swim?.climb;
+  if (climb?.ladder) return animateClimber(rigPlayer, state, climb);
   const { pivot, characterId } = rigPlayer;
   const ease = 1 - Math.exp(-8 * dt);
   const follow = 1 - Math.exp(-29 * dt);
@@ -106,11 +214,13 @@ export function animateSwimmer(rigPlayer, dt, clock, speed, diving) {
 export function resetSwimPose(rigPlayer) {
   const state = swimmers.get(rigPlayer);
   if (!state) return;
+  state.frame?.removeFromParent();
   for (const { mesh, leg, position } of state.moved) {
     leg.add(mesh);
     mesh.position.copy(position);
   }
   for (const { arm, leg } of state.limbs) {
+    if (state.frame) arm.visible = leg.visible = true;
     arm.position.copy(arm.userData.basePosition);
     arm.rotation.set(0, 0, 0);
     leg.rotation.set(0, 0, 0);

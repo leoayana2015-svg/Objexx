@@ -172,7 +172,7 @@ function drawPins(ctx, view, stops, selected, player, point, waypoint) {
     if (!offset) continue;
     const x = u + offset[0];
     const y = v + offset[1];
-    const color = stop.i === selected ? '#be351e' : '#314c69';
+    const color = stop.i === selected ? '#be351e' : stop.district ? '#187363' : '#314c69';
     if (offset[0] || offset[1]) {
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -431,13 +431,19 @@ export function createYoyleGuide(plan) {
     arrived: 'M3 12L10 19L21 5',
     missing: 'M6 6L18 18M6 18L18 6',
   };
-  const entries = stops.map(({ name }, index) => {
+  const entries = stops.map(({ name, district }, index) => {
     const element = document.createElement('button');
     element.type = 'button';
     element.dataset.stop = index;
     element.setAttribute('aria-pressed', 'false');
     element.innerHTML = `<b>${index + 1}</b><span></span>`;
     element.querySelector('span').textContent = name;
+    if (district) {
+      element.classList.add('yg-plaza');
+      const label = document.createElement('small');
+      label.textContent = district + ' · Plaza';
+      element.querySelector('span').append(label);
+    }
     find('.yg-stops').append(element);
     return element;
   });

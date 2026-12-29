@@ -4,9 +4,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 // Heights and attachment points in each avatar's standing rig. The seat
 // adjusts to the driver's size so the torso rests on the cushion.
 const profiles = {
-  pen: { scale: .709, base: .52, seat: 1.52, z: 1.3, shoulder: [.2, 1.12, 0], hips: .1 },
-  marker: { scale: .648, base: .58, seat: 1.735, z: 1.33, shoulder: [.37, 1.12, 0], hips: .24 },
-  liy: { scale: .65, base: .74, seat: 1.47, z: 1.47, shoulder: [.9, 1.29, -.1], hips: .36 },
+  pen: { scale: .709, base: .52, seat: 1.51, z: 1.63, shoulder: [.19, 1.16, .095], hips: .1, reach: .56 },
+  marker: { scale: .648, base: .58, seat: 1.61, z: 1.59, shoulder: [.35, 1.16, .18], hips: .24, reach: .54 },
+  liy: { scale: .65, base: .74, seat: 1.48, z: 1.56, shoulder: [.87, 1.45, .16], hips: .36, reach: .73 },
 };
 const up = new THREE.Vector3(0, 1, 0);
 const span = new THREE.Vector3();
@@ -33,7 +33,7 @@ function fitPiece(socket, group, hand, scale) {
   socket.add(copy);
 }
 
-export function createDriverRig({ model, visualRoot, driverSeat }) {
+export function createDriverRig({ model, cabin, driverSeat }) {
   // The original wheel has a long shaft. Its rim is at the near end of
   // that shaft, so the centre of the entire mesh would set the grips too far forward.
   const mesh = model.getObjectByName('Steer_Wheel_Steering_Whel');
@@ -43,25 +43,47 @@ export function createDriverRig({ model, visualRoot, driverSeat }) {
   const bounds = mesh.geometry.boundingBox;
   bounds.getCenter(wheel.position).add(model.position);
   wheel.position.z = model.position.z + bounds.min.z + .0424;
-  visualRoot.add(wheel);
+  cabin.add(wheel);
   wheel.attach(mesh);
+  // The original steering column and pedals are sized for a human.
+  // Bring the rim toward the seat, preserving its attachment to the dash.
+  const radius = .318;
+  const ratio = radius / .407;
+  mesh.scale.set(ratio, ratio, 1);
+  mesh.position.x *= ratio;
+  mesh.position.y *= ratio;
+  wheel.position.z = 2.065;
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(.056, .056, .43, 12), mesh.material,
+  );
+  shaft.rotation.x = Math.PI / 2;
+  shaft.position.z = .25;
+  wheel.add(shaft);
+  for (const part of model.children) {
+    if (part.name.startsWith('Gas_Pedal')) {
+      part.position.y += .18;
+      part.position.z -= .155;
+    }
+  }
   driverSeat.position.x = wheel.position.x;
   const stripe = new THREE.Mesh(
     new THREE.CylinderGeometry(.049, .049, .065, 10),
     new THREE.MeshLambertMaterial({ color: 0xffae35 }),
   );
-  stripe.position.y = .408;
+  stripe.position.y = radius;
   stripe.rotation.z = Math.PI / 2;
   wheel.add(stripe);
 
   const limbs = new THREE.Group();
   limbs.visible = false;
-  visualRoot.add(limbs);
+  cabin.add(limbs);
   const cushion = new THREE.Mesh(
-    new RoundedBoxGeometry(1.1, 1, 1.01, 2, .095),
+    new RoundedBoxGeometry(1.09, 1, .92, 2, .095),
     model.getObjectByName('Plane.017_Front_Seats').material,
   );
-  limbs.add(cushion);
+  const back = new THREE.Mesh(new RoundedBoxGeometry(1.04, 1.13, 1, 3, .13), cushion.material);
+  back.rotation.x = -.055;
+  limbs.add(cushion, back);
   const stick = new THREE.CylinderGeometry(.03, .03, 1, 8);
   const ball = new THREE.SphereGeometry(.031, 8, 6);
   const ink = new THREE.MeshLambertMaterial({ color: 0x060606 });
@@ -73,7 +95,7 @@ export function createDriverRig({ model, visualRoot, driverSeat }) {
   const sides = [-1, 1].map((side) => {
     const hand = new THREE.Group();
     hand.name = side < 0 ? 'Driver Right Grip' : 'Driver Left Grip';
-    hand.position.set(side * .407, .04, 0);
+    hand.position.set(side * radius, .018, 0);
     wheel.add(hand);
     const shoe = new THREE.Group();
     shoe.rotation.x = -.26;
@@ -84,19 +106,24 @@ export function createDriverRig({ model, visualRoot, driverSeat }) {
       thigh: piece(stick), knee: piece(ball), calf: piece(stick),
     };
   });
-  let seated;
+  let seated, reach;
   function steer(angle) {
-    wheel.rotation.z = THREE.MathUtils.clamp(-1.75 * angle, -1.12, 1.12);
+    wheel.rotation.z = THREE.MathUtils.clamp(-1.38 * angle, -.81, .81);
     if (seated) poseArms();
   }
 
   function poseArms() {
     for (const { hand, wrist, arm, forearm, shoulder, elbow, side } of sides) {
       wrist.copy(hand.position).applyQuaternion(wheel.quaternion).add(wheel.position);
-      // Flex the elbow outward and down as the hand travels round the rim.
-      elbow.position.lerpVectors(shoulder, wrist, .51);
-      elbow.position.x = shoulder.x + side * .12;
-      elbow.position.y -= .135;
+      // Solve two equal-length links. Project the outward/downward bend
+      // perpendicular to the shoulder-grip line so neither link stretches.
+      span.subVectors(wrist, shoulder);
+      const distance = span.length();
+      span.normalize();
+      const bend = Math.sqrt(Math.max(0, reach * reach - distance * distance)) / 2;
+      elbow.position.set(side * .65, -1, -.18);
+      elbow.position.addScaledVector(span, -span.dot(elbow.position)).setLength(bend);
+      elbow.position.add(shoulder).addScaledVector(span, distance / 2);
       connect(arm, shoulder, elbow.position);
       connect(forearm, elbow.position, wrist);
     }
@@ -120,6 +147,7 @@ export function createDriverRig({ model, visualRoot, driverSeat }) {
     seated = parts;
     limbs.visible = true;
     const { scale, base, seat: y, z, shoulder, hips } = profiles[characterId];
+    reach = profiles[characterId].reach;
     // The light switch plate is slightly asymmetric and the roof tapers
     // over the door. Keep the top outside corner clear of the side window.
     const x = wheel.position.x - (characterId === 'liy' ? .056 : 0);
@@ -127,7 +155,11 @@ export function createDriverRig({ model, visualRoot, driverSeat }) {
     pivot.rotation.set(-.055, 0, 0);
     pivot.position.set(x, y - scale * base, z).sub(driverSeat.position);
     cushion.scale.y = y - 1.04;
-    cushion.position.set(wheel.position.x, y - cushion.scale.y / 2, 1.34);
+    cushion.position.set(wheel.position.x, y - cushion.scale.y / 2, 1.422);
+    // A sliding back pad supports narrow drivers without lengthening their arms.
+    const front = characterId === 'pen' ? 1.43 : characterId === 'marker' ? 1.27 : 1.02;
+    back.scale.z = front - .8;
+    back.position.set(wheel.position.x, 2, front - back.scale.z / 2);
     if (parts.waveHelper) parts.waveHelper.visible = false;
     for (const limb of sides) {
       const { side, hand, shoe, knee, calf, thigh } = limb;
@@ -139,9 +171,9 @@ export function createDriverRig({ model, visualRoot, driverSeat }) {
       limb.shoulder.fromArray(shoulder);
       limb.shoulder.x *= side;
       limb.shoulder.multiplyScalar(scale).applyQuaternion(pivot.quaternion).add(pivot.position).add(driverSeat.position);
-      const hip = new THREE.Vector3(x + side * hips * scale, y + .05, z);
-      knee.position.set(wheel.position.x + side * .203, y + .025, 1.955);
-      shoe.position.set(wheel.position.x + side * .245, 1.06, 2.22);
+      const hip = new THREE.Vector3(x + side * hips * scale, y + .05, z + .015);
+      knee.position.set(wheel.position.x + side * .162, y + .035, 1.938);
+      shoe.position.set(wheel.position.x + side * .139, 1.204, 2.047);
       connect(thigh, hip, knee.position);
       connect(calf, knee.position, shoe.position);
     }

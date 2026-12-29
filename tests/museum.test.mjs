@@ -27,7 +27,7 @@ test('a museum without the local films stays playable', () => {
   assert.equal(absent.playing, false);
 });
 
-test('hiding behind the vases plays one matching take per visit and restores play exactly once', async (t) => {
+test('hiding behind the vases plays one matching take each time you hide, even on the same visit', async (t) => {
   const pos = { x: museum.x + 10.71, y: 0, z: museum.z - 6.42 };
   const player = { root: { position: pos } };
   const videos = [];
@@ -72,6 +72,13 @@ test('hiding behind the vases plays one matching take per visit and restores pla
     assert.equal(ends, starts);
     update(1);
     assert.equal(memory.playing, false);
-    memory.update(.03, null, player, sound);
+    pos.y = 2.2;
+    update(1);
+    pos.y = 0;
+    update(1);
+    assert.equal(memory.playing, false, 'jumping in place does not restart the scene');
+    pos.z = museum.z - 4;
+    update(.1);
+    pos.z = museum.z - 6.42;
   }
 });

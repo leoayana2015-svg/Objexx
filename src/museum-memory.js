@@ -20,11 +20,16 @@ export function createMuseumMemory(folder, begin, end) {
       seen = false;
       return;
     }
-    if (seen) return;
     const p = player.root.position;
     const x = p.x - museum.x, z = p.z - museum.z;
-    const behind = p.y < 2 && x > 8.4 && x < 13 && z < -5.93 && z > -7.64;
-    hiddenFor = behind ? hiddenFor + dt : 0;
+    const behind = x > 8.4 && x < 13 && z < -5.93 && z > -7.64;
+    if (!behind) {
+      hiddenFor = 0;
+      seen = false;
+      return;
+    }
+    if (seen) return;
+    hiddenFor = p.y < 2 ? hiddenFor + dt : 0;
     if (hiddenFor < .48) return;
     seen = true;
     const video = document.createElement('video');

@@ -1,0 +1,111 @@
+import { CylinderGeometry, Mesh, MeshLambertMaterial } from 'three';
+import { bindMarkerArm } from './swim-pose.js';
+
+const poses = new WeakMap();
+const thigh = new CylinderGeometry(.038, .038, .76, 8).rotateX(Math.PI / 2);
+const ink = new MeshLambertMaterial({ color: 0x0c0c12 });
+
+// Two seats per bench. A sitter's position lies inside the solid bench, so
+// peers can recognize this exact point from the existing position relay.
+function findSeat(plazas, position, distance, peers) {
+  if (!plazas) return;
+  let best;
+  for (const site of plazas) {
+    if (Math.abs(position.x - site.x) > 18 || Math.abs(position.z - site.z) > 18) continue;
+    for (const seat of site.seats) {
+      const gap = Math.hypot(position.x - seat.x, position.z - seat.z);
+      if (gap >= distance) continue;
+      if (peers && [...peers.values()].some(p => p.root.visible &&
+          Math.hypot(p.targetPosition.x - seat.x, p.targetPosition.z - seat.z) < .2)) continue;
+      distance = gap;
+      best = seat;
+    }
+  }
+  return best;
+}
+
+function pose(actor, seat) {
+  if (!actor.parts) return;
+  const { parts, characterId: id, pivot } = actor;
+  const moved = [], knees = [];
+  const base = id === 'pen' ? .52 : id === 'marker' ? .58 : .74;
+  pivot.position.set(0, .9 - base, id === 'liy' ? .13 : 0);
+  pivot.rotation.set(0, 0, 0);
+  if (parts.waveHelper) parts.waveHelper.visible = false;
+  for (const side of [-1, 1]) {
+    const { leftLeg, rightLeg, leftArm, rightArm } = parts;
+    const arm = side < 0 ? leftArm : rightArm;
+    const leg = side < 0 ? leftLeg : rightLeg;
+    arm.position.copy(arm.userData.basePosition);
+    if (id === 'marker') bindMarkerArm(arm, leg, moved);
+    if (id === 'pen') arm.rotation.set(-.73, -side * .12, -side * 1.29);
+    else arm.rotation.set(id === 'marker' ? -1.36 : -1.17, -side * .38, 0, 'YXZ');
+    // Keep the original shins and shoes upright and bend at the knee.
+    const knee = new Mesh(thigh, ink);
+    knee.position.copy(leg.userData.basePosition);
+    knee.position.y = .96 - pivot.position.y;
+    knee.position.z += .38;
+    pivot.add(knee);
+    knees.push(knee);
+    leg.position.copy(leg.userData.basePosition);
+    leg.position.y = knee.position.y;
+    leg.position.z += .76;
+    leg.rotation.set(-.1, 0, 0);
+  }
+  poses.set(actor, { seat, moved, knees });
+}
+
+export function standUp(actor, stepAway = false) {
+  const state = poses.get(actor);
+  if (!state) return;
+  for (const { mesh, leg, position } of state.moved) {
+    leg.add(mesh);
+    mesh.position.copy(position);
+  }
+  for (const knee of state.knees) knee.removeFromParent();
+  const { leftLeg, rightLeg, leftArm, rightArm } = actor.parts;
+  for (const part of [leftLeg, rightLeg, leftArm, rightArm]) {
+    part.position.copy(part.userData.basePosition);
+    part.rotation.set(0, 0, 0, 'XYZ');
+  }
+  actor.pivot.position.set(0, 0, 0);
+  if (stepAway) {
+    const { x, z, yaw } = state.seat;
+    actor.root.position.set(x + 1.6 * Math.sin(yaw), 0, z + 1.6 * Math.cos(yaw));
+  }
+  poses.delete(actor);
+}
+
+export function benchAction(actor, plazas, peers, use = false) {
+  if (poses.has(actor)) {
+    if (use) standUp(actor, true);
+    return 'stand up';
+  }
+  if (!actor.grounded || !actor.loaded || actor.swim) return '';
+  const seat = findSeat(plazas, actor.root.position, 2.35, peers);
+  if (!seat) return '';
+  if (use) {
+    actor.root.position.set(seat.x, 0, seat.z);
+    actor.root.rotation.y = seat.yaw;
+    actor.velocity.set(0, 0, 0);
+    actor.jumpQueued = false;
+    pose(actor, seat);
+  }
+  return 'sit down';
+}
+
+export function remainSeated(actor, moving) {
+  if (!poses.has(actor)) return false;
+  if (!moving && !actor.jumpQueued) return true;
+  standUp(actor, true);
+  return false;
+}
+
+export function seatedPeer(remote, plazas) {
+  const seat = remote.placeId === 'yoyle' && !remote.insideHouseId && Math.abs(remote.targetPosition.y) < .01 &&
+    findSeat(plazas, remote.targetPosition, .04);
+  if (poses.has(remote) && !seat) standUp(remote);
+  if (!seat || !remote.parts) return false;
+  if (!poses.has(remote)) pose(remote, seat);
+  return true;
+}

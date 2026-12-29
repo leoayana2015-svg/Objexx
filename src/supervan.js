@@ -1,6 +1,14 @@
 // Speeds are in world units per second. The imported van is about nine units long.
 export const FORWARD_LIMIT = 42;
 export const REVERSE_LIMIT = 4.5;
+// Move both ends inward equally, keeping the van centered on its collision box.
+// The short van has the same hood, wheel size and rear overhang as the Supervan.
+export const axleInset = pink => pink ? 1.435 : 0;
+export const vanHalfLength = pink => 4.55 - axleInset(pink);
+export const vanDoorZ = pink => 1.5 - axleInset(pink);
+export const vanWheelBase = pink => 5.695318 - 2 * axleInset(pink);
+export const vanRearAxle = pink => -3.020791 + axleInset(pink);
+
 const rollingResistance = 2.8;
 const cornerSpeed = 18;
 
@@ -11,9 +19,16 @@ const airDrag = (enginePull(FORWARD_LIMIT) - rollingResistance) / FORWARD_LIMIT 
 const resistance = (speed) => rollingResistance + airDrag * speed ** 2;
 const cornerDrag = enginePull(cornerSpeed) - resistance(cornerSpeed);
 
-export function stepVanSpeed(speed, throttle, steering, dt) {
+export function stepVanSpeed(speed, throttle, steering, dt, handbrake = false) {
   const direction = Math.sign(speed || throttle);
   const pace = Math.abs(speed);
+  if (handbrake) {
+    // Locked rears stop either gear. Throttle can carry a fast slide for
+    // longer, but cannot start or reverse the van against the handbrake.
+    const pull = Math.max(0, throttle) * Math.max(0, Math.min(1, (speed - 7) / 9));
+    const braking = throttle < 0 && speed > 0 ? 28 : 23 - 6 * pull;
+    return pace > braking * dt ? direction * (pace - braking * dt) : 0;
+  }
   const pedal = throttle * direction;
   let force = 0;
 
@@ -51,6 +66,25 @@ export function stepSteering(angle, input, speed, wheelBase, dt) {
   const rate = 5;
   const change = (target - angle) * (1 - Math.exp(-(returning ? 12.25 : 12) * dt));
   return angle + Math.max(-rate * dt, Math.min(rate * dt, change));
+}
+
+// Slip is the angle between the van body and the path of the rear tires.
+// Let the tail swing out as the brake locks, then let the tires catch up
+// to the current heading on release without snapping the nose back.
+export function stepVanTurn(van, dt) {
+  const { handbrake, speed, wheelBase, steeringVisual, slip } = van;
+  const rate = speed / wheelBase * Math.tan(steeringVisual);
+  if (!slip && !handbrake) return rate * dt;
+  const steer = steeringVisual / vanSteeringLimit(speed, wheelBase);
+  const corner = Math.max(0, Math.min(1, (Math.abs(steer) - .35) / .65));
+  const pace = Math.max(0, Math.min(1, (speed - 10) / 9));
+  const target = handbrake ? .66 * Math.sign(steer) * corner * pace : 0;
+  const response = target * slip < 0 ? 11 : handbrake ? 6.5 : 8;
+  van.slip = target + (slip - target) * Math.exp(-response * dt);
+  if (speed < 5 || Math.abs(van.slip) < .0005) van.slip = 0;
+  const swing = van.slip - slip;
+  const oversteer = swing * van.slip > 0 ? .85 * swing : 0;
+  return rate * dt * (1 + .48 * Math.abs(van.slip)) + oversteer;
 }
 
 // Test both rectangles' axes. A van cutting across a junction has empty

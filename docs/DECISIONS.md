@@ -1,12 +1,28 @@
 # Decisions
 
+## 2026-12-29 — Separate the driver’s door and walkable rear cabin
+
+The pink van shortens the middle of the body and brings each axle inward by 1.435 units. The height, tires and overhangs stay the same. Steering, seats, entry points, collisions, shadows and sinking use the short dimensions. Elbows bend between shoulder and grip, and a fitted cushion supports each driver.
+
+The rear hatch enters a separate first-person room so the cabin can be bigger than the vehicle. One room per size is built on demand. A cabin ID follows its vehicle when the driving rig switches places with a parked one. The return point is the clear spot where the player boarded. A cube camera captures the surroundings once per entry so windows face the right streets without six extra renders every frame. The view changes as you turn, but activity outside is frozen in that view.
+
+## 2026-12-29 — Let the city keep moving through menus
+
+Menus, the street map and chat take input while the simulation and position relay continue. A van coasts without throttle. Controller actions used in menus wait for release before resuming play. At speed the handbrake adds rear slip. At low speed it brakes normally. The radio selects from existing tracks on the world music player, returning to the city track on foot.
+
+Parked vans exchange momentum and angular motion at the impact point. They stop at pool edges. Only the driven vehicle runs the sinking sequence. A fast collision releases a tree from its rendering batch. Linked trunk and canopy masses respond to gravity, ground contact, kicks and further impacts. These changes stay local to the session, like flattened bushes.
+
+## 2026-12-29 — Give each plaza a name and shared seats
+
+Five parks beside van bays became map stops. Each has a different landmark and six benches with two sitting positions apiece. A seated character is inside a solid bench at an exact seat position. Peers use that position to display the sitting pose without a new network message. Seat selection is local, so simultaneous requests for one seat can overlap.
+
 ## 2026-12-29 — Keep navigation, hotel rooms and vehicles in the existing Yoyle world
 
 Both maps use the camera heading by default, with an optional north lock. The route still uses the van’s heading for driving directions so orbiting the camera leaves the next turn unchanged. Map clicks and controller pins use the inverse view rotation. Pins inside a building or the river move to a clear edge. The full map takes controller input before gameplay so choosing a stop cannot also jump or exit the van.
 
 The Science Museum uses a single interior ID for both floors. A ramp follows the modeled treads so players can walk continuously between floors. The city stays visible through the open doors and gallery windows. The French Bakery opens directly onto the street.
 
-The optional museum flashback plays once per visit after a short pause behind the vases downstairs. Playback suspends game input and music. Escape, a click or controller B returns to play. Vite requires all three local clips at startup so every playable character has a matching take. The private preview excludes these clips.
+The optional museum flashback plays after a short pause behind the vases downstairs. Leaving that spot resets it. Waiting or jumping in place does not restart playback. Playback suspends game input and music. Escape, a click or controller B returns to play. Vite requires all three local clips at startup so every playable character has a matching take. The private preview excludes these clips.
 
 The four hotel rooms share a corridor, interior ID and collision space. The chase sequence in the supplied *Well Rested* video guided the colors, furniture, damaged wall and door styles. Hotel door animations run only while visiting the hotel. This change adds the environment without a scripted chase.
 

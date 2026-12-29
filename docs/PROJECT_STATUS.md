@@ -14,9 +14,13 @@ Objexx City now has 36 blocks and 14 through roads. The four original buildings 
 
 Yoyle City loads on first play. The pinned sketch yields 63,998 buildings on 3,548 developed blocks. Press V or controller View/Back for street directions to a landmark or a custom waypoint. Both maps follow the camera unless north is locked. The draggable minimap starts at the bottom left and reroutes as needed.
 
-The Science Museum has working double doors, solid velvet ropes, walkable stairs and upper windows overlooking the live city. Walk straight into the French Bakery. F or controller X operates the tower lift. The Evil Here Hotel lobby connects to four furnished rooms. Walking into the stadium ball kicks it. The river and visitor landmarks are game adaptations.
+The Science Museum has working double doors, solid velvet ropes, walkable stairs and upper windows overlooking the live city. Walk straight into the French Bakery. F or controller X starts a glass elevator ride at either landing of Yoyle Needy. Flags wave and their poles block movement. The Evil Here Hotel lobby connects to four furnished rooms. Walking into the stadium ball kicks it. The river and visitor landmarks are game adaptations.
 
-Yoyle City adds 154 pink FreeSmart Vans beside streets. Both van types have a moving steering wheel and fitted driving poses for Pen, Marker and Liy. Yoyleberry bushes block walkers until a van flattens them. All 641 pools support swimming, diving and climbing out. A van sinks front or rear first, releases its driver and recovers near the player when possible. See [Decisions](DECISIONS.md) for details.
+The Yoyle street map includes five plazas with seating for chat. Berry Square is central. Chime Plaza and Orbit Court are on the middle ring. Kite Plaza and Lantern Garden are on the outer ring. A nearby pink van serves each stop at the start of play.
+
+Yoyle City adds 154 shorter pink FreeSmart Vans beside streets. In either city, approach the driver’s door to drive or the rear doors to explore the cabin. Both van types have a moving steering wheel and fitted driving poses for Pen, Marker and Liy. Yoyleberry bushes block walkers until a van flattens them. All 641 pools support swimming, diving and climbing the ladders. A van sinks front or rear first, releases its driver and recovers near the player when possible. See [Decisions](DECISIONS.md) for details.
+
+Both cities support handbrake drifts, tire marks and uprooting trees. In Yoyle City impacts can push and turn parked vans. Menus, maps and chat release the controls while movement, effects and multiplayer updates continue. The handbrake is Space or controller A. Switch songs with the bracket keys, D-pad left/right or the radio arrows.
 
 World music plays more quietly. Vite detects the optional Yoyle track in `public/local-audio/mj.mp3` and driving and swimming effects in `public/local-audio/fx/` at startup. A clean checkout or a private preview uses the neighborhood track in Yoyle City and omits the local effects. See the [asset register](ASSET_REGISTER.md) before sharing any build.
 
@@ -30,7 +34,9 @@ The home header shows the package version and Git commit count at server startup
 | Client/game logic | `src/main.js` | UI state, Three.js world, character loading, gameplay, client storage, and API calls. |
 | Objexx City | `src/objexx-districts.js` | Surrounding blocks, decorations and street layout. |
 | Yoyle City | `scripts/import-yoyle.mjs`, `src/yoyle-*.js`, `src/yoyle-guide.css` | JDK 17 import, rendering, interiors, visitor map and routing. |
-| Vehicles | `src/supervan.js`, `src/main.js`, `src/driver-pose.js`, `src/freesmart-paint.js`, `src/yoyle-vans.js` | Driving, steering, collisions, seated poses, paint and parking. |
+| Vehicles | `src/supervan.js`, `src/main.js`, `src/driver-pose.js`, `src/freesmart-paint.js`, `src/yoyle-vans.js` | Driving, steering, seated poses, paint and parking. |
+| Vehicle interactions | `src/van-doors.js`, `src/van-interior.js`, `src/van-impact.js`, `src/loose-trees.js`, `src/tire-marks.js`, `src/vehicle-radio.js` | Rear entrances, cabin views, impacts, drifting and music. |
+| Plazas | `src/yoyle-plan.js`, `src/yoyle-plazas.js`, `src/plaza-seats.js` | Landmarks, benches and sitting poses. |
 | Sound effects | `src/game-audio.js` | Web Audio playback, engine speed, braking, horn and swimming. |
 | Swimming | `src/pool-basin.js`, `src/pool-water.js`, `src/pool-physics.js`, `src/swim-pose.js`, `src/van-sink.js` | Tiled basins, local waves, buoyancy, character animation and van recovery. |
 | Multiplayer coordinates | `server/player-position.mjs` | Shared position validation for each place. |
@@ -57,8 +63,8 @@ The home header shows the package version and Git commit count at server startup
 - The Three.js bundle is relatively large.
 - New or replacement media must remain excluded until its permission is recorded in the asset register.
 - The Supervan OBJ/MTL export is public with its creator's explicit permission for inclusion and redistribution through Objexx. No broader standalone or commercial asset license is recorded.
-- Vehicle positions, occupancy, flattened bushes, splashes and waves are local. Peers see swimming poses from replicated positions.
-- The museum flashback uses the three locally approved takes in `public/local-scenes/`. It plays once per museum visit for the current character. Git and the private preview omit the clips.
+- Vehicle positions, occupancy, uprooted trees, flattened bushes, splashes and waves are local. Cabin windows show the parking spot at entry time. Peers see swimming poses from replicated positions.
+- The museum flashback uses the three locally approved takes in `public/local-scenes/`. Leave the hiding spot and return to play it again. Liy stays hidden behind the vase in the approved first take. Git and the private preview omit the clips.
 
 ## Next handoff
 

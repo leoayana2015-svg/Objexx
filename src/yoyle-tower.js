@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createYoyleLift } from './yoyle-lift.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const tau = Math.PI * 2;
@@ -15,6 +16,8 @@ const spectrum = [0xff3a4f, 0xff8a2c, 0xffee34, 0x9df929, 0x26f076, 0x28f4dc, 0x
 export function createYoyleTower(group) {
   const tower = new THREE.Group();
   tower.name = 'Yoyle Needy';
+  // Point the glass lift toward the downtown skyline (-Z). The four feet are symmetric.
+  tower.rotation.y = Math.PI;
   group.add(tower);
   const solids = [];
   const lamps = [];
@@ -181,39 +184,20 @@ export function createYoyleTower(group) {
   solids.forEach((geometry, i) => geometry.scale(scale, i < apronEnd ? 1 : scale, scale));
   for (const geometry of lamps) geometry.scale(scale, scale, scale);
   const railRadius = 12.94 * scale;
-  hoop(deckHeight + 1.18, railRadius, 0.087, trim);
-  hoop(deckHeight + 0.52, railRadius, 0.05, metal);
+  // Interrupt the guardrail only at the cabin doorway.
+  const gap = Math.asin(2.05 / railRadius);
+  for (const [y, width, color] of [[1.18, .087, trim], [.52, .05, metal]]) {
+    add(new THREE.TorusGeometry(railRadius, width, 6, 128, tau - 2 * gap)
+      .rotateX(Math.PI / 2).rotateY(-Math.PI / 2 - gap).translate(0, deckHeight + y, 0), color);
+  }
   const posts = 64 * scale;
   for (let i = 0; i < posts; i++) {
+    if (i * tau / posts < gap || i * tau / posts > tau - gap) continue;
     box(0, deckHeight + 0.58, railRadius, 0.086, 1.16, 0.085, metal, i * tau / posts);
   }
 
-  // The upper lift opens toward downtown, on the north side of the ring.
-  function lift(y, z, label, angle = 0) {
-    const first = solids.length;
-    const lit = lamps.length;
-    box(0, y + 2.58, z - 0.58, 5.84, 5.16, 1.14, trim);
-    for (const side of [-1, 1]) {
-      box(side * 2.77, y + 2.65, z - 0.27, 0.48, 5.3, 0.89, ivory);
-      box(side * 1.03, y + 1.98, z + 0.02, 2.02, 3.96, 0.082, metal);
-      box(side * 1.04, y + 2.88, z + 0.07, 1.32, 0.53, 0.04, glass);
-      box(side * 1.03, y + 0.56, z + 0.08, 2.01, 0.13, 0.03, brass);
-      box(side * 2.13, y + 2.04, z + 0.055, 0.12, 4.06, 0.18, brass);
-    }
-    box(0, y + 5.23, z - 0.17, 6.39, 0.26, 1.57, ivory);
-    box(2.38, y + 1.79, z + 0.08, 0.26, 0.65, 0.07, metal);
-    box(2.38, y + 1.88, z + 0.13, 0.17, 0.17, 0.044, 0xffec62, 0, lamps);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(4.92, 0.96), new THREE.MeshBasicMaterial({ map: makeLiftSign(label) }));
-    board.position.set(0, y + 4.58, z + 0.06);
-    if (angle) {
-      for (const geometry of [...solids.slice(first), ...lamps.slice(lit)]) geometry.rotateY(angle);
-      board.position.applyAxisAngle(new THREE.Vector3(0,1,0), angle);
-      board.rotation.y = angle;
-    }
-    tower.add(board);
-  }
-  lift(0, baseRadius, 'OBSERVATION LIFT');
-  lift(deckHeight, 9.28 * scale, 'RETURN TO PLAZA', Math.PI);
+  const lift = createYoyleLift(tower, deckHeight, makeLiftSign);
+  colliders.push(lift.collider);
 
   const shell = new THREE.Mesh(mergeGeometries(solids), new THREE.MeshLambertMaterial({ vertexColors: true }));
   shell.receiveShadow = true;
@@ -221,9 +205,9 @@ export function createYoyleTower(group) {
   for (const geometry of [...solids, ...lamps]) geometry.dispose();
 
   return {
-    entry: { x: 0, y: 0, z: baseRadius + 2 },
-    balcony: { x: 0, y: deckHeight, z: -20 },
-    viewpoint: { x: 0, y: deckHeight, z: -25 },
+    lift,
+    entry: lift.entry,
+    balcony: lift.balcony,
     baseRadius,
     deckInnerRadius: 9.5 * scale,
     deckOuterRadius: 12.7 * scale,

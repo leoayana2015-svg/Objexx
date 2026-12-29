@@ -1,3 +1,4 @@
+import { releaseInstances } from './loose-trees.js';
 import * as THREE from 'three';
 
 // The four original lots share the central intersection. All other locations
@@ -16,7 +17,7 @@ const brass = 0xf7ba3f;
 const red = 0xd94938;
 const tau = Math.PI * 2;
 
-export function createObjexxDistricts(city, originals, lawn) {
+export function createObjexxDistricts(city, originals, lawn, trees) {
   const group = new THREE.Group();
   group.name = 'Objexx City • Streets and districts';
   group.position.z = centerZ;
@@ -41,12 +42,15 @@ export function createObjexxDistricts(city, originals, lawn) {
   const pavement = new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
   const transform = new THREE.Object3D();
   const batches = new Map();
+  const meshes = new Map();
+  let treeSlots;
   function piece(shape, x, y, z, w, h, d, color, roll = 0, yaw = 0) {
     transform.position.set(x, y, z);
     transform.scale.set(w, h, d);
     transform.rotation.set(0, yaw, roll, 'YXZ');
     transform.updateMatrix();
     if (!batches.has(shape)) batches.set(shape, []);
+    if (treeSlots) treeSlots.push({ key: shape, index: batches.get(shape).length, shadow: shape === drum });
     batches.get(shape).push({ matrix: transform.matrix.clone(), color });
   }
   const box = (...args) => piece(cube, ...args);
@@ -60,7 +64,9 @@ export function createObjexxDistricts(city, originals, lawn) {
 
   function tree(x, z, size = 1, pine = false, outside = false) {
     if (!outside) {
-      obstacle(x, z, .72 * size, .72 * size);
+      const slots = treeSlots = [];
+      trees.plant(x, z + centerZ, .345 * size, (pine ? 3.1 : 4.04) * size, (pine ? 2.5 : 2.66) * size,
+        () => releaseInstances(city, x, z + centerZ, slots, key => meshes.get(key), centerZ));
       disc(x + .47, .04, z - .4, 4.94 * size, .087, 3.8 * size, 0x507749);
     }
     box(x, 1.51 * size, z, .69 * size, 3 * size, .69 * size, 0x714928);
@@ -74,6 +80,7 @@ export function createObjexxDistricts(city, originals, lawn) {
       piece(leaf, x, size * 4.04, z, 5.38 * size, 5.74 * size, 5.12 * size, color, random());
       piece(leaf, x + size * .95, size * 5.37, z, 3.9 * size, 3.56 * size, 3.64 * size, 0x8bc847);
     }
+    treeSlots = null;
   }
 
   function lamp(x, z, side) {
@@ -383,6 +390,7 @@ export function createObjexxDistricts(city, originals, lawn) {
       ? new THREE.MeshBasicMaterial()
       : new THREE.MeshLambertMaterial({ flatShading: true });
     const mesh = new THREE.InstancedMesh(shape, material, parts.length);
+    meshes.set(shape, mesh);
     const tint = new THREE.Color();
     parts.forEach(({matrix, color}, i) => {
       mesh.setMatrixAt(i, matrix);

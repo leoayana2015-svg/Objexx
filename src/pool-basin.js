@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { art } from './yoyle-surfaces.js';
-import { FLOOR_Y, WATER_Y, ladderPoint } from './pool-physics.js';
+import { FLOOR_Y, WATER_Y, LADDER, ladderPoint, rungY } from './pool-physics.js';
 
 const depth = -FLOOR_Y;
 const turn = Math.PI / 2;
@@ -95,21 +95,22 @@ function caustics() {
 
 function ladderGeometry() {
   const pieces = [];
-  for (const z of [-0.66, 0.66]) {
+  const { inset, halfWidth, thickness, count } = LADDER;
+  for (const z of [-halfWidth, halfWidth]) {
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.55, -3.7, z),
-      new THREE.Vector3(-0.55, 0.6, z),
-      new THREE.Vector3(-0.55, 1.1, z),
+      new THREE.Vector3(-inset, -3.7, z),
+      new THREE.Vector3(-inset, 0.6, z),
+      new THREE.Vector3(-inset, 1.1, z),
       new THREE.Vector3(0, 1.49, z),
-      new THREE.Vector3(0.55, 1.1, z),
-      new THREE.Vector3(0.55, -0.02, z),
+      new THREE.Vector3(inset, 1.1, z),
+      new THREE.Vector3(inset, -0.02, z),
     ]);
     pieces.push(new THREE.TubeGeometry(curve, 26, 0.084, 7));
-    pieces.push(new THREE.CylinderGeometry(0.16, 0.18, 0.08, 12).translate(0.55, 0.04, z));
-    pieces.push(new THREE.BoxGeometry(0.55, 0.13, 0.13).translate(-0.275, -3.62, z));
+    pieces.push(new THREE.CylinderGeometry(0.16, 0.18, 0.08, 12).translate(inset, 0.04, z));
+    pieces.push(new THREE.BoxGeometry(inset, 0.13, 0.13).translate(-inset / 2, -3.62, z));
   }
-  for (let i = 0; i < 9; i++) {
-    pieces.push(new THREE.BoxGeometry(0.26, 0.09, 1.32).translate(-0.55, 0.57 - i * 0.49, 0));
+  for (let i = 0; i < count; i++) {
+    pieces.push(new THREE.BoxGeometry(0.26, thickness, halfWidth * 2).translate(-inset, rungY(i), 0));
   }
   return mergeGeometries(pieces);
 }

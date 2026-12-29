@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Add walkable vans and meeting places across Yoyle City
+
+- **Changed** the pink van to match the shorter side view. Added rear entrances in both cities, two walkable cabin sizes, adjustable seats, closer grips and pedals, a radio and handbrake drifts. Fixed Liy’s shoe angles and walking arms.
+- **Added** momentum and rotation for parked vans, uprootable trees in both cities, waving flags with solid poles, a glass lift ride, pool ladder climbs and five mapped plazas with 60 seats. Menus release input while the city continues. Leaving the museum hiding spot lets you replay the approved takes, including the original Liy take.
+- **Verified** both builds and 76 tests. Checked all 154 van bays, routes to all five plazas, seat clearance, the bakery flags and 641 pool ladders. Chrome checks covered both van sizes and interiors, all drivers, impacts, repeat tree kicks, drifting, radio controls, movement under menus, lift rides, ladder climbs, sitting and repeated museum playback. Controller input and seated peers were simulated. The private build omits the local audio and clips.
+- **Learned** that using a local vehicle ID across rig swaps keeps cabin occupants distinct. Capturing the street at entry gives an inexpensive view but freezes outside movement in the glass. The plaza floor must draw above the park surface in distant districts.
+- **Next** test two people arriving at the same bench on separate devices. Simultaneous seat claims can overlap. Vehicle and tree physics are still local.
+
 ## 2026-12-29 — Add the FreeSmart fleet, street navigation and museum flashback
 
 - **Changed** both cities’ steering, corner collisions and seated poses. The wheel and hands move together. Yoyle City adds 154 drivable pink FreeSmart Vans, flattenable berry bushes, rear-first sinking, nearby recovery, consistent pool lighting and road rendering at low camera angles.

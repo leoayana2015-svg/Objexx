@@ -4,6 +4,9 @@ import test from 'node:test';
 import { readYoylePlan } from '../src/yoyle-plan.js';
 import {
   FLOOR_Y,
+  LADDER,
+  rungY,
+  withinLadderReach,
   WATER_Y,
   createWaveField,
   enterPool,
@@ -65,14 +68,57 @@ test('every ladder faces into its basin and a single climb press returns to its 
     for (let i = 0; i < 60; i++) assert.equal(step(), false);
     assert.equal(state.wet, true);
     assert.equal(step({ ...idle, climb: true }), false);
-    assert.ok(state.climb);
+    assert.deepEqual(state.climb.ladder, ladderPoint(pool));
     let exited = false;
-    for (let i = 0; i < 60 && !exited; i++) exited = step();
+    for (let i = 0; i < 150 && !exited; i++) exited = step();
     assert.ok(exited);
     assert.ok(Math.abs(pos.y) < 1e-8);
     assert.equal(poolAt(plan, pos), undefined);
     assert.ok(Math.abs(pos.x - pool.x) < pool.w / 2 && Math.abs(pos.z - pool.z) < pool.d / 2);
     assert.deepEqual(velocity, { x: 0, z: 0 });
+  }
+});
+
+test('both orientations allow a dive to end on the ladder by swimming forward or pressing climb', () => {
+  for (const vertical of [true, false]) for (const fps of [30, 60, 144]) for (const press of [true, false]) {
+    const pool = pools.find(p => (p.d > p.w) === vertical);
+    const { x, z, inwardX: ix, inwardZ: iz } = ladderPoint(pool);
+    const { pos, velocity, state, step } = swimmer(pool, {
+      x: x + 1.52 * ix + .72 * iz, z: z + 1.52 * iz + .72 * ix,
+    });
+    const dt = 1 / fps;
+    const underwater = { ...idle, dive: true };
+    for (let i = 0; i < fps * 2; i++) step(underwater, dt);
+    assert.ok(state.y < -3.6 && withinLadderReach(state, pos));
+    assert.equal(state.climb, null, 'waiting near a ladder should not start climbing');
+    for (let i = 0; i < fps && !state.climb; i++) {
+      if (!press) {
+        velocity.x = -ix * 4;
+        velocity.z = -iz * 4;
+        pos.x += velocity.x * dt;
+        pos.z += velocity.z * dt;
+      }
+      step({ ...underwater, climb: press && i === 0 }, dt);
+    }
+    assert.ok(state.climb?.ladder);
+    assert.equal(state.diving, false);
+    assert.equal(state.climb.start, LADDER.count - 1);
+    let done = false;
+    const rungs = new Set();
+    for (let i = 0; i < fps * 3 && !done; i++) {
+      done = step(underwater, dt);
+      const { mount, exit, rung } = state.climb;
+      if (mount === 1 && exit === 0) {
+        rungs.add(Math.round(rung));
+        assert.ok(Math.abs(pos.y - rungY(rung) - .095) < .03);
+        assert.ok(Math.abs((pos.x - x) * iz + (pos.z - z) * ix) < 1e-7);
+        assert.equal(poolAt(plan, pos), pool);
+      }
+    }
+    assert.equal(rungs.size, LADDER.count);
+    assert.ok(done && pos.y === 0);
+    assert.ok((pos.x - x) * ix + (pos.z - z) * iz < -.8);
+    assert.equal(poolAt(plan, pos), undefined);
   }
 });
 
@@ -106,7 +152,7 @@ test('entry waits for water contact, dives stop above the floor and rising follo
   }
 });
 
-test('diving blocks climbing and the wall keeps a swimmer inside', () => {
+test('diving blocks a regular wall exit away from the ladder', () => {
   const pool = pools[0];
   const { step, state, pos, velocity } = swimmer(pool);
   for (let i = 0; i < 120; i++) step({ ...idle, dive: true });

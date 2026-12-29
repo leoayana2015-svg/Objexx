@@ -1,4 +1,6 @@
+import { createTreeField, releaseInstances } from './loose-trees.js';
 import * as THREE from 'three';
+import { createPlazas } from './yoyle-plazas.js';
 import { createYoyleLandscape } from './yoyle-landscape.js';
 import { createYoyleTower } from './yoyle-tower.js';
 import { createYoyleStadium } from './yoyle-stadium.js';
@@ -20,6 +22,7 @@ function isYoyleBush(type, roof) {
 export function createYoyleCity(group, data, images) {
   const plan = readYoylePlan(data);
   const updatePoolDetails = createYoyleStreets(group, plan, images);
+  const updatePlazas = createPlazas(group, plan.plazas);
   const water = createPoolWater(group, plan.parks.filter(park => park.pool));
   const hotel = createHotel(group, plan.hotel);
   const fleet = createFleet(group, plan);
@@ -44,6 +47,8 @@ export function createYoyleCity(group, data, images) {
       halfZ: d / 2,
       rotation: 0,
     }));
+    tile.solids.push(...tile.flags);
+    if (tile.plaza) tile.solids.push(...tile.plaza.objects);
     // The tower plaza omits its street props. Elsewhere a bush stays solid
     // even as berry detail changes. A square footprint covers every rotation.
     if (key !== 0) {
@@ -62,6 +67,8 @@ export function createYoyleCity(group, data, images) {
     }
   }
   const nearby = [];
+  const trees = createTreeField(nearby, 'yoyle');
+  let treeSlots, localX, localZ;
   function updateLocalColliders(i, j) {
     nearby.length = 0;
     nearby.push(...colliders);
@@ -89,11 +96,8 @@ export function createYoyleCity(group, data, images) {
   const spire = new THREE.ConeGeometry(0.5, 1, 7);
   const pyramid = new THREE.ConeGeometry(0.7071, 1, 4).rotateY(turn / 2);
   const drum = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
-  const plane = new THREE.PlaneGeometry(1, 1);
-  const flag = new THREE.MeshBasicMaterial({
-    map: imageMap(images['flag.png']),
-    side: THREE.DoubleSide,
-  });
+  const cloth = new THREE.PlaneGeometry(1, 1, 20, 5);
+  const flag = flagMaterial(images['flag.png']);
   const updateFacades = createFacades(group, images, BLOCK);
   const buildings = [];
   const hip = new THREE.CylinderGeometry(0.34, 0.7071, 1, 4).rotateY(turn / 2);
@@ -134,6 +138,7 @@ export function createYoyleCity(group, data, images) {
     transform.rotation.set(pitch, angle, tilt, 'YXZ');
     transform.scale.set(w, h, d);
     transform.updateMatrix();
+    if (treeSlots) treeSlots.push({ key, index: batch.count, shadow: material === shade });
     batch.setMatrixAt(batch.count, transform.matrix);
     batch.setColorAt(batch.count++, tint.set(color));
   }
@@ -151,31 +156,28 @@ export function createYoyleCity(group, data, images) {
   function tree(x, z, type, scale = 1, foliage) {
     const tall = type === 0;
     const h = (tall ? 7 : 5) * scale;
+    // Consume the same random choices even when a previous impact left a gap.
+    const color = tall ? 0 : foliage ?? (type === 1
+      ? pick([0xffaed0, 0xe888b8, 0xffc2cb, 0xf492b0])
+      : pick([0x82b951, 0x259760, 0x39835e, 0x68b52e]));
+    const w = tall ? 5 * scale : scale * (4.8 + random() * 2.2);
+    if (trees.gone(x, z)) return;
+    if (Math.abs(x - localX) < 1.5 * BLOCK && Math.abs(z - localZ) < 1.5 * BLOCK) {
+      const slots = treeSlots = [];
+      trees.plant(x, z, .18 * scale, tall ? h * .55 : h + .65, w * .49,
+        () => releaseInstances(group, x, z, slots, key => batches.get(key)));
+    }
     box(x, h / 2, z, 0.36 * scale, h, 0.36 * scale, 0x634339);
-
     if (tall) {
-      for (let i = 0; i < 3; i++)
-        instance(
-          spire,
-          mat,
-          x,
-          h * (0.55 + i * 0.27),
-          z,
-          (5 - i) * scale,
-          h * 0.8,
-          (5 - i) * scale,
-          [0x214b49, 0x316a54, 0x42795b][i],
-        );
+      for (let i = 0; i < 3; i++) {
+        const size = (5 - i) * scale;
+        instance(spire, mat, x, h * (.55 + i * .27), z, size, h * .8, size, [0x214b49, 0x316a54, 0x42795b][i]);
+      }
     } else {
-      const c =
-        foliage ??
-        (type === 1
-          ? pick([0xffaed0, 0xe888b8, 0xffc2cb, 0xf492b0])
-          : pick([0x82b951, 0x259760, 0x39835e, 0x68b52e]));
-      const w = scale * (4.8 + random() * 2.2);
-      instance(crown, mat, x, h + 0.65, z, w, w * 0.97, w, c);
+      instance(crown, mat, x, h + .65, z, w, w * .97, w, color);
     }
     shadow(x + 0.8, z + 1, 2.3, 3.4);
+    treeSlots = null;
   }
 
   // Save instance slots instead of mesh references. The batch can grow
@@ -219,24 +221,11 @@ export function createYoyleCity(group, data, images) {
     if (prop.flat) flattenBush(prop);
   }
 
-  function flagpole(x, z, angle, h = 11) {
-    const arm = h * 0.22;
+  function flagpole({ x, z, angle, height: h, length, sway, halfX }) {
     box(x, h / 2, z, 0.135, h, 0.135, 0x674238);
-    box(x, 0.3, z, 0.42, 0.6, 0.42, 0x494354);
+    box(x, 0.3, z, halfX * 2, 0.6, halfX * 2, 0x494354);
     instance(globe, mat, x, h, z, 0.32, 0.32, 0.32, 0xffc347);
-    instance(
-      plane,
-      flag,
-      x + arm * Math.cos(angle),
-      h - arm * 0.69,
-      z - arm * Math.sin(angle),
-      arm * 2,
-      arm * 1.25,
-      1,
-      0xffffff,
-      Math.PI + (angle % Math.PI),
-      -0.04,
-    );
+    instance(cloth, flag, x, h - length * .345, z, length, length * .625, sway, 0xffffff, angle);
   }
 
   function trafficLight(x, z, angle) {
@@ -327,13 +316,11 @@ export function createYoyleCity(group, data, images) {
         for (let n = -width / 2; n <= width / 2; n += 4) rail(n, 0.54, 1.08, 0.29, 0.25, 0x654656);
       }
     }
-    for (const s of [-1, 1])
-      for (const z of [-191, -169, -139, -108, -79, -35]) {
-        flagpole(-BLOCK / 2 + s * 7.4, z, s < 0 ? Math.PI + 0.18 : -0.18);
-      }
   }
 
   function populate(i, j) {
+    localX = i * BLOCK;
+    localZ = j * BLOCK;
     for (const mesh of batches.values()) mesh.count = 0;
     buildings.length = 0;
     seed = 23589;
@@ -359,9 +346,12 @@ export function createYoyleCity(group, data, images) {
           continue;
         }
         for (const b of tile.buildings) building(b, r <= 9);
-        if (r > 16 || key === 0) continue;
+        if (r > 16) continue;
+        for (const pole of tile.flags) flagpole(pole);
+        if (key === 0) continue;
         for (const prop of tile.props) {
-          const { x, z, type, height, roof, color, angle } = prop;
+          const { x, z, type, height, roof, color } = prop;
+          if (type === 5) continue;
           // Leave the hotel entrance and sign clear of telephone poles.
           if (type === 8 && Math.abs(z - plan.hotel.z) < plan.hotel.d / 2 &&
               Math.abs(x - plan.hotel.x) < plan.hotel.w / 2 + 3) continue;
@@ -375,8 +365,7 @@ export function createYoyleCity(group, data, images) {
                 THREE.MathUtils.clamp(height / 8, 0.75, 1.7),
                 color,
               );
-          } else if (type === 5) flagpole(x, z, angle, Math.min(17, height));
-          else if (type === 6) trafficLight(x, z, roof * turn);
+          } else if (type === 6) trafficLight(x, z, roof * turn);
           else if (type === 7) {
             box(x, 2.45, z, 0.12, 4.9, 0.12, 0x69586b);
             box(x, 4.96, z, 0.8, 0.33, 0.55, 0xfbd998);
@@ -394,6 +383,8 @@ export function createYoyleCity(group, data, images) {
   }
   let current = -Infinity;
   function updateDistrict(position, paint) {
+    flag.uniforms.time.value = performance.now() / 1000;
+    updatePlazas(position, flag.uniforms.time.value);
     landscape.position.set(position.x, 0, position.z);
     const i = Math.round(position.x / BLOCK),
       j = Math.round(position.z / BLOCK);
@@ -418,10 +409,58 @@ export function createYoyleCity(group, data, images) {
       halfX: plan.bakery.w / 2, halfZ: plan.bakery.d / 2 },
     fleet,
     flattenBush,
+    trees,
     updateShadows,
     updateDistrict,
     buildingCount: plan.buildingCount,
   };
+}
+
+// One instanced draw for the whole district. Local X starts at the pole and
+// the instance's depth scales the waves to the clearance reserved in the plan.
+function flagMaterial(image) {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    fog: true,
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      pattern: { value: imageMap(image) },
+      time: { value: 0 },
+    },
+    vertexShader: `
+      #include <fog_pars_vertex>
+      uniform float time;
+      varying vec2 coord;
+      varying float shade;
+      void main() {
+        coord = uv;
+        float u = uv.x;
+        float phase = dot(instanceMatrix[3].xz, vec2(.13, .21));
+        float wave = 8.0*u - 4.4*time + phase + .65*uv.y;
+        float ripple = 17.0*u - 8.1*time + phase - 1.7*uv.y;
+        float gust = .77 + .23*sin(1.8*time + phase);
+        float lift = gust * (.76*sin(wave) + .24*sin(ripple));
+        vec3 cloth = vec3(u * (.965 + .025*cos(wave)),
+                          position.y + u*(.035*lift - .07*u),
+                          u * lift);
+        shade = .91 + u * (.14*cos(wave) + .055*cos(ripple));
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(cloth, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      uniform sampler2D pattern;
+      varying vec2 coord;
+      varying float shade;
+      void main() {
+        gl_FragColor = vec4(texture2D(pattern, coord).rgb * shade, 1.0);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+  });
 }
 
 // The street texture already includes static shadows. Only the moving objects need these.
@@ -455,6 +494,7 @@ function createContactShadows(group, stadium) {
     feet.material.opacity = 1 / (1 + player.jumpY);
     track(feet, player.root);
     wheels.visible = vehicle.loaded && !vehicle.sinking;
+    wheels.scale.z = vehicle.collisionHalfLength / 4.55;
     track(wheels, vehicle.root);
   };
 }
