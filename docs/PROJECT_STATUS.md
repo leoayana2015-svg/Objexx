@@ -12,7 +12,7 @@ Dragging down or pulling the right stick down raises the third-person camera, in
 
 Objexx City now has 36 blocks and 14 through roads. The four original buildings retain their interiors. The new fair, tram, clock tower and storefronts are scenery. Each city remembers its own van position until reload.
 
-Yoyle City loads on first play. The pinned sketch yields 63,998 buildings on 3,548 developed blocks. The street map opens with V, shows actual building footprints and routes along the connected street network. F operates both floors of the Science Museum and the tower lift. The Evil Here Hotel stop leads to an enterable lobby and hallway. Room 003 is closed. All 641 pools support swimming, diving and climbing out. The van stops at the rim. Walking into the stadium ball kicks it. The river and visitor landmarks are game adaptations. See [Decisions](DECISIONS.md) for details.
+Yoyle City loads on first play. The pinned sketch yields 63,998 buildings on 3,548 developed blocks. The street map opens with V or controller View/Back and routes along the connected street network. A corner minimap follows the player or van, displays the next turn and reroutes as needed. F operates both floors of the Science Museum and the tower lift. The Evil Here Hotel lobby connects to four furnished rooms through a walkable hallway. All 641 pools support swimming, diving and climbing out. The Supervan can sink, releasing its driver into the water before returning to its parking spot. Yoyleberry bushes stop players and vehicles. Walking into the stadium ball kicks it. The river and visitor landmarks are game adaptations. See [Decisions](DECISIONS.md) for details.
 
 The home header shows the package version and Git commit count at server startup or build time. Restart Vite after a commit to refresh the number. Downloads without Git history show a UTC timestamp instead.
 
@@ -24,8 +24,8 @@ The home header shows the package version and Git commit count at server startup
 | Client/game logic | `src/main.js` | UI state, Three.js world, character loading, gameplay, client storage, and API calls. |
 | Objexx City | `src/objexx-districts.js` | Surrounding blocks, decorations and street layout. |
 | Yoyle City | `scripts/import-yoyle.mjs`, `src/yoyle-*.js`, `src/yoyle-guide.css` | JDK 17 import, rendering, interiors, visitor map and routing. |
-| Supervan | `src/supervan.js`, `src/main.js` | Engine pull, drag, braking and steering limits, with short movement steps for collisions. |
-| Swimming | `src/pool-basin.js`, `src/pool-water.js`, `src/pool-physics.js`, `src/swim-pose.js` | Tiled basins, local waves, buoyancy, entry and exit, character animation. |
+| Supervan | `src/supervan.js`, `src/main.js` | Engine pull, drag, braking, steering limits, collision substeps and a separate seated pose for Liy. |
+| Swimming | `src/pool-basin.js`, `src/pool-water.js`, `src/pool-physics.js`, `src/swim-pose.js`, `src/van-sink.js` | Tiled basins, local waves, buoyancy, character animation and van recovery. |
 | Multiplayer coordinates | `server/player-position.mjs` | Shared position validation for each place. |
 | Styling | `src/styles.css` | Early-web visual system and responsive layout. |
 | Development API/server | `vite.config.js` | Vite middleware, local-only data access, and WebSocket behavior. |

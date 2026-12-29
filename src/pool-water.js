@@ -177,6 +177,25 @@ export function createPoolWater(group, pools) {
     surface.instanceMatrix.needsUpdate = true;
   }
 
+  function vanSplash(state, position, entry) {
+    const { pool, dx, dz, impact } = state;
+    // A swimmer may already have moved on to a second pool.
+    if (!entry && active?.pool !== pool) return;
+    activate(pool);
+    active.lastTouch = time;
+    for (const side of [-1, 1]) {
+      const x = position.x + dz * 2.1 * side;
+      const z = position.z - dx * 2.1 * side;
+      if (entry) {
+        active.field.disturb(x, z, 4, 13 + 8 * impact);
+        spray.emit({ x, z }, 36, 1.35 + 0.65 * impact);
+      } else {
+        active.field.disturb(x, z, 2.6, 4.5 * Math.exp(-state.time * 0.6));
+        if (position.y < -1.6) spray.emit({ x, z, y: position.y }, 4, 0.57, true);
+      }
+    }
+  }
+
   function heightAt(pool, x, z) {
     return WATER_Y + (active?.pool === pool ? active.field.sample(x, z) : 0);
   }
@@ -218,5 +237,5 @@ export function createPoolWater(group, pools) {
     pos.needsUpdate = true;
     mesh.geometry.computeVertexNormals();
   }
-  return { heightAt, touch, update };
+  return { heightAt, touch, vanSplash, update };
 }

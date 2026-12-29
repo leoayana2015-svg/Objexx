@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { addHotelWing } from './yoyle-hotel-wing.js';
 import { art } from './yoyle-surfaces.js';
 
 const turn = Math.PI / 2;
 const ink = 0x2a202c;
 
-function wallpaper() {
+function wallpaper(neutral = false) {
   const map = art(256, 256, (c) => {
-    c.fillStyle = '#b5989c';
+    c.fillStyle = neutral ? '#ffffff' : '#b5989c';
     c.fillRect(0, 0, 256, 256);
-    c.strokeStyle = '#ab8d91';
+    c.strokeStyle = neutral ? '#eee9ef' : '#ab8d91';
     c.lineWidth = 4;
-    c.fillStyle = '#af9195';
+    c.fillStyle = neutral ? '#f4eef3' : '#af9195';
     for (let x = 0; x <= 256; x += 64) {
       c.beginPath();
       c.moveTo(x, 0);
@@ -142,9 +143,11 @@ export function createHotelLobby(signMap) {
     return mesh;
   }
 
-  const height = 5.5;
-  panel(grain(false), 0, 0, -1.9, 10, 16.2, 0, -turn);
-  panel(grain(true), 0, height, -1.9, 10, 16.2, 0, turn);
+  const height = 5.6;
+  const wood = grain(false);
+  const ceiling = grain(true);
+  panel(wood, 0, 0, -.11, 10, 12.62, 0, -turn);
+  panel(ceiling, 0, height, -.11, 10, 12.62, 0, turn);
   const paper = wallpaper();
   function wall(x, z, width, yaw = 0, shade = 0xffffff, base = 0) {
     const h = height - base;
@@ -157,13 +160,12 @@ export function createHotelLobby(signMap) {
     box(x, 0.056, z, width, 0.112, 0.122, 0x372833, yaw);
   }
   for (const side of [-1, 1]) {
-    wall(side * 5, -1.9, 16.2, -side * turn, 0xd1ced4);
+    wall(side * 5, -.11, 12.62, -side * turn, 0xd1ced4);
     wall(side * 3.24, -6.2, 3.52);
     wall(side * 3.24, -6.42, 3.52, Math.PI, 0xe4d9df);
   }
   wall(0, -6.2, 2.96, 0, 0xffffff, 4.1);
   wall(0, -6.42, 2.96, Math.PI, 0xe4d9df, 4.1);
-  wall(0, -10, 10, 0, 0xd9cbd6);
   wall(0, 6.2, 10, Math.PI);
   const rug = leafMap();
   for (const z of [-3.47, -0.44]) panel(rug, 0.56, 0.012, z, 4.42, 3.82, 0, -turn);
@@ -192,45 +194,6 @@ export function createHotelLobby(signMap) {
     panel(map, x, y, z + 0.04, 1.01, 0.52);
   }
   plaque(-2.28, 2.54, -6.15, ['WELL,', 'COME!']);
-  // Room 003 is closed. Its silver frame follows the chipped silhouette
-  // seen in the corridor near 16:06 of Well Rested.
-  const surround = new THREE.Shape();
-  surround.moveTo(-1.18, 0);
-  for (const [x, y] of [
-    [-1.18, 3.35],
-    [-1.33, 3.55],
-    [-1.28, 3.63],
-    [-0.9, 3.63],
-    [0, 3.91],
-    [0.87, 3.63],
-    [1.29, 3.63],
-    [1.34, 3.55],
-    [1.18, 3.38],
-    [1.18, 2.95],
-    [1.3, 2.73],
-    [1.18, 2.5],
-    [1.18, 1.94],
-    [1.3, 1.64],
-    [1.18, 1.4],
-    [1.18, 0.86],
-    [1.3, 0.51],
-    [1.18, 0.3],
-    [1.18, 0],
-  ])
-    surround.lineTo(x, y);
-  surround.closePath();
-  shape(new THREE.ExtrudeGeometry(surround, { depth: 0.26, bevelEnabled: false }), -2.48, 0, -10, 0xaba6b8);
-  box(-2.48, 1.72, -9.73, 2.07, 3.44, 0.09, 0x259977);
-  for (const side of [-1, 1]) {
-    for (const y of [0.64, 1.74, 2.75]) {
-      box(-2.48 + side * 0.46, y, -9.667, 0.71, 0.87, 0.07, 0x2daf88);
-      box(-2.48 + side * 0.46, y, -9.62, 0.59, 0.75, 0.05, 0x299c7b);
-    }
-  }
-  shape(new THREE.SphereGeometry(0.087, 10, 6), -3.37, 1.54, -9.57, 0x401126);
-  plaque(-0.68, 2.3, -9.94, ['003']);
-  panel(leafMap(true), 2.31, 2.48, -9.89, 3.28, 3.65).rotation.z = turn;
-
   // The two slanted keypads on the reception desk face guests on the carpet.
   const shadow = art(256, 512, (c) => {
     c.fillStyle = '#20101777';
@@ -254,7 +217,10 @@ export function createHotelLobby(signMap) {
     panel(keys, -2, 1.437, z, 0.77, 0.37, turn, -0.65);
   }
 
-  addLamps(shape, panel);
+  const sconce = addLamps(shape, panel);
+  const wing = addHotelWing({
+    interior, box, shape, panel, wallpaper, wood, ceiling, rug, mirror: leafMap(true), plaque, sconce,
+  });
   const fittings = new THREE.Mesh(
     mergeGeometries(solids),
     new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
@@ -262,11 +228,13 @@ export function createHotelLobby(signMap) {
   interior.add(fittings);
   return {
     interior,
+    update: wing.update,
     interiorColliders: [
+      ...wing.colliders,
       { x: -2.62, z: -1.94, halfX: 0.775, halfZ: 3.06, rotation: 0 },
       ...[-1, 1].map((side) => ({ x: side * 3.09, z: -6.31, halfX: 1.91, halfZ: 0.17, rotation: 0 })),
     ],
-    bounds: { minX: -5, maxX: 5, minZ: -9.6, maxZ: 5.9 },
+    bounds: wing.bounds,
     exit: { x: 0, z: 5 },
   };
 }
@@ -294,11 +262,11 @@ function addLamps(shape, panel) {
     }
   }
   for (const side of [-1, 1]) {
-    for (const z of [-4.05, -0.2, 3.65, -8]) sconce(side * 5, z, -turn * side);
+    for (const z of [-4.05, -0.2, 3.65]) sconce(side * 5, z, -turn * side);
     sconce(side * 3.3, 6.2, Math.PI);
   }
   sconce(3.14, -6.2, 0);
-  sconce(0.41, -10, 0);
+  sconce(-5, -9, turn);
 
   // Turned central spindle, scrolled brass candle arms and suspended blue prisms.
   const gold = new THREE.Color(0xffb338).multiplyScalar(1.7);
@@ -319,7 +287,7 @@ function addLamps(shape, panel) {
     [0.08, 5.03],
     [0.29, 5.1],
     [0.047, 5.13],
-    [0.047, 5.54],
+    [0.047, 5.62],
   ];
   shape(
     new THREE.LatheGeometry(
@@ -360,4 +328,5 @@ function addLamps(shape, panel) {
     shape(new THREE.TorusGeometry(0.13, 0.044, 6, 15).rotateY(-a), x + dx * 0.27, 4.68, z + dz * 0.27, gold);
     prism(x + dx * 0.38, 4.51, z + dz * 0.38);
   }
+  return sconce;
 }

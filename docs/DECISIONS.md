@@ -1,8 +1,16 @@
 # Decisions
 
+## 2026-12-29 — Keep navigation, hotel rooms and vehicles in the existing Yoyle world
+
+The minimap shares the visitor map’s street drawing and router. It uses the van heading while driving and the camera heading on foot. It limits redraws while moving and pauses when hidden. View opens the map outdoors in Yoyle City. The full map takes controller input before gameplay, so selecting a stop cannot also jump or exit the van.
+
+The four hotel rooms share a corridor, interior ID and collision space. The chase sequence in the supplied *Well Rested* video guided the colors, furniture, damaged wall and door styles. Door animations run only in the hotel. This change adds the environment without a scripted chase.
+
+Liy’s driving pose scales and offsets only the visual pivot so the switch plate fits under the Supervan roof. Leaving the seat restores her normal size. The van drifts and tips with a time-based animation, releases the driver after 1.15 seconds, and returns to its original parking spot after nine seconds or on leaving the map. The driver uses the existing swimming physics and can bump into the submerged van. Yoyleberry collisions share the visible prop selection and stay active when distant rendering detail changes.
+
 ## 2026-12-29 — Simulate the active swimming pool locally
 
-The 641 pool lots share instanced basin geometry. Their inner 80% is open in the terrain. The van, parking checks and routing still treat this space as an obstacle. On foot, the tile lookup switches to buoyancy, drag and wall constraints when the player reaches the water. River banks are separate.
+The 641 pool lots share instanced basin geometry. Their inner 80% is open in the terrain. Parking checks and street routing avoid the water. The van can cross the rim, with its centre triggering the splash and sink. On foot, the tile lookup switches to buoyancy, drag and wall constraints when the player reaches the water. River banks are separate.
 
 One disturbed basin at a time gets a detailed mesh. Its damped height field advances at 60 steps per second and reflects waves off the walls. Swimmers sample the displaced height. The mesh retires five seconds after the last contact. Remote players use their existing position and room data for animation. This avoids simulating hundreds of empty pools or sending grids over multiplayer.
 

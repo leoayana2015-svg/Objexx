@@ -19,13 +19,20 @@ npm run dev
 
 Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
-Choose **Games** for either city. Objexx City has 36 blocks around the original shops. In Yoyle City, press **V** for the street map, drag to pan, scroll to zoom and choose a destination for directions. **F** drives or exits the Supervan, opens doors and uses the tower lift or museum stairs.
+Choose **Games** for either city. Objexx City has 36 blocks around the original shops. Use **F** / **X** to enter or exit the Supervan, open doors and use the tower lift or museum stairs.
+
+Outdoors in Yoyle City, open the street map with **V** or controller **View/Back**. Select a destination and close the map for a corner minimap with your next turn. It updates the route if you miss a turn.
+
+- On a controller, browse with the **D-pad** and press **A** to start directions. **B** closes the map and **X** clears the route. Pan with the left stick, zoom with **LB/RB** and recenter with **Y**. **Menu/Start** still pauses the game.
+- With a mouse, drag to pan, scroll to zoom and click a stop to select it. Press **V** or **Esc** to close the map. Click the minimap to reopen it or its **×** to cancel directions.
 
 In either city, hold **W** / **RT** to accelerate in the Supervan, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Slow down before sharp turns.
 
-Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Use **F** or controller **X** to explore the lobby and hallway, then return through those doors.
+Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Enter with **F** / **X**, then turn right past reception for rooms **001–004**. Walk through the broken wall into 001. The remaining doors open as you approach.
 
 Walk or jump into a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out.
+
+The Yoyleberry bushes block both players and vehicles. Drive the Supervan into a Yoyle pool and it sinks. You automatically start swimming beside it. The van returns to its parking spot nine seconds after impact.
 
 Drag down or pull the right stick down to raise the orbit camera almost overhead. Scroll to change distance. Inside buildings and on the tower deck, move up to look up.
 

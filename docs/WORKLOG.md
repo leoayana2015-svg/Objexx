@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Connect the hotel rooms, add route guidance and let the Supervan sink
+
+- **Changed** Yoyle City with hotel rooms 001–004, a live route minimap, controller map controls, solid Yoyleberry bushes and pool crashes. Both cities use a seated pose that keeps Liy inside the van.
+- **Verified** both builds and all 41 tests. Tested 10,256 entry cases across 641 pools. In Chrome, walked through all four rooms and back out, drove into pools in both directions, swam against the submerged van, checked vehicle recovery and drove and walked into a bush. Checked Liy through the windshield and from the side and above, as well as her size after exiting.
+- **Checked** rerouting, arrival, cancellation, opening the map while driving, unplugging a simulated controller and five display sizes. The existing bundle size warning remains.
+- **Learned** the side pillar narrows at the roof. Testing Liy against the sloped cabin exposed clipping that a total height check misses.
+- **Next** try the map and van together with a physical controller.
+
 ## 2026-12-29 — Give the Supervan progressive acceleration
 
 - **Changed** both cities to use engine pull, rolling resistance, air drag and separate coasting and braking. Forward speed builds toward 42 world units per second. Reverse remains limited to 4.5. Short physics steps keep the van moving consistently on slower frames.

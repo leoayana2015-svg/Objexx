@@ -9,6 +9,12 @@ import { createPoolWater } from './pool-water.js';
 import { createYoyleStreets } from './yoyle-streets.js';
 import { BLOCK, ROAD_WIDTH, readYoylePlan } from './yoyle-plan.js';
 
+const bushSize = { width: 2.6, height: 1.95, depth: 2.4 };
+
+function isYoyleBush(type, roof) {
+  return type === 4 && roof >= 10 && roof < 13;
+}
+
 export function createYoyleCity(group, data, images) {
   const plan = readYoylePlan(data);
   const updatePoolDetails = createYoyleStreets(group, plan, images);
@@ -25,7 +31,7 @@ export function createYoyleCity(group, data, images) {
   colliders.push({ ...plan.fountain, halfX: 5.6, halfZ: 5.6, height: 1, rotation: 0 });
   // Keep a local collision list independent of render detail. The van and the
   // camera can reach neighbouring blocks even when standing outside a city lot.
-  for (const tile of plan.tiles.values()) {
+  for (const [key, tile] of plan.tiles) {
     tile.solids = tile.buildings.map(({ x, z, w, d, height }) => ({
       x,
       z,
@@ -34,6 +40,16 @@ export function createYoyleCity(group, data, images) {
       halfZ: d / 2,
       rotation: 0,
     }));
+    // The tower plaza omits its street props. Elsewhere a bush stays solid
+    // even as berry detail changes. A square footprint covers every rotation.
+    if (key !== 0) {
+      const radius = bushSize.width / 2;
+      for (const { type, roof, x, z } of tile.props) {
+        if (isYoyleBush(type, roof)) {
+          tile.solids.push({ x, z, halfX: radius, halfZ: radius, height: bushSize.height, rotation: 0 });
+        }
+      }
+    }
     // Only the inner 80% of the pool is water. Keep its tile border walkable.
     for (const pool of tile.pools) {
       const { x, z, w, d } = pool;
@@ -158,7 +174,8 @@ export function createYoyleCity(group, data, images) {
   }
 
   function bush(x, z, berry = false) {
-    instance(globe, mat, x, 0.7, z, 2.6, 1.95, 2.4, 0x387346, random() * 4);
+    const { width, height, depth } = bushSize;
+    instance(globe, mat, x, 0.7, z, width, height, depth, 0x387346, random() * 4);
     if (berry)
       for (let n = 0; n < 7; n++) {
         const a = n * 2.4;
@@ -322,7 +339,7 @@ export function createYoyleCity(group, data, images) {
           if (type === 8 && Math.abs(z - plan.hotel.z) < plan.hotel.d / 2 &&
               Math.abs(x - plan.hotel.x) < plan.hotel.w / 2 + 3) continue;
           if (type === 4) {
-            if (roof >= 10 && roof < 13) bush(x, z, r < 5);
+            if (isYoyleBush(type, roof)) bush(x, z, r < 5);
             else
               tree(
                 x,
@@ -405,7 +422,7 @@ function createContactShadows(group, stadium) {
     feet.visible = !vehicle.occupied && !player.groundedY && !player.swim;
     feet.material.opacity = 1 / (1 + player.jumpY);
     track(feet, player.root);
-    wheels.visible = vehicle.loaded;
+    wheels.visible = vehicle.loaded && !vehicle.sinking;
     track(wheels, vehicle.root);
   };
 }

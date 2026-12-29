@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { startVanSink, VAN_EXIT_TIME, vanDriverExit, vanSinkPose } from './van-sink.js';
 import { FORWARD_LIMIT, REVERSE_LIMIT, stepVanSpeed, vanSteeringLimit } from './supervan.js';
 import { CITY_BOUNDS, createObjexxDistricts } from './objexx-districts.js';
 
@@ -515,6 +516,8 @@ const characters = {
     previewSrc: '/assets/liy/liy-icon.svg',
     previewAlt: 'Objexx Liy light switch character',
     targetHeight: 3.15,
+    // The upper corners of the switch plate need space under the sloped roof.
+    driverPose: { scale: 0.8, offset: [-0.055, 0.37, -0.05] },
     pivots: {
       leftArm: [-0.94, 1.2, -0.21],
       rightArm: [0.96, 1.22, -0.21],
@@ -609,6 +612,7 @@ const gamepadButtons = {
   x: 2,
   y: 3,
   leftBumper: 4,
+  rightBumper: 5,
   leftTrigger: 6,
   rightTrigger: 7,
   view: 8,
@@ -726,6 +730,7 @@ const cityVehicle = {
   loaded: false,
   loadError: '',
   occupied: false,
+  sinking: null,
   speed: 0,
   heading: 0,
   acceleration: 0,
@@ -6067,6 +6072,8 @@ function loadYoyleCity(data, images) {
   const { museum, tower, hotel } = yoyle;
   const hotelId = 'yoyle-evil-here-hotel';
   const lobby = createHotelLobby(hotel.signMap);
+  hotel.lobbyId = hotelId;
+  hotel.update = lobby.update;
   const houseId = 'yoyle-science-museum';
   const upperId = 'yoyle-upper-gallery';
   const { x, z } = yoyle.plan.museum;
@@ -6127,6 +6134,7 @@ function moveVanToPlace(placeId) {
 
 function setActivePlace(placeId = 'neighborhood') {
   finishSwimming();
+  recoverSunkenVan();
   if (cityVehicle.occupied) {
     exitCityVehicle({ placeBesideVan: false });
   }
@@ -6183,6 +6191,7 @@ function enterGame(placeId = 'neighborhood') {
 
 function returnHome() {
   finishSwimming();
+  recoverSunkenVan();
   if (cityVehicle.occupied) {
     exitCityVehicle({ placeBesideVan: false });
   }
@@ -6804,7 +6813,7 @@ function startWaveForRemote(id) {
 function animate() {
   // The van substeps its movement, so slow frames can still cover real time.
   const dt = Math.min(clock.getDelta(), cityVehicle.occupied ? .1 : 1 / 30);
-  updateGamepad();
+  updateGamepad(dt);
 
   if (debugState.homeActive) {
     renderShopPreview(dt);
@@ -6823,9 +6832,13 @@ function animate() {
 
   if (activePlaceId === 'yoyle') {
     const outdoors = !world.insideHouseId;
-    yoyle.guide.setVisible(outdoors && !menuState.open && !personalMenuState.open);
+    yoyle.guide.setVisible(outdoors && !menuState.open && !personalMenuState.open, gamepadState.connected);
+    if (!paused && world.insideHouseId === yoyle.hotel.lobbyId) {
+      yoyle.hotel.update(dt, player.root.position);
+    }
     if (outdoors) {
-      yoyle.guide.update(player.root.position, world.yaw, cityVehicle.occupied, cityVehicle.root.position);
+      const facing = cityVehicle.occupied ? cityVehicle.heading - Math.PI : world.yaw;
+      yoyle.guide.update(player.root.position, facing, cityVehicle.occupied, cityVehicle.root.position);
       yoyle.updateDistrict(player.root.position);
       yoyle.updateShadows(player, cityVehicle);
       if (!paused) {
@@ -6858,7 +6871,7 @@ function stopPlayerMotion() {
   debugState.velocity = player.velocity.toArray();
 }
 
-function updateGamepad() {
+function updateGamepad(dt) {
   const gamepad = getActiveGamepad();
 
   if (!gamepad) {
@@ -6919,7 +6932,7 @@ function updateGamepad() {
   }
 
   updateControllerStatus(gamepad);
-  handleGamepadButtons();
+  handleGamepadButtons(dt);
 }
 
 function getActiveGamepad() {
@@ -6961,15 +6974,14 @@ function applyStickDeadzone(value, deadzone = 0.18) {
   return Math.sign(value) * ((absolute - deadzone) / (1 - deadzone));
 }
 
-function handleGamepadButtons() {
+function handleGamepadButtons(dt) {
   if (document.body.classList.contains('home-active')) {
     return;
   }
 
   if (yoyle?.guide.isOpen()) {
-    if (wasGamepadButtonPressed(gamepadButtons.b) || wasGamepadButtonPressed(gamepadButtons.menu)) {
-      yoyle.guide.toggle();
-    }
+    const pressed = name => wasGamepadButtonPressed(gamepadButtons[name]);
+    yoyle.guide.handleController(pressed, gamepadState.moveX, -gamepadState.moveZ, dt);
     return;
   }
 
@@ -6992,6 +7004,12 @@ function handleGamepadButtons() {
     ) {
       setCityShopMenuOpen(false);
     }
+    return;
+  }
+
+  if (!menuState.open && activePlaceId === 'yoyle' && !world.insideHouseId &&
+      wasGamepadButtonPressed(gamepadButtons.view)) {
+    yoyle.guide.toggle();
     return;
   }
 
@@ -7236,7 +7254,7 @@ function updateActiveVehicle() {
     activeVehicle = cityVehicle;
   } else if (
     !document.body.classList.contains('home-active') &&
-    hasVan() && !onObservationDeck() && !player.swim &&
+    hasVan() && !onObservationDeck() && !player.swim && !cityVehicle.sinking &&
     !world.insideHouseId &&
     cityVehicle.loaded
   ) {
@@ -7330,6 +7348,7 @@ function updateDoorPrompt() {
 }
 
 function getVehiclePromptLabel() {
+  if (cityVehicle.sinking && cityVehicle.occupied) return 'The Supervan is sinking!';
   if (!world.activeVehicle) return '';
 
   const actionText = cityVehicle.occupied ? 'Exit Van' : 'Drive Van';
@@ -7388,6 +7407,7 @@ function getGearPromptLabel() {
 }
 
 function useActiveDoorOrRemote() {
+  if (cityVehicle.occupied && cityVehicle.sinking) return;
   if (player.swim) {
     if (poolEdge(player.swim.pool, player.root.position).distance < 1.65) player.jumpQueued = true;
     return;
@@ -7432,7 +7452,7 @@ function useActiveDoorOrRemote() {
 }
 
 function enterCityVehicle() {
-  if (!cityVehicle.loaded || cityVehicle.occupied || !hasVan() || onObservationDeck() || world.insideHouseId || player.swim) return;
+  if (cityVehicle.sinking || !cityVehicle.loaded || cityVehicle.occupied || !hasVan() || onObservationDeck() || world.insideHouseId || player.swim) return;
 
   cityVehicle.occupied = true;
   cityVehicle.speed = 0;
@@ -7489,6 +7509,7 @@ function exitCityVehicle(options = {}) {
   player.grounded = true;
   player.pivot.position.set(0, 0, 0);
   player.pivot.rotation.set(0, 0, 0);
+  player.pivot.scale.setScalar(1);
   world.activeVehicle = null;
   world.cameraSnap = true;
   debugState.position = player.root.position.toArray();
@@ -7579,10 +7600,11 @@ function resolvePlayerCollisions() {
   }
 
   for (const collider of exteriorColliders()) {
-    // Only swimmers can cross a pool rim. River banks and van checks stay solid.
+    // Swimming handles pool edges. River banks stay solid.
     if (!collider.pool) resolveHouseCollider(collider, radius);
   }
 
+  // The body still blocks swimmers after the driver escapes.
   if (hasVan() && cityVehicle.loaded && !cityVehicle.occupied) {
     resolveParkedVehicleCollision(radius);
   }
@@ -7709,6 +7731,10 @@ function updateSwimming(dt, pc, controller) {
 }
 
 function updatePlayer(dt) {
+  if (cityVehicle.sinking) {
+    updateSinkingVan(dt);
+    if (cityVehicle.occupied) return;
+  }
   if (cityVehicle.occupied) {
     updateCityVehicle(dt);
     return;
@@ -7864,6 +7890,7 @@ function updateCityVehicle(dt) {
   const previousSpeed = cityVehicle.speed;
   for (let i = 0; i < steps; i++) {
     advanceCityVehicle(dt / steps, throttle, steering);
+    if (cityVehicle.sinking) break;
   }
   cityVehicle.acceleration = THREE.MathUtils.clamp(
     (cityVehicle.speed - previousSpeed) / Math.max(dt, .0001), -24, 24,
@@ -7924,6 +7951,14 @@ function advanceCityVehicle(dt, throttle, steering) {
   }
 
   resolveCityVehicleCollisions();
+  // Crossing the rim with the centre of the van commits it to the water.
+  const pool = activePlaceId === 'yoyle' && poolAt(yoyle.plan, cityVehicle.root.position);
+  if (pool) {
+    const { root, heading, speed } = cityVehicle;
+    cityVehicle.sinking = startVanSink(pool, root.position, heading, speed);
+    cityVehicle.speed = 0;
+    yoyle.water.vanSplash(cityVehicle.sinking, root.position, true);
+  }
   scratch.vehicleTravel.subVectors(cityVehicle.root.position, scratch.vehiclePreviousPosition);
   const signedTravel = THREE.MathUtils.clamp(
     scratch.vehicleTravel.dot(scratch.vehicleForward),
@@ -7934,6 +7969,43 @@ function advanceCityVehicle(dt, throttle, steering) {
     cityVehicle.wheelSpin + signedTravel / 0.579 + Math.PI,
     Math.PI * 2,
   ) - Math.PI;
+}
+
+function recoverSunkenVan() {
+  if (!cityVehicle.sinking) return;
+  cityVehicle.sinking = null;
+  cityVehicle.root.position.set(PARKING.x, .08, PARKING.z);
+  cityVehicle.root.rotation.set(0, 0, 0);
+  cityVehicle.heading = cityVehicle.speed = cityVehicle.wheelSpin = 0;
+  resetCityVehicleVisualState();
+}
+
+function updateSinkingVan(dt) {
+  const { root, heading, sinking } = cityVehicle;
+  sinking.time += dt;
+  if (sinking.time >= 9) {
+    recoverSunkenVan();
+    return;
+  }
+  const pose = vanSinkPose(sinking, sinking.time);
+  root.position.set(pose.x, pose.y, pose.z);
+  root.rotation.set(pose.pitch, heading, pose.roll, 'YXZ');
+  if (sinking.time >= sinking.nextBubble && sinking.time < 5.5) {
+    yoyle.water.vanSplash(sinking, root.position, false);
+    sinking.nextBubble += .19;
+  }
+  if (!cityVehicle.occupied) return;
+  if (sinking.time < VAN_EXIT_TIME) {
+    syncPlayerToCityVehicle(dt);
+    return;
+  }
+
+  // Pull the driver clear of the door and use the normal swim controls.
+  exitCityVehicle({ placeBesideVan: false });
+  const exit = vanDriverExit(sinking, pose);
+  player.root.position.set(exit.x, 0, exit.z);
+  player.verticalVelocity = -4;
+  world.cameraSnap = false;
 }
 
 function updateCityVehicleSteering(dt, steering) {
@@ -7996,6 +8068,7 @@ function resetCityVehicleVisualState() {
 
 function resolveCityVehicleCollisions() {
   for (const collider of exteriorColliders()) {
+    if (collider.pool) continue;
 
     const dx = cityVehicle.root.position.x - collider.x;
     const dz = cityVehicle.root.position.z - collider.z;
@@ -8034,7 +8107,10 @@ function syncPlayerToCityVehicle(dt = 1 / 30) {
   cityVehicle.driverSeat.getWorldQuaternion(scratch.driverSeatQuaternion);
   player.root.position.copy(scratch.driverSeat);
   player.root.quaternion.copy(scratch.driverSeatQuaternion);
-  player.pivot.position.set(0, 0, 0);
+  const pose = characters[player.characterId].driverPose;
+  player.pivot.scale.setScalar(pose?.scale ?? 1);
+  if (pose) player.pivot.position.fromArray(pose.offset);
+  else player.pivot.position.set(0, 0, 0);
   player.pivot.rotation.set(0, 0, 0);
   animateSeatedPlayer(dt);
 }
@@ -8134,6 +8210,7 @@ function updateCityVehicleDebug() {
   debugState.vanPosition = cityVehicle.root.position.toArray();
   debugState.vanYaw = cityVehicle.root.rotation.y;
   debugState.driving = cityVehicle.occupied;
+  debugState.vanSinking = Boolean(cityVehicle.sinking);
   debugState.vehicleSpeed = cityVehicle.speed;
   debugState.vehicleAcceleration = cityVehicle.acceleration;
   debugState.vehicleSteering = cityVehicle.steeringVisual;
