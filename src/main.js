@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { FORWARD_LIMIT, REVERSE_LIMIT, stepVanSpeed, vanSteeringLimit } from './supervan.js';
 import { CITY_BOUNDS, createObjexxDistricts } from './objexx-districts.js';
 
 import { enterPool, ladderPoint, poolAt, poolEdge, stepSwimmer } from './pool-physics.js';
@@ -655,7 +656,8 @@ const swimControlHintSets = {
 };
 const vehicleControlHintSets = {
   pc: [
-    ['Accelerate / Reverse', 'W / S'],
+    ['Accelerate', 'W / Up'],
+    ['Brake / Reverse', 'S / Down'],
     ['Steer', 'A / D'],
     ['Look', 'Mouse drag or Q / E'],
     ['Exit Van', 'F'],
@@ -739,10 +741,8 @@ const cityVehicle = {
   collisionHalfLength: 4.55,
   wheelBase: 5.695318,
   rearAxleOffset: -3.020791,
-  maxSteeringAngle: 0.68,
-  highSpeedSteeringAngle: 0.53,
-  maxForwardSpeed: 18,
-  maxReverseSpeed: 4.5,
+  maxForwardSpeed: FORWARD_LIMIT,
+  maxReverseSpeed: REVERSE_LIMIT,
 };
 
 const gearState = {
@@ -6802,7 +6802,8 @@ function startWaveForRemote(id) {
 }
 
 function animate() {
-  const dt = Math.min(clock.getDelta(), 1 / 30);
+  // The van substeps its movement, so slow frames can still cover real time.
+  const dt = Math.min(clock.getDelta(), cityVehicle.occupied ? .1 : 1 / 30);
   updateGamepad();
 
   if (debugState.homeActive) {
@@ -7858,33 +7859,40 @@ function updateCityVehicle(dt) {
     -1,
     1,
   );
-  const targetSpeed = throttle >= 0
-    ? throttle * cityVehicle.maxForwardSpeed
-    : throttle * cityVehicle.maxReverseSpeed;
-  const response = Math.abs(throttle) > 0.01 ? 2.7 : 3.8;
+  // Limit travel per collision check, even on a slow frame.
+  const steps = Math.max(1, Math.ceil(dt * 60));
   const previousSpeed = cityVehicle.speed;
-
-  cityVehicle.speed = dampValue(cityVehicle.speed, targetSpeed, response, dt);
-  if (Math.abs(cityVehicle.speed) < 0.025 && Math.abs(throttle) < 0.01) {
-    cityVehicle.speed = 0;
+  for (let i = 0; i < steps; i++) {
+    advanceCityVehicle(dt / steps, throttle, steering);
   }
   cityVehicle.acceleration = THREE.MathUtils.clamp(
-    (cityVehicle.speed - previousSpeed) / Math.max(dt, 0.0001),
-    -24,
-    24,
+    (cityVehicle.speed - previousSpeed) / Math.max(dt, .0001), -24, 24,
   );
-
-  const speedRatio = THREE.MathUtils.clamp(
-    Math.abs(cityVehicle.speed) / cityVehicle.maxForwardSpeed,
-    0,
-    1,
-  );
-  updateCityVehicleSteering(dt, steering, speedRatio);
   cityVehicle.turnRate = Math.abs(cityVehicle.speed) > 0.01
     ? (cityVehicle.speed / cityVehicle.wheelBase) * Math.tan(cityVehicle.steeringVisual)
     : 0;
   cityVehicle.lateralAcceleration = cityVehicle.speed * cityVehicle.turnRate;
-  const turnDelta = cityVehicle.turnRate * dt;
+  updateCityVehicleVisuals(dt, cityVehicle.acceleration, cityVehicle.lateralAcceleration);
+  syncPlayerToCityVehicle(dt);
+  scratch.vehicleForward.copy(scratch.vehicleHeadingForward);
+  player.velocity.copy(scratch.vehicleForward).multiplyScalar(cityVehicle.speed);
+  player.lastMove.copy(scratch.vehicleForward);
+  player.walkBlend = 0;
+  player.jumpQueued = false;
+  player.jumpY = 0;
+  player.verticalVelocity = 0;
+  player.grounded = true;
+  debugState.position = player.root.position.toArray();
+  debugState.velocity = player.velocity.toArray();
+  debugState.grounded = true;
+  updateCityVehicleDebug();
+}
+
+function advanceCityVehicle(dt, throttle, steering) {
+  cityVehicle.speed = stepVanSpeed(cityVehicle.speed, throttle, steering, dt);
+  updateCityVehicleSteering(dt, steering);
+  const turnRate = (cityVehicle.speed / cityVehicle.wheelBase) * Math.tan(cityVehicle.steeringVisual);
+  const turnDelta = turnRate * dt;
   const movementHeading = cityVehicle.heading + turnDelta * 0.5;
   scratch.vehiclePreviousPosition.copy(cityVehicle.root.position);
   scratch.vehicleHeadingForward.set(Math.sin(cityVehicle.heading), 0, Math.cos(cityVehicle.heading));
@@ -7912,14 +7920,10 @@ function updateCityVehicle(dt) {
   if (nextX !== cityVehicle.root.position.x || nextZ !== cityVehicle.root.position.z) {
     cityVehicle.root.position.x = nextX;
     cityVehicle.root.position.z = nextZ;
-    cityVehicle.speed *= -0.12;
+    cityVehicle.speed = Math.max(-REVERSE_LIMIT, -cityVehicle.speed * .12);
   }
 
   resolveCityVehicleCollisions();
-  cityVehicle.turnRate = Math.abs(cityVehicle.speed) > 0.01
-    ? (cityVehicle.speed / cityVehicle.wheelBase) * Math.tan(cityVehicle.steeringVisual)
-    : 0;
-  cityVehicle.lateralAcceleration = cityVehicle.speed * cityVehicle.turnRate;
   scratch.vehicleTravel.subVectors(cityVehicle.root.position, scratch.vehiclePreviousPosition);
   const signedTravel = THREE.MathUtils.clamp(
     scratch.vehicleTravel.dot(scratch.vehicleForward),
@@ -7930,31 +7934,12 @@ function updateCityVehicle(dt) {
     cityVehicle.wheelSpin + signedTravel / 0.579 + Math.PI,
     Math.PI * 2,
   ) - Math.PI;
-  updateCityVehicleVisuals(dt, cityVehicle.acceleration, cityVehicle.lateralAcceleration);
-  syncPlayerToCityVehicle(dt);
-  scratch.vehicleForward.copy(scratch.vehicleHeadingForward);
-  player.velocity.copy(scratch.vehicleForward).multiplyScalar(cityVehicle.speed);
-  player.lastMove.copy(scratch.vehicleForward);
-  player.walkBlend = 0;
-  player.jumpQueued = false;
-  player.jumpY = 0;
-  player.verticalVelocity = 0;
-  player.grounded = true;
-  debugState.position = player.root.position.toArray();
-  debugState.velocity = player.velocity.toArray();
-  debugState.grounded = true;
-  updateCityVehicleDebug();
 }
 
-function updateCityVehicleSteering(dt, steering, speedRatio) {
-  const steeringSpeedRatio = THREE.MathUtils.smoothstep(speedRatio, 0, 1);
-  const maximumAngle = THREE.MathUtils.lerp(
-    cityVehicle.maxSteeringAngle,
-    cityVehicle.highSpeedSteeringAngle,
-    steeringSpeedRatio,
-  );
+function updateCityVehicleSteering(dt, steering) {
+  const maximumAngle = vanSteeringLimit(cityVehicle.speed, cityVehicle.wheelBase);
   const targetSteering = cityVehicle.occupied ? -steering * maximumAngle : 0;
-  const response = Math.abs(steering) > 0.01 ? 8 : 10;
+  const response = Math.abs(steering) > 0.01 ? 12.5 : 12;
   cityVehicle.steeringVisual = dampValue(cityVehicle.steeringVisual, targetSteering, response, dt);
 }
 
@@ -7967,7 +7952,7 @@ function getCityVehicleAckermannAngle(wheel) {
 
 function updateCityVehicleVisuals(dt, acceleration = 0, lateralAcceleration = 0) {
   if (!cityVehicle.occupied) {
-    updateCityVehicleSteering(dt, 0, 0);
+    updateCityVehicleSteering(dt, 0);
     cityVehicle.turnRate = 0;
     cityVehicle.lateralAcceleration = 0;
   }
@@ -8040,7 +8025,7 @@ function resolveCityVehicleCollisions() {
 
     cityVehicle.root.position.x = collider.x + localX * cos + localZ * sin;
     cityVehicle.root.position.z = collider.z - localX * sin + localZ * cos;
-    cityVehicle.speed *= -0.12;
+    cityVehicle.speed = Math.max(-REVERSE_LIMIT, -cityVehicle.speed * .12);
   }
 }
 

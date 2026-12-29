@@ -21,6 +21,8 @@ Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
 Choose **Games** for either city. Objexx City has 36 blocks around the original shops. In Yoyle City, press **V** for the street map, drag to pan, scroll to zoom and choose a destination for directions. **F** drives or exits the Supervan, opens doors and uses the tower lift or museum stairs.
 
+In either city, hold **W** / **RT** to accelerate in the Supervan, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Slow down before sharp turns.
+
 Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Use **F** or controller **X** to explore the lobby and hallway, then return through those doors.
 
 Walk or jump into a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out.

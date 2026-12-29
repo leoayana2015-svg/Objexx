@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Give the Supervan progressive acceleration
+
+- **Changed** both cities to use engine pull, rolling resistance, air drag and separate coasting and braking. Forward speed builds toward 42 world units per second. Reverse remains limited to 4.5. Short physics steps keep the van moving consistently on slower frames.
+- **Verified** both builds, all 38 tests, and isolated Chrome drives on both maps. At 60 FPS the straightaway speeds were 15.4, 33.0 and 40.9 after 1, 4 and 10 seconds. Tested partial trigger input, braking, reversing and the Objexx City boundary.
+- **Learned** the first steering pass ran wide at 15 FPS. Quicker steering response and a high-speed turning limit kept both Yoyle spawn turns within four units of the road centre at 15, 30, 60 and 144 FPS.
+- **Next** try physical controller feedback. The wheel and trigger inputs were simulated.
+
 ## 2026-12-29 — Add swimmable pools, a higher camera and Evil Here Hotel
 
 - **Changed** all 641 Yoyle pools to open tiled basins. Added ladder entry, dives, buoyancy, swimming poses, wall exits, waves, spray and bubbles. Expanded vertical camera travel and scroll range while preserving the separate first-person controls.

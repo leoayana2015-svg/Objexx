@@ -24,6 +24,7 @@ The home header shows the package version and Git commit count at server startup
 | Client/game logic | `src/main.js` | UI state, Three.js world, character loading, gameplay, client storage, and API calls. |
 | Objexx City | `src/objexx-districts.js` | Surrounding blocks, decorations and street layout. |
 | Yoyle City | `scripts/import-yoyle.mjs`, `src/yoyle-*.js`, `src/yoyle-guide.css` | JDK 17 import, rendering, interiors, visitor map and routing. |
+| Supervan | `src/supervan.js`, `src/main.js` | Engine pull, drag, braking and steering limits, with short movement steps for collisions. |
 | Swimming | `src/pool-basin.js`, `src/pool-water.js`, `src/pool-physics.js`, `src/swim-pose.js` | Tiled basins, local waves, buoyancy, entry and exit, character animation. |
 | Multiplayer coordinates | `server/player-position.mjs` | Shared position validation for each place. |
 | Styling | `src/styles.css` | Early-web visual system and responsive layout. |
