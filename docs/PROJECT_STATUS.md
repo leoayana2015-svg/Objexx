@@ -4,11 +4,15 @@ Last updated: 2026-12-29
 
 ## Product snapshot
 
-Objexx is a local-browser 3D object-character game and social-site prototype. The current beta includes a neighborhood and city, playable characters, local multiplayer, chat, profiles, social pages, messages, a test shop, equipable gear, and a drivable city van with a visible seated character, animated wheels, speed-sensitive Ackermann steering, and acceleration/braking suspension response.
+Objexx is a local-browser 3D object-character game and social-site prototype. The current beta includes a neighborhood, Objexx City and Yoyle City, playable characters, local multiplayer, chat, profiles, social pages, messages, a test shop, equipable gear, and a drivable city van with a visible seated character, animated wheels, speed-sensitive Ackermann steering, and acceleration/braking suspension response.
 
 An isolated invite-only preview target now supports trusted remote game/multiplayer testing behind an access gate and HTTPS reverse proxy. It disables the prototype account API and social pages, uses temporary server-assigned guest identities, and includes only approved assets. Router and No-IP activation still require an exact hostname, credentials, and an external HTTPS check.
 
-Dragging down or pulling the right stick down raises the camera outdoors and in the van. Indoors it tilts the view up. Moving up reverses those actions.
+Dragging down or pulling the right stick down raises the third-person camera, including while driving. In first person, down looks down and up looks up. First person applies to interiors and the Yoyle Needy observation deck.
+
+Objexx City now has 36 blocks and 14 through roads. The four original buildings retain their interiors. The new fair, tram, clock tower and storefronts are scenery. Each city remembers its own van position until reload.
+
+Yoyle City loads on first play. The pinned sketch yields 63,998 buildings on 3,548 developed blocks. The street map opens with V, shows actual building footprints and routes along the connected street network. F operates both floors of the Science Museum and the tower lift. Walking into the stadium ball kicks it. The river and visitor landmarks are game adaptations. See [Decisions](DECISIONS.md) for details.
 
 The home header shows the package version and Git commit count at server startup or build time. Restart Vite after a commit to refresh the number. Downloads without Git history show a UTC timestamp instead.
 
@@ -18,6 +22,9 @@ The home header shows the package version and Git commit count at server startup
 | --- | --- | --- |
 | Page markup | `index.html` | Home and beta-page structure. |
 | Client/game logic | `src/main.js` | UI state, Three.js world, character loading, gameplay, client storage, and API calls. |
+| Objexx City | `src/objexx-districts.js` | Surrounding blocks, decorations and street layout. |
+| Yoyle City | `scripts/import-yoyle.mjs`, `src/yoyle-*.js`, `src/yoyle-guide.css` | JDK 17 import, rendering, interiors, visitor map and routing. |
+| Multiplayer coordinates | `server/player-position.mjs` | Shared position validation for each place. |
 | Styling | `src/styles.css` | Early-web visual system and responsive layout. |
 | Development API/server | `vite.config.js` | Vite middleware, local-only data access, and WebSocket behavior. |
 | Package scripts | `package.json` | Run `npm run dev` or `npm run build`. |
@@ -36,7 +43,7 @@ The home header shows the package version and Git commit count at server startup
 - The local API is a development-only Vite middleware, not a production backend.
 - The local account prototype is not secure and must never hold real passwords.
 - The private-preview gate is for a small trusted group; it is not public-user authentication.
-- The current character, image, shop, audio, and vehicle asset bundle is anonymously approved for inclusion in Objexx. New assets remain unapproved until registered.
+- The owner requested named model credits in the local Games page. Check the earlier anonymous attribution request for the Supervan before publication. See the asset register for source and permission records.
 - Multiplayer works against the local development server or the isolated authenticated private-preview server; it is not a public service.
 - The Three.js bundle is relatively large.
 - New or replacement media must remain excluded until its permission is recorded in the asset register.

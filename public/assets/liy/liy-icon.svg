@@ -1,41 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 249 464" role="img" aria-labelledby="title desc">
-  <title id="title">Objexx Liy Character Icon</title>
-  <desc id="desc">A blue light switch character portrait with the same worried expression as the Blender model.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 306" role="img" aria-labelledby="title desc">
+  <title id="title">Liy</title>
+  <desc id="desc">Blue light switch with a single lowered eyebrow and a tight, uneven frown.</desc>
   <defs>
-    <filter id="shadow" x="-25%" y="-10%" width="150%" height="125%">
-      <feDropShadow dx="4" dy="3" stdDeviation="0" flood-color="#000000" flood-opacity="0.5" />
-    </filter>
-    <linearGradient id="front" x1="74" x2="166" y1="50" y2="414" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#82a4e4" />
-      <stop offset="0.48" stop-color="#5f82c7" />
-      <stop offset="1" stop-color="#3e5c9b" />
+    <linearGradient id="plate" x2=".26" y2="1">
+      <stop stop-color="#a0c5ff"/><stop offset=".45" stop-color="#7299e4"/><stop offset="1" stop-color="#506eb6"/>
     </linearGradient>
-    <linearGradient id="side" x1="160" x2="208" y1="70" y2="418" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#5e83ce" />
-      <stop offset="1" stop-color="#294a8d" />
+    <linearGradient id="rocker" x2=".28" y2="1">
+      <stop stop-color="#b5d1ff"/><stop offset=".58" stop-color="#89aff7"/><stop offset="1" stop-color="#7895de"/>
     </linearGradient>
-    <linearGradient id="face" x1="76" x2="154" y1="158" y2="362" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#6f92d5" />
-      <stop offset="1" stop-color="#4465a6" />
+    <linearGradient id="bottom" x2="0" y2="1">
+      <stop stop-color="#5377bd"/><stop offset="1" stop-color="#7899e1"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".2" y2="1">
+      <stop stop-color="#506fbc"/><stop offset="1" stop-color="#263966"/>
     </linearGradient>
   </defs>
-  <g filter="url(#shadow)">
-    <path d="M75 61 165 51 205 77 111 89Z" fill="#8fb0ed" stroke="#315595" stroke-width="5" />
-    <path d="M111 89 205 77 202 405 109 424Z" fill="url(#side)" stroke="#27457e" stroke-width="5" />
-    <path d="M75 61 111 89 109 424 69 392Z" fill="#365793" stroke="#203b72" stroke-width="5" />
-    <path d="M75 61 165 51 202 78 109 89 69 61Z" fill="#79a0e4" opacity="0.55" />
-    <path d="M69 61 109 89 109 424 69 392Z" fill="#304f86" opacity="0.8" />
-    <path d="M109 89 202 78 202 405 109 424Z" fill="url(#front)" />
-
-    <path d="M126 164 181 154 181 353 124 364Z" fill="#3f62a5" opacity="0.45" />
-    <path d="M121 157 181 148 181 354 121 366Z" fill="url(#face)" stroke="#8fb0ed" stroke-width="4" />
-    <path d="M128 170 174 163" stroke="#aac2f5" stroke-width="4" opacity="0.6" />
-    <path d="M118 398 196 382 196 405 119 421Z" fill="#263f78" opacity="0.72" />
-
-    <path d="M129 198 151 203" stroke="#060606" stroke-width="7" stroke-linecap="round" />
-    <path d="M164 204 178 197" stroke="#060606" stroke-width="7" stroke-linecap="round" />
-    <ellipse cx="138" cy="231" rx="7" ry="12" transform="rotate(-13 138 231)" fill="#050505" />
-    <ellipse cx="169" cy="236" rx="7" ry="12" transform="rotate(-13 169 236)" fill="#050505" />
-    <path d="M139 301 C151 287 170 286 184 302" fill="none" stroke="#050505" stroke-width="8" stroke-linecap="round" />
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path fill="#11152b" opacity=".38" d="M20 36 52 18H240V288L208 302H20Z"/>
+    <!-- The top and right edges share a single depth offset of (32, -14). -->
+    <g stroke="#203361" stroke-width="6">
+      <path fill="#bad6ff" d="M12 26 44 12H232L200 26Z"/>
+      <path fill="url(#side)" d="M200 26 232 12V278L200 292Z"/>
+      <rect x="12" y="26" width="188" height="266" fill="url(#plate)"/>
+    </g>
+    <path d="M18 285V32H194" fill="none" stroke="#e1f1ff" stroke-width="4"/>
+    <path d="M205 31 227 21V266" fill="none" stroke="#809fe1" stroke-width="3"/>
+    <path d="M20 36H155L20 161Z" fill="#d2ebff" opacity=".4"/>
+    <rect x="42" y="54" width="128" height="214" fill="#b3cffe"/>
+    <rect x="42" y="50" width="128" height="212" fill="#213565" stroke="#34518c" stroke-width="4"/>
+    <rect x="48" y="55" width="116" height="198" fill="#4669aa"/>
+    <g stroke="#283f77" stroke-width="4">
+      <rect x="48" y="54" width="112" height="192" fill="url(#bottom)"/>
+      <rect x="48" y="54" width="112" height="104" fill="url(#rocker)"/>
+    </g>
+    <path d="M52 154V58H156" fill="none" stroke="#e3f1ff" stroke-width="4"/>
+    <path d="M53 241H155" fill="none" stroke="#a6c6fe" stroke-width="3"/>
+    <!-- Tilt Marker’s tapered eyes to follow the angle of Liy’s model. -->
+    <g fill="#050505" transform="translate(104 126) skewX(16) translate(-134 -287)">
+      <path d="M101 270 123 269 120 307 106 307Z"/>
+      <path d="M146 267 168 266 165 303 151 304Z"/>
+    </g>
+    <g fill="none" stroke="#050505" stroke-width="9">
+      <path d="M60 81Q74 80 86 87"/>
+      <path d="M64 211C88 196 115 188 128 210"/>
+    </g>
   </g>
 </svg>

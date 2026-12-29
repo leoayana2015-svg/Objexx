@@ -3,6 +3,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
+import { clampNumber, sanitizePlayerPosition } from './player-position.mjs';
 
 const cookieName = '__Host-objexx-preview';
 const localCookieName = 'objexx-preview-local';
@@ -433,21 +434,12 @@ function sanitizePlayerState(candidate, current) {
   return {
     ...current,
     characterId: ['pen', 'marker', 'liy'].includes(candidate?.characterId) ? candidate.characterId : current.characterId,
-    x: clampNumber(candidate?.x, -100, 100),
-    y: clampNumber(candidate?.y, -10, 30),
-    z: clampNumber(candidate?.z, -180, 100),
+    ...sanitizePlayerPosition(candidate, current),
     rotationY: clampNumber(candidate?.rotationY, -Math.PI * 4, Math.PI * 4),
     speed: clampNumber(candidate?.speed, 0, 20),
-    placeId: ['neighborhood', 'city'].includes(candidate?.placeId) ? candidate.placeId : current.placeId,
     insideHouseId: candidate?.insideHouseId ? String(candidate.insideHouseId).slice(0, 24) : null,
     updatedAt: Date.now(),
   };
-}
-
-function clampNumber(value, min, max) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return min;
-  return Math.min(max, Math.max(min, number));
 }
 
 function removePlayer(entry, players, limits) {

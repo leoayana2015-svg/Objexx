@@ -10,7 +10,7 @@ All application source code and project configuration are public in this reposit
 
 ## Run locally
 
-Prerequisites: a current Node.js LTS release and npm.
+Install a current Node.js LTS release, npm and JDK 17 with desktop support. The first dev start or build needs internet access to fetch carykh’s pinned source archive and Processing 2.2.1. The importer checks both downloads and caches them under `.verify/processing/`. Java runs only on the development machine.
 
 ```bash
 npm install
@@ -19,7 +19,11 @@ npm run dev
 
 Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
-Build the project with:
+Choose **Games** for either city. Objexx City has 36 blocks around the original shops. In Yoyle City, press **V** for the street map, drag to pan, scroll to zoom and choose a destination for directions. **F** drives or exits the Supervan, opens doors and uses the tower lift or museum stairs.
+
+To regenerate the Yoyle layout and textures from [Cary Huang’s original Processing sketch](https://github.com/carykh/yoyleCityWords/tree/b1e9a8f714c23cb143880a430543bf627146731e), run `npm run map:import`. Vite generates missing files automatically. See the [map implementation notes](docs/DECISIONS.md) and [MIT license](licenses/yoyleCityWords-LICENSE.txt).
+
+Build the project locally.
 
 ```bash
 npm run build

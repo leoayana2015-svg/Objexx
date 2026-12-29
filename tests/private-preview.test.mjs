@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
 import { createPrivatePreviewServer } from '../server/private-preview.mjs';
+import viteConfig from '../vite.config.js';
 
 const accessKey = 'correct-horse-battery-preview';
 let tempDir;
@@ -193,6 +195,74 @@ test('WebSocket requires both session cookie and exact origin', async () => {
   await onceClosed(socket);
 });
 
+test('private preview relays place changes and tower visits', { timeout: 5000 }, async () => {
+  await checkPlaceUpdates(async () => openWebSocket(await loginCookie()));
+});
+
+test('Vite relays place changes and tower visits', { timeout: 5000 }, async () => {
+  // Attach only the multiplayer handler, without running the development account API.
+  const httpServer = createServer();
+  const plugins = viteConfig({ mode: 'development' }).plugins;
+  plugins.find((plugin) => plugin.name === 'objexx-multiplayer').configureServer({ httpServer });
+  await new Promise((listening) => httpServer.listen(0, '127.0.0.1', listening));
+  const url = `http://127.0.0.1:${httpServer.address().port}`;
+  try {
+    await checkPlaceUpdates(() => openWebSocket(null, url));
+  } finally {
+    httpServer.close();
+  }
+});
+
+async function checkPlaceUpdates(connect) {
+  const observer = await connect();
+  let player;
+  try {
+    player = await connect();
+    const hello = await nextJsonMessage(player);
+    assert.equal(hello.players[0].placeId, 'neighborhood');
+    assert.equal((await nextJsonMessage(observer)).type, 'hello');
+    assert.equal((await nextJsonMessage(observer)).type, 'player-joined');
+
+    async function checkPosition(input, expected = input) {
+      player.send(JSON.stringify({ type: 'state', player: input }));
+      const update = await nextJsonMessage(observer);
+      assert.equal(update.type, 'player-state');
+      const { id, placeId, x, y, z } = update.player;
+      assert.equal(id, hello.id);
+      assert.deepEqual({ placeId, x, y, z }, expected);
+    }
+
+    await checkPosition({ placeId: 'yoyle', x: -3412.5, y: 2, z: 2160 });
+    await checkPosition({ placeId: 'yoyle', x: 0, y: 162, z: 0 });
+    await checkPosition(
+      { placeId: 'yoyle', x: 8000, y: 251, z: -8000 },
+      { placeId: 'yoyle', x: 5512, y: 175, z: -7176 },
+    );
+    await checkPosition(
+      { placeId: 'yoyle', x: -8000, y: -30, z: 8000 },
+      { placeId: 'yoyle', x: -6864, y: -10, z: 4368 },
+    );
+    await checkPosition({ placeId: 'city', x: -58, y: 0, z: -148 });
+    await checkPosition({ placeId: 'city', x: 180, y: 0, z: 42 });
+    await checkPosition(
+      { placeId: 'unknown', x: -260, y: 81, z: -320 },
+      { placeId: 'city', x: -192, y: 30, z: -294 },
+    );
+    await checkPosition(
+      { placeId: 'city', x: 260, y: 0, z: 120 },
+      { placeId: 'city', x: 192, y: 0, z: 54 },
+    );
+    await checkPosition({ placeId: 'neighborhood', x: 32, y: 0, z: 56 });
+  } finally {
+    await Promise.all([observer, player].filter(Boolean).map((socket) => {
+      if (socket.readyState === WebSocket.CLOSED) return;
+      const closed = onceClosed(socket);
+      socket.close();
+      return closed;
+    }));
+  }
+}
+
 test('oversized WebSocket messages close only the abusive connection', async () => {
   const firstCookie = await loginCookie();
   const secondCookie = await loginCookie();
@@ -298,11 +368,11 @@ async function loginCookie() {
   return (response.headers.get('set-cookie') || '').split(';', 1)[0];
 }
 
-function openWebSocket(cookie) {
+function openWebSocket(cookie, url = baseUrl) {
   return new Promise((resolveSocket, rejectSocket) => {
-    const socket = new WebSocket(`${baseUrl.replace('http:', 'ws:')}/objexx-multiplayer`, {
-      headers: { Cookie: cookie },
-      origin,
+    const socket = new WebSocket(`${url.replace('http:', 'ws:')}/objexx-multiplayer`, {
+      headers: cookie ? { Cookie: cookie } : undefined,
+      origin: url,
     });
     socket.__testMessages = [];
     socket.__testMessageWaiters = [];
@@ -335,16 +405,17 @@ function rejectedWebSocketStatus({ cookie, origin: requestOrigin }) {
 function nextJsonMessage(socket) {
   return new Promise((resolveMessage, rejectMessage) => {
     const handleData = (data) => {
+      socket.off('error', rejectMessage);
       try {
         resolveMessage(JSON.parse(String(data)));
       } catch (error) {
         rejectMessage(error);
       }
     };
+    socket.once('error', rejectMessage);
     const queued = socket.__testMessages.shift();
     if (queued) handleData(queued);
     else socket.__testMessageWaiters.push(handleData);
-    socket.once('error', rejectMessage);
   });
 }
 

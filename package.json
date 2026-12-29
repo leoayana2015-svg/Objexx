@@ -7,6 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "build:private": "node scripts/build-private-preview.mjs",
+    "map:import": "node scripts/import-yoyle.mjs",
     "assets:sanitize": "node scripts/sanitize-asset-metadata.mjs",
     "start:private": "node server/start-private-preview.mjs",
     "test": "npm run build:private && node --test --test-concurrency=1",

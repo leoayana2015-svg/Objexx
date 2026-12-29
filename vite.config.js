@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { WebSocketServer } from 'ws';
 import appPackage from './package.json' with { type: 'json' };
+import { clampNumber, sanitizePlayerPosition } from './server/player-position.mjs';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 const dbFile = join(rootDir, '.objexx-data', 'objexx-db.json');
@@ -20,8 +22,23 @@ export default defineConfig(({ mode }) => ({
     'import.meta.env.OBJEXX_BUILD': JSON.stringify(getBuildNumber()),
   },
   publicDir: mode === 'private-preview' ? false : 'public',
-  plugins: mode === 'private-preview' ? [] : [objexxPublicDataPlugin(), objexxMultiplayerPlugin()],
+  plugins: [
+    yoyleMapPlugin(),
+    ...(mode === 'private-preview' ? [] : [objexxPublicDataPlugin(), objexxMultiplayerPlugin()]),
+  ],
 }));
+
+function yoyleMapPlugin() {
+  return {
+    name: 'objexx-yoyle-map',
+    buildStart() {
+      const assets = join(rootDir, 'public/assets/yoyle');
+      const city = statSync(join(assets, 'city.bin'), { throwIfNoEntry: false });
+      if (city?.size === 8 + 278806 * 30 && existsSync(join(assets, 'textures.json'))) return;
+      execFileSync(process.execPath, ['scripts/import-yoyle.mjs'], { cwd: rootDir, stdio: 'inherit' });
+    },
+  };
+}
 
 function getBuildNumber() {
   try {
@@ -82,7 +99,7 @@ function objexxMultiplayerPlugin() {
             const entry = players.get(id);
             if (!entry) return;
 
-            entry.state = sanitizePlayerState({ ...entry.state, ...message.player, id });
+            entry.state = sanitizePlayerState(message.player, entry.state);
             players.set(id, entry);
             broadcastMultiplayer(players, { type: 'player-state', player: entry.state }, socket);
             return;
@@ -137,30 +154,24 @@ function getDefaultPlayerState(id) {
     z: 0,
     rotationY: 0,
     speed: 0,
+    placeId: 'neighborhood',
     insideHouseId: null,
     updatedAt: Date.now(),
   };
 }
 
-function sanitizePlayerState(state) {
+function sanitizePlayerState(candidate, current) {
+  const state = { ...current, ...candidate };
   return {
-    id: String(state.id || ''),
+    id: current.id,
     name: sanitizeUsername(state.name) || 'Guest',
     characterId: playableCharacterIds.has(state.characterId) ? state.characterId : 'pen',
-    x: clampNumber(state.x, -90, 90),
-    y: clampNumber(state.y, -10, 30),
-    z: clampNumber(state.z, -90, 90),
+    ...sanitizePlayerPosition(candidate, current),
     rotationY: clampNumber(state.rotationY, -Math.PI * 4, Math.PI * 4),
-    speed: clampNumber(state.speed, 0, 12),
+    speed: clampNumber(state.speed, 0, 20),
     insideHouseId: state.insideHouseId ? String(state.insideHouseId).slice(0, 24) : null,
     updatedAt: Date.now(),
   };
-}
-
-function clampNumber(value, min, max) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return min;
-  return Math.min(max, Math.max(min, number));
 }
 
 function broadcastMultiplayer(players, message, exceptSocket = null) {

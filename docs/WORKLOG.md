@@ -2,6 +2,15 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Expand Objexx City and add Yoyle City
+
+- **Changed** Objexx City to a 36-block grid with 14 through roads and the original four interiors. Added a separate Yoyle City, real game screenshots for both cards, Liy’s revised vector icon and model credits. The main logo is unchanged.
+- **Imported** the seeded layout from carykh’s Processing sketch with JDK 17. A shared plan drives the visitor map, collisions and the Three.js renderer. Window counts and colors come from individual building records. The map pack has 246 original images, including 240 sign halves. The build prerequisites and MIT notice are in the README.
+- **Adjusted** van steering, chase camera, individual parking locations and place-specific multiplayer limits. Only third person uses inverted vertical input. The museum has two rooms based on the supplied references.
+- **Verified** `npm run map:import`, `npm run build` and `npm test` with 25 passing tests. The Vite bundle size warning remains. In isolated Chrome, checked both city cards, the original shop, the new station, fair and clock tower, a full-speed drive out of downtown, both turns from the Yoyle spawn lane, all eight bridge openings, the street map, both museum floors, tower lift, stadium ball, place switching, mouse and simulated right-stick input. No public preview was started.
+- **Learned** that the sketch constructs its window grid per face. Repeating a fixed storefront across arbitrary lots lost the authored proportions. Discrete sign and door indices need flat shader interpolation to prevent flicker.
+- **Next** check the earlier request for anonymous Supervan attribution against the new owner-supplied credit before any external sharing. New Objexx City storefronts and rides are decorative.
+
 ## 2026-12-29 — Keep the developer note visible to guests
 
 - **Changed** the private preview to insert its guest notice above the Dev Note so friends get the same story clue. The access gate and account restrictions are unchanged.

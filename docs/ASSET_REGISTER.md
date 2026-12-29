@@ -27,6 +27,13 @@ The currently registered Objexx asset bundle has permission for inclusion and re
 | Logos, icons, and thumbnails | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 | Shop models and textures | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 
+## 2026-12-29 local city and credits update
+
+- **Map and source textures.** Cary Huang (carykh), [yoyleCityWords](https://github.com/carykh/yoyleCityWords/tree/b1e9a8f714c23cb143880a430543bf627146731e), copyright 2016, [MIT license](../licenses/yoyleCityWords-LICENSE.txt). The license permits adaptation, redistribution and commercial use with its notice. The Games page includes the notice and a link to the PDE. `scripts/import-yoyle.mjs` uses the sketch and its mask to produce ignored `public/assets/yoyle/city.bin`. It packs 240 begin/end PNGs, four road images, the flag and window into ignored `public/assets/yoyle/textures.json` without image metadata. Approved with the MIT notice. Processing core 2.2.1 is a local build tool and stays outside the browser bundle.
+- **Games thumbnails.** `public/assets/objexx-city.png` and `public/assets/yoyle/yoyle-city.png` are direct captures from the project's Three.js renderer, without UI, personal information or generated image artwork. The first shows the already approved van, the second uses the MIT map materials described above. Approved for Objexx under the same terms as their sources. No separate third-party reuse rights are asserted.
+- **Model and icon credits.** At the owner’s request on 2026-12-29 the local Games page lists [MKEL1am](https://sketchfab.com/MKEL1am) for Pen, [CarmeloAnimates](https://sketchfab.com/CarmeloAnimates) for Marker, [Pokych Adams](https://sketchfab.com/Pokych_Adams) for Liy and [RedUnLuckyBlockOSC](https://sketchfab.com/RedLuckyBlockOSC) for the Supervan. These are owner-supplied credits. The model files are unchanged. The revised `public/assets/liy/liy-icon.svg` is project vector artwork based on the local model and existing icon family, for use in Objexx. The original permission records below still apply. Reconcile the earlier request for anonymous Supervan attribution before sharing a build with these credits externally.
+- **Museum and landmarks.** Project geometry and canvas drawing code based on owner-provided references. The screenshots and local copies of IDFB 1, BFDIA 6 and BFDIA 13 were visual references. No video, frame, soundtrack or extracted media is included. The MIT sketch license does not establish rights to the series.
+
 ## Approved public asset records
 
 | File path | Description | Creator/source | Permission | Redistribution allowed? | Proof location | Decision |

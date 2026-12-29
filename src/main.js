@@ -3,6 +3,16 @@ import * as THREE from 'three';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { CITY_BOUNDS, createObjexxDistricts } from './objexx-districts.js';
+
+import { createYoyleGuide } from './yoyle-guide.js';
+import { createYoyleCity } from './yoyle-city.js';
+import { BOUNDS, PARKING, SPAWN } from './yoyle-plan.js';
+import { loadYoyleImages } from './yoyle-surfaces.js';
+import { createYoyleGallery } from './yoyle-gallery.js';
+import yoyleLicense from '../licenses/yoyleCityWords-LICENSE.txt?raw';
+
+document.querySelector('#yoyle-license').textContent = yoyleLicense;
 
 const privatePreview = import.meta.env.MODE === 'private-preview';
 
@@ -198,11 +208,22 @@ const shopInteriorIds = new Set();
 const worldGroups = {
   neighborhood: null,
   city: null,
+  yoyle: null,
   interiors: null,
 };
 const remotePlayers = new Map();
 let localPlayerName = 'You';
 let activePlaceId = 'neighborhood';
+let yoyle = null;
+const originalSky = scene.background;
+const originalFog = scene.fog;
+const goldenSky = new THREE.Color(0xffdc5a);
+const goldenFog = new THREE.Fog(0xffcb83, 170, 690);
+const cityFog = new THREE.Fog(0x8fc7e8, 74, 206);
+const parkedVans = {
+  city: { position: new THREE.Vector3(-18, 0.08, -116), heading: Math.PI / 2 },
+  yoyle: { position: new THREE.Vector3(PARKING.x, 0.08, PARKING.z), heading: 0 },
+};
 let activeHomeView = 'home';
 let selectedPublicUsername = '';
 let apiAvailable = false;
@@ -265,18 +286,21 @@ const places = {
       maxZ: 70,
     },
   },
+  yoyle: {
+    id: 'yoyle',
+    name: 'Yoyle City',
+    spawn: new THREE.Vector3(SPAWN.x, 0, SPAWN.z),
+    yaw: Math.PI + 0.21,
+    pitch: -0.29,
+    bounds: BOUNDS,
+  },
   city: {
     id: 'city',
     name: 'Objexx City',
     spawn: new THREE.Vector3(-31, 0, -94.4),
     yaw: 0,
     pitch: 0.24,
-    bounds: {
-      minX: -88,
-      maxX: 88,
-      minZ: -168,
-      maxZ: -72,
-    },
+    bounds: CITY_BOUNDS,
   },
 };
 const newsPosts = [
@@ -317,9 +341,15 @@ const browseEntries = [
     action: 'games',
   },
   {
+    title: 'Yoyle City',
+    kind: 'Game',
+    text: 'Explore the abandoned museum, stadium and observation tower across the Yoyle River.',
+    action: 'games',
+  },
+  {
     title: 'Objexx City',
     kind: 'Game',
-    text: 'Roam a city map with shops, enterable buildings, and the shared Obcoinz shop.',
+    text: 'Drive through 36 blocks, from the old shops to the clock tower, station and fairground.',
     action: 'games',
   },
   {
@@ -687,9 +717,9 @@ const cityVehicle = {
   collisionHalfLength: 4.55,
   wheelBase: 5.695318,
   rearAxleOffset: -3.020791,
-  maxSteeringAngle: 0.52,
-  highSpeedSteeringAngle: 0.3,
-  maxForwardSpeed: 12,
+  maxSteeringAngle: 0.68,
+  highSpeedSteeringAngle: 0.53,
+  maxForwardSpeed: 18,
   maxReverseSpeed: 4.5,
 };
 
@@ -801,6 +831,10 @@ const scratch = {
   move: new THREE.Vector3(),
   cameraOffset: new THREE.Vector3(),
   cameraTarget: new THREE.Vector3(),
+  cameraRay: new THREE.Ray(),
+  cameraHit: new THREE.Vector3(),
+  cameraWall: new THREE.Box3(),
+  desiredCamera: new THREE.Vector3(),
   speechAnchor: new THREE.Vector3(),
   npcSpeechAnchor: new THREE.Vector3(),
   cameraFacing: new THREE.Vector3(),
@@ -1334,81 +1368,18 @@ function registerHouseInteraction(house, placeId = 'neighborhood') {
 }
 
 function createCityMap(cityGroup, interiorsGroup) {
-  const cityCenterZ = -120;
-  const asphaltMaterial = new THREE.MeshStandardMaterial({
-    color: 0x3f444a,
-    roughness: 0.96,
-    flatShading: true,
-  });
-  const sidewalkMaterial = new THREE.MeshStandardMaterial({
-    color: 0xb8b8b8,
-    roughness: 0.9,
-    flatShading: true,
-  });
-  const lineMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffd84a,
-    roughness: 0.8,
-    flatShading: true,
-  });
   const plazaMaterial = new THREE.MeshStandardMaterial({
     map: createSurfaceTexture({
       baseColor: '#6b9f63',
       fleckColors: ['#5c8f54', '#77b26e', '#4f7b49'],
-      repeatX: 7,
-      repeatY: 5,
+      repeatX: 37,
+      repeatY: 31,
       flecks: 260,
       strokes: 90,
     }),
     roughness: 0.92,
     flatShading: true,
   });
-
-  const cityGround = new THREE.Mesh(new THREE.PlaneGeometry(112, 90, 4, 4), plazaMaterial);
-  cityGround.rotation.x = -Math.PI / 2;
-  cityGround.position.set(0, 0.01, cityCenterZ);
-  cityGround.receiveShadow = true;
-  cityGroup.add(cityGround);
-
-  const northSouthRoad = new THREE.Mesh(new THREE.PlaneGeometry(16, 92), asphaltMaterial);
-  northSouthRoad.rotation.x = -Math.PI / 2;
-  northSouthRoad.position.set(0, 0.03, cityCenterZ);
-  northSouthRoad.receiveShadow = true;
-  cityGroup.add(northSouthRoad);
-
-  const eastWestRoad = new THREE.Mesh(new THREE.PlaneGeometry(112, 13), asphaltMaterial);
-  eastWestRoad.rotation.x = -Math.PI / 2;
-  eastWestRoad.position.set(0, 0.04, cityCenterZ);
-  eastWestRoad.receiveShadow = true;
-  cityGroup.add(eastWestRoad);
-
-  for (const [x, z, width, depth] of [
-    [-22, cityCenterZ - 20, 30, 6],
-    [22, cityCenterZ - 20, 30, 6],
-    [-22, cityCenterZ + 20, 30, 6],
-    [22, cityCenterZ + 20, 30, 6],
-    [-16, cityCenterZ, 6, 38],
-    [16, cityCenterZ, 6, 38],
-  ]) {
-    const walk = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), sidewalkMaterial);
-    walk.rotation.x = -Math.PI / 2;
-    walk.position.set(x, 0.055, z);
-    walk.receiveShadow = true;
-    cityGroup.add(walk);
-  }
-
-  for (const z of [cityCenterZ - 32, cityCenterZ - 16, cityCenterZ + 16, cityCenterZ + 32]) {
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 8), lineMaterial);
-    line.rotation.x = -Math.PI / 2;
-    line.position.set(0, 0.07, z);
-    cityGroup.add(line);
-  }
-
-  for (const x of [-42, 42]) {
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(8, 0.45), lineMaterial);
-    line.rotation.x = -Math.PI / 2;
-    line.position.set(x, 0.07, cityCenterZ);
-    cityGroup.add(line);
-  }
 
   const buildings = [
     createCityBuilding({
@@ -1495,13 +1466,17 @@ function createCityMap(cityGroup, interiorsGroup) {
     cityGroup.add(createLowPolyTree(...tree));
   }
 
+  for (const collider of createObjexxDistricts(cityGroup, buildings, plazaMaterial)) {
+    worldColliders.push({ mode: 'outside', placeId: 'city', type: 'building', ...collider });
+  }
+
   createCityVehicle(cityGroup);
 }
 
 function createCityVehicle(cityGroup) {
   cityVehicle.root.name = cityVehicle.name;
-  cityVehicle.root.position.set(-18, 0.08, -116);
-  cityVehicle.root.rotation.y = 0.18;
+  cityVehicle.root.position.copy(parkedVans.city.position);
+  cityVehicle.root.rotation.y = parkedVans.city.heading;
   cityVehicle.heading = cityVehicle.root.rotation.y;
 
   cityVehicle.visualRoot.name = 'Supervan Body Suspension';
@@ -1646,13 +1621,6 @@ function createCityBuilding({
     roughness: 0.9,
     flatShading: true,
   });
-  const windowMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf8e9a1,
-    emissive: 0x5c4c21,
-    emissiveIntensity: 0.25,
-    roughness: 0.42,
-    flatShading: true,
-  });
   const doorMaterial = new THREE.MeshStandardMaterial({
     color: 0x3b2416,
     roughness: 0.85,
@@ -1673,6 +1641,7 @@ function createCityBuilding({
   building.userData.interiorCenter = interiorCenter.clone();
   building.userData.isShop = isShop;
   building.userData.collision = {
+    height,
     x,
     z,
     rotation,
@@ -1702,18 +1671,6 @@ function createCityBuilding({
   building.add(signBoard);
   signBoard.userData.signText = sign;
 
-  addCitySignLetters(building, sign, signBoard.position.y, depth / 2 + 0.3);
-
-  const rows = Math.max(1, Math.floor((height - 3.2) / 2.2));
-  for (let row = 0; row < rows; row += 1) {
-    const y = 3.15 + row * 2.2;
-    for (const side of [-1, 1]) {
-      const windowPane = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.16), windowMaterial);
-      windowPane.position.set(side * (width * 0.25), y, depth / 2 + 0.12);
-      building.add(windowPane);
-    }
-  }
-
   const doorLocal = new THREE.Vector3(0, 0, depth / 2 + 1.15);
   const doorNormal = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation);
   const doorWorld = doorLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation).add(new THREE.Vector3(x, 0, z));
@@ -1735,23 +1692,6 @@ function createCityBuilding({
   return building;
 }
 
-function addCitySignLetters(building, sign, y, z) {
-  const letterMaterial = new THREE.MeshStandardMaterial({
-    color: 0x003da5,
-    roughness: 0.65,
-    flatShading: true,
-  });
-  const letters = String(sign || '').slice(0, 6).split('');
-  const startX = -(letters.length - 1) * 0.34;
-
-  letters.forEach((letter, index) => {
-    const letterBlock = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.42, 0.08), letterMaterial);
-    letterBlock.position.set(startX + index * 0.68, y, z);
-    letterBlock.userData.letter = letter;
-    building.add(letterBlock);
-  });
-}
-
 function registerCityBuildingInteraction(building, placeId = 'city') {
   const collision = building.userData.collision;
   worldColliders.push({
@@ -1759,6 +1699,7 @@ function registerCityBuildingInteraction(building, placeId = 'city') {
     type: 'building',
     placeId,
     houseId: building.userData.houseId,
+    height: collision.height,
     x: collision.x,
     z: collision.z,
     rotation: collision.rotation,
@@ -2699,6 +2640,18 @@ function bindInput() {
     return;
     }
 
+    if (yoyle?.guide.isOpen() && event.code === 'Escape') {
+      yoyle.guide.toggle();
+      return;
+    }
+    if (event.code === 'KeyV' && activePlaceId === 'yoyle' && !world.insideHouseId) {
+      if (!event.repeat) yoyle.guide.toggle();
+      event.preventDefault();
+      return;
+    }
+
+    if (yoyle?.guide.isOpen()) return;
+
     if (event.code === 'KeyG') {
       setPersonalMenuOpen(true);
       event.preventDefault();
@@ -2858,8 +2811,31 @@ function bindInput() {
   helpCommentsButton?.addEventListener('click', showCommentsPage);
   helpBackHomeButton?.addEventListener('click', showHomeMain);
   for (const button of gamesPlayButtons) {
-    button.addEventListener('click', () => {
-      enterGame(button.dataset.playPlace || 'neighborhood');
+    button.addEventListener('click', async () => {
+      const place = button.dataset.playPlace || 'neighborhood';
+      if (place === 'yoyle' && !yoyle) {
+        button.disabled = true;
+        button.textContent = 'Loading city…';
+        try {
+          const [data, images] = await Promise.all([
+            fetch('/assets/yoyle/city.bin').then(response => {
+              if (!response.ok) throw new Error('Map download failed');
+              return response.arrayBuffer();
+            }),
+            loadYoyleImages(),
+          ]);
+          loadYoyleCity(data, images);
+          button.textContent = 'Play';
+        } catch (error) {
+          button.textContent = 'Retry map';
+          console.error('Could not load the Yoyle City map', error);
+          return;
+        } finally {
+          button.disabled = false;
+        }
+        if (!debugState.homeActive || document.querySelector('#games-page').hidden) return;
+      }
+      enterGame(place);
     });
   }
   catalogMyPageButton?.addEventListener('click', showMyObjexxPage);
@@ -3021,7 +2997,7 @@ function bindInput() {
     pointer.y = event.clientY;
 
     world.yaw -= dx * 0.006;
-    world.pitch = clampCameraPitch(world.pitch + dy * 0.004);
+    adjustCameraPitch(dy * 0.004);
   });
 
   canvas.addEventListener('pointerup', (event) => {
@@ -6055,6 +6031,68 @@ function stopWorldMusic(reset = true) {
   debugState.musicPlaying = false;
 }
 
+function loadYoyleCity(data, images) {
+  if (yoyle) return;
+  const group = new THREE.Group();
+  group.name = 'Yoyle City Exterior';
+  yoyle = createYoyleCity(group, data, images);
+  worldGroups.yoyle = group;
+  worldGroups.city.parent.add(group);
+  const { museum, tower } = yoyle;
+  const houseId = 'yoyle-science-museum';
+  const upperId = 'yoyle-upper-gallery';
+  const { x, z } = yoyle.plan.museum;
+  const gallery = createYoyleGallery(x, z);
+  const stairs = { x: x + 4.95, z: z - 5.9 };
+  for (const [id, room] of [[houseId, museum], [upperId, gallery]]) {
+    interiorRooms.set(id, room.interior);
+    worldGroups.interiors.add(room.interior);
+    worldColliders.push({ mode: 'inside', houseId: id, ...room.bounds });
+    for (const obstacle of room.interiorColliders) {
+      worldColliders.push({ mode: 'inside', houseId: id, type: 'exhibit', ...obstacle });
+    }
+  }
+  doorZones.push(
+    { mode: 'inside', houseId, action: 'stairs', ...stairs, radius: 2.6,
+      targetHouseId: upperId, target: gallery.exit, exitLabel: 'Go upstairs' },
+    { mode: 'inside', houseId: upperId, action: 'stairs', ...gallery.exit, radius: 2.5,
+      targetHouseId: houseId, target: stairs, yaw: Math.PI, exitLabel: 'Go downstairs' },
+    { mode: 'outside', placeId: 'yoyle', action: 'enter', houseId,
+      ...museum.entry, radius: 2.65, target: museum.exit, enterLabel: 'Enter Science Museum' },
+    { mode: 'inside', houseId, action: 'exit', ...museum.exit,
+      radius: 2.25, target: museum.entry, exitLabel: 'Leave Science Museum' },
+    { mode: 'outside', placeId: 'yoyle', action: 'lift', ...tower.entry, radius: 2.8,
+      target: tower.viewpoint, exitLabel: 'Ride up Yoyle Needy' },
+    { mode: 'outside', placeId: 'yoyle', action: 'lift', ...tower.balcony, radius: 5.6,
+      target: tower.entry, exitLabel: 'Return to the plaza' },
+  );
+  yoyle.guide = createYoyleGuide(yoyle.plan);
+  debugState.yoyleBuildings = yoyle.buildingCount;
+  debugState.worldObjects = countRenderableWorldObjects(group.parent);
+}
+
+function onObservationDeck() {
+  return activePlaceId === 'yoyle' && player.groundedY > 0;
+}
+
+function hasVan() {
+  return activePlaceId === 'city' || activePlaceId === 'yoyle';
+}
+
+function moveVanToPlace(placeId) {
+  const oldParking = parkedVans[activePlaceId];
+  if (oldParking) {
+    oldParking.position.copy(cityVehicle.root.position);
+    oldParking.heading = cityVehicle.heading;
+  }
+  const parking = parkedVans[placeId];
+  if (!parking) return;
+  worldGroups[placeId].add(cityVehicle.root);
+  cityVehicle.root.position.copy(parking.position);
+  cityVehicle.heading = cityVehicle.root.rotation.y = parking.heading;
+  resetCityVehicleVisualState();
+}
+
 function setActivePlace(placeId = 'neighborhood') {
   if (cityVehicle.occupied) {
     exitCityVehicle({ placeBesideVan: false });
@@ -6062,6 +6100,8 @@ function setActivePlace(placeId = 'neighborhood') {
 
   const place = places[placeId] || places.neighborhood;
 
+  moveVanToPlace(place.id);
+  player.groundedY = 0;
   activePlaceId = place.id;
   debugState.activePlaceId = place.id;
   debugState.activePlaceName = place.name;
@@ -6074,6 +6114,7 @@ function setActivePlace(placeId = 'neighborhood') {
   world.pitch = place.pitch;
   world.cameraSnap = true;
   player.root.position.copy(place.spawn);
+  player.root.rotation.set(0, place.yaw, 0);
   player.root.position.y = player.groundedY;
   player.velocity.set(0, 0, 0);
   player.jumpY = 0;
@@ -6116,6 +6157,7 @@ function returnHome() {
   document.body.classList.remove('game-active');
   debugState.homeActive = true;
   world.activeVehicle = null;
+  yoyle?.guide.setVisible(false);
   debugState.activeVehicle = null;
   keys.clear();
   stopPlayerMotion();
@@ -6721,7 +6763,14 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 1 / 30);
   updateGamepad();
 
-  if (document.body.classList.contains('home-active') || menuState.open || personalMenuState.open || cityShopMenuState.open) {
+  if (debugState.homeActive) {
+    renderShopPreview(dt);
+    requestAnimationFrame(animate);
+    return;
+  }
+
+  const paused = menuState.open || personalMenuState.open || cityShopMenuState.open || yoyle?.guide.isOpen();
+  if (paused) {
     stopPlayerMotion();
   } else {
     updateCameraControls(dt);
@@ -6729,6 +6778,16 @@ function animate() {
     updateMultiplayer(dt);
   }
 
+  if (activePlaceId === 'yoyle') {
+    const outdoors = !world.insideHouseId;
+    yoyle.guide.setVisible(outdoors && !menuState.open && !personalMenuState.open);
+    if (outdoors) {
+      yoyle.guide.update(player.root.position, world.yaw, cityVehicle.occupied, cityVehicle.root.position);
+      yoyle.updateDistrict(player.root.position);
+      yoyle.updateShadows(player, cityVehicle);
+      if (!paused) yoyle.stadium.update(dt, player.root.position);
+    }
+  }
   updateRemotePlayers(dt);
   updateBlueberryNpc(dt);
   updateCamera(dt);
@@ -6738,7 +6797,6 @@ function animate() {
   updateCityVehicleDebug();
   updateSpeechBubbles();
   updateBlueberrySpeechBubble();
-  renderShopPreview(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
 }
@@ -6859,6 +6917,13 @@ function applyStickDeadzone(value, deadzone = 0.18) {
 
 function handleGamepadButtons() {
   if (document.body.classList.contains('home-active')) {
+    return;
+  }
+
+  if (yoyle?.guide.isOpen()) {
+    if (wasGamepadButtonPressed(gamepadButtons.b) || wasGamepadButtonPressed(gamepadButtons.menu)) {
+      yoyle.guide.toggle();
+    }
     return;
   }
 
@@ -7066,6 +7131,14 @@ function updateInteriorVisibility() {
 
 function updateWorldVisibility() {
   const inside = Boolean(world.insideHouseId);
+  const valley = activePlaceId === 'yoyle' && !inside;
+  scene.background = valley ? goldenSky : originalSky;
+  const downtown = activePlaceId === 'city' && !inside;
+  scene.fog = valley ? goldenFog : downtown ? cityFog : originalFog;
+  camera.far = valley ? 1700 : downtown ? 240 : 120;
+  camera.near = valley ? 0.25 : 0.1;
+  camera.fov = valley ? 68 : 58;
+  camera.updateProjectionMatrix();
   const visiblePlaceGroups = [];
 
   for (const [placeId, group] of Object.entries(worldGroups)) {
@@ -7093,7 +7166,7 @@ function updateActiveDoor() {
   let closestDistance = Infinity;
 
   for (const door of doorZones) {
-    if (door.mode !== mode) continue;
+    if (door.mode !== mode || (door.y ?? 0) !== player.groundedY) continue;
     if (mode === 'outside' && door.placeId && door.placeId !== activePlaceId) continue;
     if (mode === 'inside' && door.houseId !== world.insideHouseId) continue;
 
@@ -7117,7 +7190,7 @@ function updateActiveVehicle() {
     activeVehicle = cityVehicle;
   } else if (
     !document.body.classList.contains('home-active') &&
-    activePlaceId === 'city' &&
+    hasVan() && !onObservationDeck() &&
     !world.insideHouseId &&
     cityVehicle.loaded
   ) {
@@ -7278,7 +7351,7 @@ function useActiveDoorOrRemote() {
 }
 
 function enterCityVehicle() {
-  if (!cityVehicle.loaded || cityVehicle.occupied || activePlaceId !== 'city' || world.insideHouseId) return;
+  if (!cityVehicle.loaded || cityVehicle.occupied || !hasVan() || onObservationDeck() || world.insideHouseId) return;
 
   cityVehicle.occupied = true;
   cityVehicle.speed = 0;
@@ -7292,6 +7365,8 @@ function enterCityVehicle() {
   player.verticalVelocity = 0;
   player.grounded = true;
   world.activeVehicle = cityVehicle;
+  world.pitch = 0.12;
+  world.yaw = cityVehicle.heading - Math.PI;
   world.cameraSnap = true;
   syncPlayerToCityVehicle();
   debugState.position = player.root.position.toArray();
@@ -7307,6 +7382,10 @@ function exitCityVehicle(options = {}) {
   if (!cityVehicle.occupied) return;
 
   const placeBesideVan = options.placeBesideVan !== false;
+  if (placeBesideVan && !getCityVehicleExitPosition(scratch.vehicleExit)) {
+    addChatMessage('System', 'There’s no room to get out here. Move the van and try again.');
+    return;
+  }
   cityVehicle.occupied = false;
   cityVehicle.speed = 0;
   cityVehicle.acceleration = 0;
@@ -7318,7 +7397,6 @@ function exitCityVehicle(options = {}) {
   }
 
   if (placeBesideVan) {
-    getCityVehicleExitPosition(scratch.vehicleExit);
     player.root.position.set(scratch.vehicleExit.x, player.groundedY, scratch.vehicleExit.z);
     resolvePlayerCollisions();
   }
@@ -7348,15 +7426,19 @@ function useActiveDoor() {
 
   const door = world.activeDoor;
   setCityShopMenuOpen(false);
+  player.groundedY = door.target.y ?? 0;
   player.root.position.set(door.target.x, player.groundedY, door.target.z);
   player.velocity.set(0, 0, 0);
   player.jumpY = 0;
   player.verticalVelocity = 0;
   player.grounded = true;
-  world.insideHouseId = door.action === 'enter' ? door.houseId : null;
+  world.insideHouseId = door.targetHouseId ?? (door.action === 'enter' ? door.houseId : null);
   world.activeDoor = null;
   world.cameraSnap = true;
-  if (door.action === 'enter') {
+  if (activePlaceId === 'yoyle') {
+    world.yaw = door.yaw ?? (onObservationDeck() ? 0.58 : 0);
+    world.pitch = onObservationDeck() ? -0.37 : 0;
+  } else if (door.action === 'enter') {
     world.yaw = Math.PI;
     world.pitch = 0;
     if (door.houseId === blueberryNpc.houseId) {
@@ -7387,25 +7469,38 @@ function useActiveRemote() {
   addChatMessage('System', `You waved at ${remote.name || 'Guest'}.`);
 }
 
+function exteriorColliders() {
+  if (activePlaceId === 'yoyle') return yoyle.nearby;
+  return worldColliders.filter(c => c.mode === 'outside' && c.placeId === activePlaceId);
+}
+
 function resolvePlayerCollisions() {
   const radius = 0.55;
+
+  if (onObservationDeck()) {
+    const { x, z } = player.root.position;
+    const r = Math.hypot(x, z);
+    const { deckInnerRadius, deckOuterRadius } = yoyle.tower;
+    const edge = THREE.MathUtils.clamp(r, deckInnerRadius + 0.25, deckOuterRadius - 0.15);
+    player.root.position.setX(x * edge / r).setZ(z * edge / r);
+    return;
+  }
 
   if (world.insideHouseId) {
     for (const collider of worldColliders) {
       if (collider.mode !== 'inside' || collider.houseId !== world.insideHouseId) continue;
-      resolveBoundsCollider(collider, radius);
+      if (collider.type === 'exhibit') resolveHouseCollider(collider, radius);
+      else resolveBoundsCollider(collider, radius);
     }
 
     return;
   }
 
-  for (const collider of worldColliders) {
-    if (collider.mode !== 'outside') continue;
-    if (collider.placeId && collider.placeId !== activePlaceId) continue;
+  for (const collider of exteriorColliders()) {
     resolveHouseCollider(collider, radius);
   }
 
-  if (activePlaceId === 'city' && cityVehicle.loaded && !cityVehicle.occupied) {
+  if (hasVan() && cityVehicle.loaded && !cityVehicle.occupied) {
     resolveParkedVehicleCollision(radius);
   }
 }
@@ -7482,7 +7577,7 @@ function updatePlayer(dt) {
 
   updateCityVehicleVisuals(dt);
 
-  if (world.insideHouseId) {
+  if (world.insideHouseId || onObservationDeck()) {
     getFirstPersonDirection(scratch.cameraFacing);
   } else {
     camera.getWorldDirection(scratch.cameraFacing);
@@ -7526,7 +7621,8 @@ function updatePlayer(dt) {
     (controllerControlsActive && gamepadState.sprint)
       ? 7.2
       : 4.8;
-  const targetVelocity = scratch.move.multiplyScalar(moving ? targetSpeed : 0);
+  const speedScale = activePlaceId === 'yoyle' && !world.insideHouseId && !onObservationDeck() ? 1.5 : 1;
+  const targetVelocity = scratch.move.multiplyScalar(moving ? targetSpeed * speedScale : 0);
   player.velocity.lerp(targetVelocity, 1 - Math.exp(-16 * dt));
 
   player.root.position.addScaledVector(player.velocity, dt);
@@ -7650,6 +7746,7 @@ function updateCityVehicle(dt) {
   scratch.vehicleForward.set(Math.sin(movementHeading), 0, Math.cos(movementHeading));
   scratch.vehicleRearAxle.addScaledVector(scratch.vehicleForward, cityVehicle.speed * dt);
   cityVehicle.heading += turnDelta;
+  if (!pointer.active) world.yaw += turnDelta;
   scratch.vehicleHeadingForward.set(Math.sin(cityVehicle.heading), 0, Math.cos(cityVehicle.heading));
   cityVehicle.root.position
     .copy(scratch.vehicleRearAxle)
@@ -7657,7 +7754,7 @@ function updateCityVehicle(dt) {
 
   cityVehicle.root.rotation.y = cityVehicle.heading;
 
-  const bounds = places.city.bounds;
+  const bounds = getActivePlace().bounds;
   const headingCos = Math.abs(Math.cos(cityVehicle.heading));
   const headingSin = Math.abs(Math.sin(cityVehicle.heading));
   const marginX = headingCos * cityVehicle.collisionHalfWidth + headingSin * cityVehicle.collisionHalfLength;
@@ -7765,8 +7862,7 @@ function resetCityVehicleVisualState() {
 }
 
 function resolveCityVehicleCollisions() {
-  for (const collider of worldColliders) {
-    if (collider.mode !== 'outside' || collider.placeId !== 'city') continue;
+  for (const collider of exteriorColliders()) {
 
     const dx = cityVehicle.root.position.x - collider.x;
     const dz = cityVehicle.root.position.z - collider.z;
@@ -7857,13 +7953,12 @@ function getCityVehicleExitPosition(target) {
     if (isClearCityVehicleExit(target)) return target;
   }
 
-  target.set(0, 0, -5.75);
-  return cityVehicle.root.localToWorld(target);
+  return null;
 }
 
 function isClearCityVehicleExit(position) {
   const playerRadius = 0.55;
-  const bounds = places.city.bounds;
+  const bounds = getActivePlace().bounds;
   if (
     position.x < bounds.minX + playerRadius ||
     position.x > bounds.maxX - playerRadius ||
@@ -7873,8 +7968,7 @@ function isClearCityVehicleExit(position) {
     return false;
   }
 
-  for (const collider of worldColliders) {
-    if (collider.mode !== 'outside' || collider.placeId !== 'city') continue;
+  for (const collider of exteriorColliders()) {
 
     const dx = position.x - collider.x;
     const dz = position.z - collider.z;
@@ -7901,7 +7995,7 @@ function updateCityVehicleDebug() {
   debugState.vanVisible = Boolean(
     cityVehicle.loaded &&
       !document.body.classList.contains('home-active') &&
-      activePlaceId === 'city' &&
+      hasVan() && !onObservationDeck() &&
       !world.insideHouseId,
   );
   debugState.vanPosition = cityVehicle.root.position.toArray();
@@ -8145,14 +8239,32 @@ function updateCameraControls(dt) {
     const yawSpeed = world.insideHouseId ? 2.9 : 2.35;
     const pitchSpeed = world.insideHouseId ? 2.1 : 1.75;
     world.yaw -= gamepadState.lookX * dt * yawSpeed;
-    world.pitch = clampCameraPitch(world.pitch + gamepadState.lookY * dt * pitchSpeed);
+    adjustCameraPitch(gamepadState.lookY * dt * pitchSpeed);
   }
+}
+
+// City lots are axis-aligned. Stop just short of the first wall between the
+// player and the orbit camera, even while turning or easing around a corner.
+function shortenCameraPath(target, eye, obstacles) {
+  const { cameraRay: ray, cameraHit: hit, cameraWall: wall } = scratch;
+  ray.origin.copy(target);
+  ray.direction.subVectors(eye, target).normalize();
+  let distance = eye.distanceTo(target);
+  for (const { x, z, halfX, halfZ, height = 17 } of obstacles) {
+    if (height <= 4 || halfX < 1) continue;
+    if (Math.abs(x-target.x) > halfX+distance+1 || Math.abs(z-target.z) > halfZ+distance+1) continue;
+    wall.min.set(x - halfX - .28, 0, z - halfZ - .28);
+    wall.max.set(x + halfX + .28, height, z + halfZ + .28);
+    if (ray.intersectBox(wall, hit)) distance = Math.min(distance, target.distanceTo(hit) - .15);
+  }
+  ray.at(Math.max(.17, distance), eye);
+  return distance;
 }
 
 function updateCamera(dt) {
   updateCameraMode();
 
-  if (world.insideHouseId) {
+  if (world.insideHouseId || onObservationDeck()) {
     const eyeHeight = 2.12;
     scratch.cameraTarget.set(
       player.root.position.x,
@@ -8174,31 +8286,50 @@ function updateCamera(dt) {
   }
 
   const distance = cityVehicle.occupied ? Math.max(world.cameraDistance, 15) : world.cameraDistance;
+  const valley = activePlaceId === 'yoyle';
   const horizontalDistance = Math.cos(world.pitch) * distance;
+  const targetHeight = valley ? (cityVehicle.occupied ? 4.15 : 4.8) : (cityVehicle.occupied ? 1.85 : 1.55);
+  const cameraHeight = valley ? (cityVehicle.occupied ? 5 : 1.15) : (cityVehicle.occupied ? 5.2 : world.cameraHeight);
   scratch.cameraOffset.set(
     Math.sin(world.yaw) * horizontalDistance,
-    (cityVehicle.occupied ? 5.2 : world.cameraHeight) + Math.sin(world.pitch) * distance,
+    cameraHeight + Math.sin(world.pitch) * distance,
     Math.cos(world.yaw) * horizontalDistance,
   );
 
   scratch.cameraTarget.set(
     player.root.position.x,
-    cityVehicle.occupied ? 1.85 : player.groundedY + 1.55,
+    player.groundedY + targetHeight,
     player.root.position.z,
   );
 
-  const desiredCamera = scratch.cameraTarget.clone().add(scratch.cameraOffset);
+  const desiredCamera = scratch.desiredCamera.addVectors(scratch.cameraTarget, scratch.cameraOffset);
+  const obstacles = hasVan() ? exteriorColliders() : null;
+  if (obstacles) {
+    const clearance = shortenCameraPath(scratch.cameraTarget, desiredCamera, obstacles);
+    // Aim at the character instead of the skyline when a wall forces a close-up.
+    if (valley && !cityVehicle.occupied) {
+      const drop = (targetHeight - 1.75) * (1 - THREE.MathUtils.smoothstep(clearance, 3, 11));
+      scratch.cameraTarget.y -= drop;
+      desiredCamera.y -= drop;
+    }
+    desiredCamera.y = Math.max(1.1, desiredCamera.y);
+  }
   if (world.cameraSnap) {
     camera.position.copy(desiredCamera);
   } else {
     camera.position.lerp(desiredCamera, 1 - Math.exp(-10 * dt));
+  }
+  if (obstacles) {
+    // Damping during a turn can still take the eye through a corner.
+    const clearance = shortenCameraPath(scratch.cameraTarget, camera.position, obstacles);
+    if (clearance < 1.1 && !cityVehicle.occupied) player.pivot.visible = false;
   }
   camera.lookAt(scratch.cameraTarget);
   world.cameraSnap = false;
 }
 
 function updateCameraMode() {
-  const firstPerson = Boolean(world.insideHouseId);
+  const firstPerson = Boolean(world.insideHouseId) || onObservationDeck();
   player.pivot.visible = !firstPerson;
   debugState.cameraMode = firstPerson ? 'first-person' : 'third-person';
 }
@@ -8214,7 +8345,15 @@ function getFirstPersonDirection(target) {
     .normalize();
 }
 
+// Down raises an orbit camera, but tilts the view down in first person.
+function adjustCameraPitch(delta) {
+  const firstPerson = world.insideHouseId || onObservationDeck();
+  world.pitch = clampCameraPitch(world.pitch + (firstPerson ? -delta : delta));
+}
+
 function clampCameraPitch(value) {
+  if (onObservationDeck()) return THREE.MathUtils.clamp(value, -1.28, 0.66);
+  if (activePlaceId === 'yoyle' && !world.insideHouseId) return THREE.MathUtils.clamp(value, -0.32, 1.12);
   if (world.insideHouseId) {
     return THREE.MathUtils.clamp(value, -0.62, 0.62);
   }

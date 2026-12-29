@@ -1,0 +1,395 @@
+import * as THREE from 'three';
+import { createYoyleLandscape } from './yoyle-landscape.js';
+import { createYoyleTower } from './yoyle-tower.js';
+import { createYoyleStadium } from './yoyle-stadium.js';
+import { createYoyleMuseum } from './yoyle-museum.js';
+import { art, imageMap, createFacades } from './yoyle-surfaces.js';
+import { createYoyleStreets } from './yoyle-streets.js';
+import { BLOCK, ROAD_WIDTH, readYoylePlan } from './yoyle-plan.js';
+
+export function createYoyleCity(group, data, images) {
+  const plan = readYoylePlan(data);
+  createYoyleStreets(group, plan, images);
+  const landscape = createYoyleLandscape(group);
+  const tower = createYoyleTower(group);
+  const stadium = createYoyleStadium(group, plan.stadium);
+  const museum = createYoyleMuseum(group, plan.museum.x, plan.museum.z);
+  const updateShadows = createContactShadows(group, plan.stadium);
+  const colliders = [...tower.colliders, ...stadium.colliders, ...museum.colliders];
+  for (const { x, z, w, d } of plan.banks)
+    colliders.push({ x, z, halfX: w / 2, halfZ: d / 2, height: 0, rotation: 0 });
+  colliders.push({ ...plan.fountain, halfX: 5.6, halfZ: 5.6, height: 1, rotation: 0 });
+  // Keep a local collision list independent of render detail. The van and the
+  // camera can reach neighbouring blocks even when standing outside a city lot.
+  for (const tile of plan.tiles.values()) {
+    tile.solids = tile.buildings.map(({ x, z, w, d, height }) => ({
+      x,
+      z,
+      height,
+      halfX: w / 2,
+      halfZ: d / 2,
+      rotation: 0,
+    }));
+    // Only the inner 80% of the pool is water. Keep its tile border walkable.
+    for (const { x, z, w, d } of tile.pools)
+      tile.solids.push({ x, z, halfX: w * 0.4, halfZ: d * 0.4, rotation: 0, height: 0 });
+  }
+  const nearby = [];
+  function updateLocalColliders(i, j) {
+    nearby.length = 0;
+    nearby.push(...colliders);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const cell = plan.tiles.get(i + dx + 300 * (j + dz));
+        if (cell) nearby.push(...cell.solids);
+      }
+  }
+  let seed = 23589;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const pick = (options) => options[Math.floor(random() * options.length)];
+  const turn = Math.PI / 2;
+
+  const batches = new Map();
+  const transform = new THREE.Object3D();
+  const mat = new THREE.MeshLambertMaterial({ flatShading: true });
+  const paint = new THREE.MeshBasicMaterial();
+  const cube = new THREE.BoxGeometry();
+  const globe = new THREE.IcosahedronGeometry(0.5, 0);
+  const crown = new THREE.IcosahedronGeometry(0.5, 1);
+  const spire = new THREE.ConeGeometry(0.5, 1, 7);
+  const pyramid = new THREE.ConeGeometry(0.7071, 1, 4).rotateY(turn / 2);
+  const drum = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
+  const plane = new THREE.PlaneGeometry(1, 1);
+  const flag = new THREE.MeshBasicMaterial({
+    map: imageMap(images['flag.png']),
+    side: THREE.DoubleSide,
+  });
+  const updateFacades = createFacades(group, images, BLOCK);
+  const buildings = [];
+  const hip = new THREE.CylinderGeometry(0.34, 0.7071, 1, 4).rotateY(turn / 2);
+  const crossSection = new THREE.Shape();
+  crossSection.moveTo(-0.5, 0);
+  crossSection.lineTo(0, 1);
+  crossSection.lineTo(0.5, 0);
+  crossSection.closePath();
+  const gable = new THREE.ExtrudeGeometry(crossSection, { depth: 1, bevelEnabled: false }).translate(
+    0,
+    0,
+    -0.5,
+  );
+
+  // Instances share fixed buffers across city blocks. Only refresh when crossing
+  // a street. The furthest ring of buildings is already hidden in the haze.
+  const tint = new THREE.Color();
+  function instance(geometry, material, x, y, z, w, h, d, color, angle = 0, tilt = 0, pitch = 0) {
+    const key = geometry.id + '/' + material.id;
+    let batch = batches.get(key);
+    if (!batch || batch.count === batch.instanceMatrix.count) {
+      const mesh = new THREE.InstancedMesh(geometry, material, batch ? batch.count * 2 : 256);
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      if (batch) {
+        mesh.instanceMatrix.array.set(batch.instanceMatrix.array);
+        mesh.setColorAt(0, tint);
+        mesh.instanceColor.array.set(batch.instanceColor.array);
+        mesh.count = batch.count;
+        group.remove(batch);
+        batch.dispose();
+      }
+      group.add(mesh);
+      batch = mesh;
+      batches.set(key, mesh);
+    }
+    transform.position.set(x, y, z);
+    transform.rotation.set(pitch, angle, tilt, 'YXZ');
+    transform.scale.set(w, h, d);
+    transform.updateMatrix();
+    batch.setMatrixAt(batch.count, transform.matrix);
+    batch.setColorAt(batch.count++, tint.set(color));
+  }
+  const box = (...args) => instance(cube, mat, ...args);
+  const shade = new THREE.MeshBasicMaterial({
+    color: 0x160a28,
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+  });
+  const footprint = new THREE.PlaneGeometry(1, 1).rotateX(-turn);
+  function shadow(x, z, w, d) {
+    instance(footprint, shade, x, 0.016, z, w, 1, d, 0xffffff);
+  }
+  function tree(x, z, type, scale = 1, foliage) {
+    const tall = type === 0;
+    const h = (tall ? 7 : 5) * scale;
+    box(x, h / 2, z, 0.36 * scale, h, 0.36 * scale, 0x634339);
+
+    if (tall) {
+      for (let i = 0; i < 3; i++)
+        instance(
+          spire,
+          mat,
+          x,
+          h * (0.55 + i * 0.27),
+          z,
+          (5 - i) * scale,
+          h * 0.8,
+          (5 - i) * scale,
+          [0x214b49, 0x316a54, 0x42795b][i],
+        );
+    } else {
+      const c =
+        foliage ??
+        (type === 1
+          ? pick([0xffaed0, 0xe888b8, 0xffc2cb, 0xf492b0])
+          : pick([0x82b951, 0x259760, 0x39835e, 0x68b52e]));
+      const w = scale * (4.8 + random() * 2.2);
+      instance(crown, mat, x, h + 0.65, z, w, w * 0.97, w, c);
+    }
+    shadow(x + 0.8, z + 1, 2.3, 3.4);
+  }
+
+  function bush(x, z, berry = false) {
+    instance(globe, mat, x, 0.7, z, 2.6, 1.95, 2.4, 0x387346, random() * 4);
+    if (berry)
+      for (let n = 0; n < 7; n++) {
+        const a = n * 2.4;
+        instance(
+          globe,
+          mat,
+          x + Math.cos(a) * 0.95,
+          0.92 + random() * 0.5,
+          z + Math.sin(a) * 0.95,
+          0.48,
+          0.55,
+          0.48,
+          0x8122af,
+        );
+      }
+  }
+
+  function flagpole(x, z, angle, h = 11) {
+    const arm = h * 0.22;
+    box(x, h / 2, z, 0.135, h, 0.135, 0x674238);
+    box(x, 0.3, z, 0.42, 0.6, 0.42, 0x494354);
+    instance(globe, mat, x, h, z, 0.32, 0.32, 0.32, 0xffc347);
+    instance(
+      plane,
+      flag,
+      x + arm * Math.cos(angle),
+      h - arm * 0.69,
+      z - arm * Math.sin(angle),
+      arm * 2,
+      arm * 1.25,
+      1,
+      0xffffff,
+      Math.PI + (angle % Math.PI),
+      -0.04,
+    );
+  }
+
+  function trafficLight(x, z, angle) {
+    const dx = Math.sin(angle),
+      dz = Math.cos(angle);
+    box(x, 2.45, z, 0.17, 4.9, 0.17, 0x3c3946);
+    box(x, 4.85, z, 0.85, 2, 0.63, 0x45364b, angle);
+    box(x + dx * 0.34, 4.85, z + dz * 0.34, 0.75, 1.87, 0.1, 0x242131, angle);
+    for (let i = 0; i < 3; i++)
+      instance(
+        globe,
+        i === 0 ? paint : mat,
+        x + dx * 0.42,
+        5.41 - i * 0.56,
+        z + dz * 0.42,
+        0.4,
+        0.4,
+        0.18,
+        [0xf94838, 0x705744, 0x27594b][i],
+        angle,
+      );
+  }
+
+  // Follow the sketch's nine roof families, including both ridge directions,
+  // stepped rooftops and masts. Keep the same silhouette in the distance.
+  function building(b, near) {
+    buildings.push(b);
+    const { x, z, w, d, height: y, roofColor: color } = b;
+    const style = b.roof % 9;
+    if (style === 0 || style === 1) {
+      box(x, y + 0.075, z, w * 0.87, 0.15, d * 0.87, color);
+    } else if (style === 2 || style === 3) {
+      const ridge = style === 2;
+      instance(gable, mat, x, y, z, ridge ? d : w, d * 0.25, ridge ? w : d, color, ridge ? turn : 0);
+    } else if (style === 4 || style === 5) {
+      const h = d * (style === 4 ? 0.4 : 0.3);
+      instance(style === 4 ? pyramid : hip, mat, x, y + h / 2, z, w, h, d, color);
+    } else {
+      const step = (base, size, h) => box(x, y + d * (base + h / 2), z, w * size, d * h, d * size, color);
+      if (style === 6) step(0, 0.8, 0.16);
+      if (style === 7) {
+        step(0, 0.7, 0.2);
+        step(0.2, 0.14, 0.5);
+      }
+      if (style === 8) {
+        step(0, 0.8, 0.2);
+        step(0.2, 0.4, 0.2);
+        step(0.4, 0.06, 0.8);
+        step(1.2, 0.18, 0.13);
+      }
+    }
+    if (!near) return;
+    const extension = Math.min(y * 0.3, 9);
+    shadow(x + 0.7, z + extension / 2, w + 1.6, d + extension);
+  }
+
+  function scenery() {
+    const { x, z } = plan.fountain;
+    const ring = (y, w, h, color) => instance(drum, mat, x, y, z, w, h, w, color);
+    ring(0.36, 12, 0.68, 0xbca5a1);
+    ring(0.71, 11, 0.1, 0x362547);
+    ring(2, 1.35, 3.5, 0xd0bb99);
+    ring(3.45, 5, 0.46, 0xd0bb99);
+    ring(3.71, 4.3, 0.14, 0x4b3357);
+    instance(crown, mat, x, 4.7, z, 2.3, 2.35, 2.3, 0x8a3cb6);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      if (i % 3) tree(x + Math.cos(a) * 14, z + Math.sin(a) * 14, (i % 2) + 1, 1.1);
+    }
+    for (const { x, z, vertical, width } of plan.crossings) {
+      for (const s of [-1, 1]) {
+        const rail = (at, y, h, l, d, color) =>
+          box(
+            x + (vertical ? (s * ROAD_WIDTH) / 2 : at),
+            y,
+            z + (vertical ? at : (s * ROAD_WIDTH) / 2),
+            vertical ? d : l,
+            h,
+            vertical ? l : d,
+            color,
+          );
+        rail(0, 1.1, 0.18, width, 0.36, 0xffdbac);
+        rail(0, 0.48, 0.12, width, 0.16, 0xb68074);
+        for (let n = -width / 2; n <= width / 2; n += 4) rail(n, 0.54, 1.08, 0.29, 0.25, 0x654656);
+      }
+    }
+    for (const s of [-1, 1])
+      for (const z of [-191, -169, -139, -108, -79, -35]) {
+        flagpole(-BLOCK / 2 + s * 7.4, z, s < 0 ? Math.PI + 0.18 : -0.18);
+      }
+  }
+
+  function populate(i, j) {
+    for (const mesh of batches.values()) mesh.count = 0;
+    buildings.length = 0;
+    seed = 23589;
+    scenery();
+    for (let u = i - 8; u <= i + 8; u++)
+      for (let v = j - 8; v <= j + 8; v++) {
+        const r = (u - i) ** 2 + (v - j) ** 2;
+        if (r > 66) continue;
+        const key = u + 300 * v;
+        seed = Math.imul(key + 50000, 2654435761) >>> 0;
+        const tile = plan.tiles.get(key);
+        if (!tile) {
+          if ((Math.abs(u) < 11 && Math.abs(v) < 5) || r > 36) continue;
+          // Woodland in the empty green belts. Stay clear of the grid lines
+          // used for long connecting roads and of the added river channel.
+          for (let t = 0; t < 4; t++) {
+            const x = u * BLOCK + (random() - 0.5) * 72,
+              z = v * BLOCK + (random() - 0.5) * 72;
+            if (plan.water.some((a) => Math.abs(x - a.x) < a.w / 2 + 3 && Math.abs(z - a.z) < a.d / 2 + 3))
+              continue;
+            tree(x, z, t === 2 ? 2 : 0, 0.7 + random() * 0.85);
+          }
+          continue;
+        }
+        for (const b of tile.buildings) building(b, r <= 9);
+        if (r > 16 || key === 0) continue;
+        for (const { x, z, type, height, roof, color, angle } of tile.props) {
+          if (type === 4) {
+            if (roof >= 10 && roof < 13) bush(x, z, r < 5);
+            else
+              tree(
+                x,
+                z,
+                roof < 7 ? 0 : roof >= 13 ? 1 : 2,
+                THREE.MathUtils.clamp(height / 8, 0.75, 1.7),
+                color,
+              );
+          } else if (type === 5) flagpole(x, z, angle, Math.min(17, height));
+          else if (type === 6) trafficLight(x, z, roof * turn);
+          else if (type === 7) {
+            box(x, 2.45, z, 0.12, 4.9, 0.12, 0x69586b);
+            box(x, 4.96, z, 0.8, 0.33, 0.55, 0xfbd998);
+          } else {
+            box(x, 4.2, z, 0.21, 8.4, 0.21, 0x684339);
+            box(x, 8.15, z, 2.4, 0.14, 0.17, 0x734233);
+          }
+        }
+      }
+    for (const mesh of batches.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+    }
+    updateFacades(buildings);
+  }
+  let current = -Infinity;
+  function updateDistrict(position) {
+    landscape.position.set(position.x, 0, position.z);
+    const i = Math.round(position.x / BLOCK),
+      j = Math.round(position.z / BLOCK);
+    const key = i + 300 * j;
+    if (key === current) return;
+    current = key;
+    updateLocalColliders(i, j);
+    populate(i, j);
+  }
+
+  return {
+    tower,
+    stadium,
+    museum,
+    plan,
+    nearby,
+    updateShadows,
+    updateDistrict,
+    buildingCount: plan.buildingCount,
+  };
+}
+
+// The street texture already includes static shadows. Only the moving objects need these.
+function createContactShadows(group, stadium) {
+  const texture = art(64, 64, (ctx) => {
+    const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(15, 6, 31, .8)');
+    gradient.addColorStop(0.48, 'rgba(15, 6, 31, .58)');
+    gradient.addColorStop(1, 'rgba(15, 6, 31, 0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 64, 64);
+  });
+  function make(width, length) {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+    );
+    group.add(mesh);
+    return mesh;
+  }
+  const feet = make(2.8, 1.75);
+  const wheels = make(6.4, 12);
+  function track(mesh, root) {
+    const { x, z } = root.position;
+    const field = Math.abs(x - stadium.x) < 42 && Math.abs(z - stadium.z) < 32;
+    mesh.position.set(x, field ? 0.18 : x * x + z * z < 1764 ? 0.32 : 0.025, z);
+    mesh.rotation.y = root.rotation.y;
+  }
+  return (player, vehicle) => {
+    feet.visible = !vehicle.occupied && !player.groundedY;
+    feet.material.opacity = 1 / (1 + player.jumpY);
+    track(feet, player.root);
+    wheels.visible = vehicle.loaded;
+    track(wheels, vehicle.root);
+  };
+}

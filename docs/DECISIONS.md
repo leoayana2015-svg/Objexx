@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-12-29 — Import Yoyle City at build time and render it in Three.js
+
+The default `bb.png` mask and the seeded generation sections of [carykh’s sketch](https://github.com/carykh/yoyleCityWords/blob/b1e9a8f714c23cb143880a430543bf627146731e/yoyleCityWords.pde) run under Processing core 2.2.1. The importer converts the necessary Processing types and casts to Java, skips blank placeholders and excludes the legacy OpenGL drawing loop. It checks the source archive, runtime and output record checksums. JDK 17 and a network connection are needed for the first import. Keep the runtime, source cache, layout and texture pack out of Git.
+
+The YC02 file has an eight-byte header and 278,806 fixed-size records of 30 bytes each. It contains 63,998 ordinary buildings. The counts in the supplied wiki notes describe another result. The game reads the actual records, uses a uniform 104-unit block, gives each driving lane 6.3 units for a 4.6-unit-wide van and instantiates only nearby districts. Each face uses its own columns, floors, brightness, spacing, wall and roof colors. The shader uses the original word images and preserves their proportions. The bakery and hotel have dedicated signs. The sketch draws its windows procedurally. Our port also uses the sketch’s window PNG for subtle frames.
+
+The released sketch disables river noise and the stadium drawing call. The game adds a river through an open part of the plan, aligned to eight of the sketch’s 55 connecting spans. Three additional road runs link the street networks. The landmarks, walkable terrain, foliage sampling, camera, interactions and routing are specific to Objexx. The street map and collisions share the same layout. The relay uses separate bounds for each place so both cities can grow independently of the neighborhood.
+
 ## 2026-08-25 — Isolate remote testing behind a private-preview target
 
 **Decision:** Do not harden or expose the Vite development server. Build a separate approved-assets-only target and serve it from loopback behind an HTTPS access gate. Disable the prototype account API and social pages, use temporary guest multiplayer identities, and require exact-origin authenticated WebSockets.

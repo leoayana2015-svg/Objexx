@@ -1,0 +1,487 @@
+import './yoyle-guide.css';
+
+const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+function distanceLabel(distance, block) {
+  const count = Math.round(distance / block * 10) / 10;
+  return count < 0.1 ? 'Here' : `${count} ${count === 1 ? 'block' : 'blocks'}`;
+}
+
+// Index the individual buildings once, without duplicating their geometry.
+// At city scale we draw the entire plan, at street scale just nearby cells.
+function footprintIndex(buildings, cell) {
+  const tiles = new Map();
+  let pad = 0;
+  for (const b of buildings) {
+    const key = Math.floor(b.x / cell) + ',' + Math.floor(b.z / cell);
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key).push(b);
+    pad = Math.max(pad, b.w / 2, b.d / 2);
+  }
+  return (l, t, r, b, draw) => {
+    const west = Math.floor((l - pad) / cell);
+    const east = Math.floor((r + pad) / cell);
+    const north = Math.floor((t - pad) / cell);
+    const south = Math.floor((b + pad) / cell);
+    if ((east - west + 1) * (south - north + 1) > tiles.size) {
+      buildings.forEach(draw);
+      return;
+    }
+    for (let x = west; x <= east; x++) {
+      for (let z = north; z <= south; z++) tiles.get(x + ',' + z)?.forEach(draw);
+    }
+  };
+}
+
+function drawStreets(ctx, plan, footprints, view) {
+  const { x, z, scale, w, h } = view;
+  const { bounds, block, water, parks, roads } = plan;
+  const l = x - w / scale / 2;
+  const r = x + w / scale / 2;
+  const t = z - h / scale / 2;
+  const b = z + h / scale / 2;
+  const detail = scale * block;
+  const visible = item => item.x + item.w / 2 >= l && item.x - item.w / 2 <= r &&
+    item.z + item.d / 2 >= t && item.z - item.d / 2 <= b;
+
+  ctx.fillStyle = '#d5e2c5';
+  ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.translate(-l, -t);
+  ctx.fillStyle = '#f3eedc';
+  ctx.fillRect(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
+
+  for (const p of parks) {
+    if (!visible(p)) continue;
+    ctx.fillStyle = '#afd49a';
+    ctx.fillRect(p.x - p.w / 2, p.z - p.d / 2, p.w, p.d);
+    if (p.pool) {
+      ctx.fillStyle = '#83cbe6';
+      ctx.fillRect(p.x - p.w / 2, p.z - p.d / 2, p.w, p.d);
+    }
+  }
+  ctx.fillStyle = '#85cbe8';
+  for (const item of water) {
+    if (visible(item)) ctx.fillRect(item.x - item.w / 2, item.z - item.d / 2, item.w, item.d);
+  }
+
+  // The yellow avenues use the same centerlines as the intersections and bridges.
+  const streets = new Path2D();
+  const avenues = new Path2D();
+  for (const road of roads) {
+    const { x1, z1, x2, z2 } = road;
+    if (Math.max(x1, x2) < l - 8 || Math.min(x1, x2) > r + 8 ||
+        Math.max(z1, z2) < t - 8 || Math.min(z1, z2) > b + 8) continue;
+    const axis = x1 === x2 ? x1 : z1;
+    const major = Math.abs((axis + block / 2) % (block * 5)) < 0.01;
+    if (!major && detail < 7) continue;
+    const path = major ? avenues : streets;
+    path.moveTo(x1, z1);
+    path.lineTo(x2, z2);
+  }
+  function stroke(path, width, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke(path);
+  }
+  ctx.lineCap = 'round';
+  if (detail >= 16) {
+    stroke(streets, 15 + 1.4 / scale, '#c7bea9');
+    stroke(avenues, 16 + 1.8 / scale, '#c49653');
+  }
+  stroke(streets, Math.max(15, 1 / scale), '#fffef9');
+  stroke(avenues, Math.max(16, 1.15 / scale), '#ffcf6a');
+  if (detail > 110) {
+    ctx.setLineDash([3, 3]);
+    stroke(avenues, 1 / scale, '#fffef0');
+    stroke(streets, 1 / scale, '#c6beb2');
+    ctx.setLineDash([]);
+  }
+
+  ctx.strokeStyle = '#a39689';
+  ctx.lineWidth = 0.75 / scale;
+  footprints(l, t, r, b, item => {
+    if (!visible(item)) return;
+    const left = item.x - item.w / 2;
+    const top = item.z - item.d / 2;
+    if (detail > 26) {
+      ctx.fillStyle = '#6f573d2c';
+      ctx.fillRect(left + 1, top + 1.5, item.w, item.d);
+    }
+    ctx.fillStyle = item.height > 40 ? '#b29487' : item.height > 20 ? '#c6ad9a' : '#d6c6b3';
+    ctx.fillRect(left, top, item.w, item.d);
+    if (detail >= 44) ctx.strokeRect(left, top, item.w, item.d);
+  });
+  ctx.restore();
+}
+
+function traceRoute(ctx, route, point) {
+  if (route.length < 2) return;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const [x, z] of route) ctx.lineTo(...point(x, z));
+  for (const [width, color] of [[9, '#fffef4'], [6, '#104fba'], [3, '#529bff']]) {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+}
+
+// Numbered labels move only as far as needed when two landmarks share a block.
+// The underlying positions and route endpoints stay in world coordinates.
+function drawPins(ctx, view, stops, selected, player, point) {
+  const { w, h } = view;
+  const [px, py] = point(player.x, player.z);
+  const occupied = [[px - 16, py - 16, 32, 32], [w - 51, 0, 51, 64], [0, h - 31, 132, 31]];
+  const hits = [];
+  const room = (x, y, width, height) => x > 1 && y > 1 && x + width < w && y + height < h &&
+    occupied.every(([a, b, sw, sh]) => x >= a + sw || y >= b + sh || x + width <= a || y + height <= b);
+  const markers = stops.map((stop, i) => ({ ...stop, i }));
+  if (selected >= 0) markers.unshift(...markers.splice(selected, 1));
+  for (const stop of markers) {
+    if (stop.i === stops.length - 1 && player.driving) continue;
+    const [u, v] = point(stop.x, stop.z);
+    if (u < 0 || v < 0 || u > w || v > h) continue;
+    const offset = [[0, 0], [0, -30], [30, 0], [-30, 0], [0, 30], [-25, -24], [25, -24], [-25, 24], [25, 24]]
+      .find(([a, b]) => room(u + a - 12, v + b - 12, 24, 24));
+    if (!offset) continue;
+    const x = u + offset[0];
+    const y = v + offset[1];
+    const color = stop.i === selected ? '#be351e' : '#314c69';
+    if (offset[0] || offset[1]) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(u, v);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, 10.4, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(stop.i + 1, x, y + 4.4);
+    occupied.push([x - 12, y - 12, 24, 24]);
+    hits.push({ ...stop, x, y });
+  }
+  ctx.textAlign = 'left';
+  ctx.lineJoin = 'round';
+  ctx.font = 'bold 13px Arial, sans-serif';
+  for (const pin of hits) {
+    const width = ctx.measureText(pin.name).width + 6;
+    const candidates = [[15, -10], [-width - 15, -10], [-width / 2, -32], [-width / 2, 13]];
+    const offset = candidates.find(([dx, dy]) => room(pin.x + dx, pin.y + dy, width, 20));
+    if (!offset) continue;
+    const x = pin.x + offset[0];
+    const y = pin.y + offset[1];
+    occupied.push([x, y, width, 20]);
+    pin.label = [x, y, width];
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#fffef7';
+    ctx.strokeText(pin.name, x + 3, y + 14);
+    ctx.fillStyle = pin.i === selected ? '#a42916' : '#223a54';
+    ctx.fillText(pin.name, x + 3, y + 14);
+  }
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(-player.yaw);
+  ctx.fillStyle = '#206dd32c';
+  ctx.beginPath();
+  ctx.arc(0, 0, 20, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, -16);
+  ctx.lineTo(11, 11);
+  ctx.lineTo(0, 6);
+  ctx.lineTo(-11, 11);
+  ctx.closePath();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.fillStyle = '#0060df';
+  ctx.fill();
+  ctx.restore();
+  return hits;
+}
+
+function drawScale(ctx, view, block) {
+  const length = view.scale * block;
+  const units = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100].filter(n => n * length <= 102).at(-1) || 0.25;
+  const w = length * units;
+  ctx.save();
+  ctx.translate(15, view.h - 12);
+  ctx.fillStyle = '#ffffffdf';
+  ctx.fillRect(-6, -20, Math.max(w + 12, 75), 26);
+  ctx.beginPath();
+  ctx.moveTo(0, -6);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(w, 0);
+  ctx.lineTo(w, -6);
+  ctx.strokeStyle = '#253744';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#253744';
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.fillText(units + (units === 1 ? ' block' : ' blocks'), 0, -8);
+  ctx.restore();
+}
+
+export function createYoyleGuide(plan) {
+  const { bounds, block } = plan;
+  const stops = plan.stops.map(stop => ({ ...stop }));
+  const footprints = footprintIndex(plan.buildings, block * 8);
+  const host = document.createElement('div');
+  host.className = 'yg-host';
+  host.hidden = true;
+  host.innerHTML = `
+    <button type="button" class="yg-button" aria-controls="yg-guide" aria-expanded="false">Map [V]</button>
+    <div class="yg-overlay" id="yg-guide" role="dialog" aria-label="Yoyle City street map" hidden>
+      <section class="yg-sheet">
+        <header class="game-menu-header">
+          <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">
+            <path d="M1 4L7 1L15 4L21 1V16L15 19L7 16L1 19Z" fill="#fff7c9" stroke="#163c6f"/>
+            <path d="M7 1L15 4V19L7 16Z" fill="#a3cba2"/><path d="M2 14L7 7L14 11L20 6" fill="none" stroke="#ce5937" stroke-width="2"/>
+          </svg>
+          <h2>Yoyle City Street Map</h2>
+          <button class="yg-close menu-small-button" type="button">Close</button>
+        </header>
+        <nav class="yg-tools" aria-label="Map controls">
+          <button type="button" data-zoom="-1" aria-label="Zoom out">−</button>
+          <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
+          <button type="button" data-view="player">My location</button>
+          <button type="button" data-view="city">Whole city</button>
+          <span>Drag to pan · Scroll to zoom</span>
+        </nav>
+        <div class="yg-content">
+          <div class="yg-viewport">
+            <canvas class="yg-map" aria-label="North-up street map of Yoyle City"></canvas>
+            <svg class="yg-north" viewBox="0 0 36 52" aria-hidden="true">
+              <text x="18" y="13" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e3141">N</text>
+              <path d="M18 17L29 46L18 39L7 46Z" stroke="#1e3141" stroke-width="1.5" fill="#f6fafc"/>
+              <path d="M18 17L18 39L7 46Z" fill="#b33123" stroke="#1e3141"/>
+            </svg>
+          </div>
+          <aside class="yg-index">
+            <h3>Directions</h3>
+            <div class="yg-status" role="status"></div>
+            <div class="yg-stops"></div>
+            <div class="yg-key">
+              <span><i class="yg-you"></i>You</span><span><i class="yg-route"></i>Route</span>
+              <span><i class="yg-house"></i>Building</span><span><i class="yg-avenue"></i>Avenue</span>
+              <span><i class="yg-park"></i>Park</span><span><i class="yg-water"></i>Water</span>
+            </div>
+          </aside>
+        </div>
+        <footer><span>Original Processing sketch by carykh</span><span class="yg-coords"></span></footer>
+      </section>
+    </div>`;
+  document.body.append(host);
+  const find = selector => host.querySelector(selector);
+  const canvas = find('.yg-map');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const overlay = find('.yg-overlay');
+  const button = find('.yg-button');
+  const status = find('.yg-status');
+  const entries = stops.map(({ name }, index) => {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.dataset.stop = index;
+    element.setAttribute('aria-pressed', 'false');
+    element.innerHTML = `<b>${index + 1}</b><span></span>`;
+    element.querySelector('span').textContent = name;
+    find('.yg-stops').append(element);
+    return element;
+  });
+
+  const view = { x: 0, z: 0, w: 0, h: 0, scale: 0 };
+  const player = { x: 0, z: 0, yaw: 0, driving: false };
+  let selected = -1;
+  let route = [];
+  let hits = [];
+  let dirty = false;
+  const minScale = () => Math.min((view.w - 30) / (bounds.maxX - bounds.minX), (view.h - 30) / (bounds.maxZ - bounds.minZ));
+  const localScale = () => Math.max(minScale(), Math.min(view.w / 7, view.h / 8) / block);
+  const point = (x, z) => [view.w / 2 + (x - view.x) * view.scale, view.h / 2 + (z - view.z) * view.scale];
+
+  function render() {
+    dirty = false;
+    if (overlay.hidden) return;
+    view.x = clamp(view.x, bounds.minX, bounds.maxX);
+    view.z = clamp(view.z, bounds.minZ, bounds.maxZ);
+    ctx.setTransform(canvas.width / view.w, 0, 0, canvas.height / view.h, 0, 0);
+    drawStreets(ctx, plan, footprints, view);
+    traceRoute(ctx, route, point);
+    hits = drawPins(ctx, view, stops, selected, player, point);
+    drawScale(ctx, view, block);
+    find('[data-zoom="-1"]').disabled = view.scale <= minScale();
+    find('[data-zoom="1"]').disabled = view.scale >= 6;
+  }
+  function invalidate() {
+    if (!dirty && !overlay.hidden) {
+      dirty = true;
+      requestAnimationFrame(render);
+    }
+  }
+  function center(city = false) {
+    view.x = city ? (bounds.minX + bounds.maxX) / 2 : player.x;
+    view.z = city ? (bounds.minZ + bounds.maxZ) / 2 : player.z;
+    view.scale = city ? minScale() : localScale();
+    invalidate();
+  }
+  function zoom(factor, dx = 0, dy = 0) {
+    const next = clamp(view.scale * factor, minScale(), 6);
+    view.x += dx * (1 / view.scale - 1 / next);
+    view.z += dy * (1 / view.scale - 1 / next);
+    view.scale = next;
+    invalidate();
+  }
+  function resize() {
+    if (overlay.hidden) return;
+    const ratio = Math.min(window.devicePixelRatio, 2);
+    view.w = canvas.clientWidth;
+    view.h = canvas.clientHeight;
+    canvas.width = Math.round(view.w * ratio);
+    canvas.height = Math.round(view.h * ratio);
+    view.scale = Math.max(view.scale, minScale());
+    invalidate();
+  }
+  new ResizeObserver(resize).observe(canvas);
+
+  function directions(fit = false) {
+    const target = stops[selected];
+    route = [];
+    if (target) {
+      const dx = target.x - player.x;
+      const dz = target.z - player.z;
+      route = plan.route(player.x, player.z, target.x, target.z) || [];
+      const heading = directionsLabel(dx, dz);
+      const length = route.reduce((total, [x, z], i) => i === 0 ? 0 :
+        total + Math.hypot(x - route[i - 1][0], z - route[i - 1][1]), 0);
+      status.textContent = Math.hypot(dx, dz) < 5 ? 'You are here.' :
+        route.length > 1 ? `${heading} · ${distanceLabel(length, block)} by road` : 'No street route found.';
+      if (fit) {
+        const xs = [player.x, target.x, ...route.map(p => p[0])];
+        const zs = [player.z, target.z, ...route.map(p => p[1])];
+        view.x = (Math.min(...xs) + Math.max(...xs)) / 2;
+        view.z = (Math.min(...zs) + Math.max(...zs)) / 2;
+        view.scale = clamp(Math.min((view.w - 96) / (Math.max(...xs) - Math.min(...xs)),
+          (view.h - 96) / (Math.max(...zs) - Math.min(...zs))), minScale(), 3.3);
+      }
+    } else {
+      status.textContent = 'Choose a destination to show the route.';
+    }
+    invalidate();
+  }
+
+  function select(i) {
+    selected = selected === i ? -1 : i;
+    entries.forEach((entry, n) => entry.setAttribute('aria-pressed', String(n === selected)));
+    if (selected < 0) center();
+    directions(true);
+  }
+  function setOpen(open) {
+    overlay.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) {
+      find('.yg-coords').textContent = `X ${Math.round(player.x)}   Z ${Math.round(player.z)}`;
+      resize();
+      center();
+      directions(selected >= 0);
+      find('.yg-close').focus({ preventScroll: true });
+    } else if (host.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+  function toggle() {
+    if (!host.hidden) setOpen(overlay.hidden);
+  }
+  function setVisible(visible) {
+    const hidden = !visible;
+    if (hidden && !overlay.hidden) setOpen(false);
+    if (host.hidden !== hidden) host.hidden = hidden;
+  }
+  function update(position, yaw, driving, van) {
+    const last = stops.at(-1);
+    const moved = player.x !== position.x || player.z !== position.z || player.driving !== driving ||
+      (van && (last.x !== van.x || last.z !== van.z));
+    const changed = moved || player.yaw !== yaw;
+    if (!changed) return;
+    player.x = position.x;
+    player.z = position.z;
+    player.yaw = yaw;
+    player.driving = driving;
+    if (van) {
+      last.x = van.x;
+      last.z = van.z;
+    }
+    if (overlay.hidden) return;
+    find('.yg-coords').textContent = `X ${Math.round(player.x)}   Z ${Math.round(player.z)}`;
+    if (moved && selected >= 0) directions();
+    invalidate();
+  }
+  button.addEventListener('click', toggle);
+  find('.yg-close').addEventListener('click', toggle);
+  overlay.addEventListener('click', event => {
+    if (event.target === overlay) return setOpen(false);
+    const control = event.target.closest('button');
+    if (!control) return;
+    const { stop, view: target, zoom: delta } = control.dataset;
+    if (stop !== undefined) select(Number(stop));
+    if (target) center(target === 'city');
+    if (delta) zoom(1.6 ** Number(delta));
+  });
+  function hit(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    return hits.find(pin => Math.hypot(pin.x - x, pin.y - y) < 14 ||
+      (pin.label && x >= pin.label[0] && x <= pin.label[0] + pin.label[2] && y >= pin.label[1] && y <= pin.label[1] + 20));
+  }
+  let drag = null;
+  canvas.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    drag = { x: event.clientX, y: event.clientY, cx: view.x, cz: view.z, moved: false };
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!drag || !event.isPrimary) {
+      canvas.classList.toggle('yg-hit', Boolean(hit(event)));
+      return;
+    }
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    view.x = drag.cx - dx / view.scale;
+    view.z = drag.cz - dy / view.scale;
+    invalidate();
+  });
+  canvas.addEventListener('pointerup', event => {
+    if (!drag || !event.isPrimary) return;
+    const pin = !drag.moved && hit(event);
+    if (pin) select(pin.i);
+    drag = null;
+  });
+  canvas.addEventListener('lostpointercapture', () => { drag = null; });
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    zoom(Math.exp(-clamp(event.deltaY, -200, 200) * 0.003),
+      event.clientX - rect.left - view.w / 2, event.clientY - rect.top - view.h / 2);
+  }, { passive: false });
+  return { update, setVisible, toggle, isOpen: () => !overlay.hidden };
+}
+
+function directionsLabel(dx, dz) {
+  return directions[(Math.round(Math.atan2(dx, -dz) * 4 / Math.PI) + 8) % 8];
+}
