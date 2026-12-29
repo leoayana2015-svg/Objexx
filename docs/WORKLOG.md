@@ -2,6 +2,11 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Keep the developer note visible to guests
+
+- **Changed** the private preview to insert its guest notice above the Dev Note so friends get the same story clue. The access gate and account restrictions are unchanged.
+- **Verified** both notices, hidden account controls, 3D character loading and a multiplayer connection in an isolated Chromium session. Both builds and all 11 tests passed with the existing bundle size warning.
+
 ## 2026-12-29 — Give the developer note a quieter clue
 
 - **Changed** the home announcement to a routine bug report about counting the green-roof house twice. Only the text changed. The actual player count and encounter are untouched.

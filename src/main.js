@@ -3107,12 +3107,14 @@ function initializePrivatePreview() {
 
   const announcement = document.querySelector('.home-announcement');
   if (announcement) {
-    announcement.replaceChildren();
+    const notice = document.createElement('div');
+    notice.className = 'home-announcement';
     const title = document.createElement('strong');
     const detail = document.createElement('span');
     title.textContent = 'PRIVATE PREVIEW';
     detail.textContent = 'Accounts and social pages are disabled. Multiplayer uses temporary guest names.';
-    announcement.append(title, detail);
+    notice.append(title, detail);
+    announcement.before(notice);
   }
 }
 
