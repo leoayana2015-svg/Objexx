@@ -8,6 +8,13 @@ const profiles = {
   marker: { scale: .648, base: .58, seat: 1.61, z: 1.59, shoulder: [.35, 1.16, .18], hips: .24, reach: .54 },
   liy: { scale: .65, base: .74, seat: 1.48, z: 1.56, shoulder: [.87, 1.45, .16], hips: .36, reach: .73 },
 };
+// The walk-in cabin uses full-size avatars. Account for the tilt and the
+// switch plate so each body rests just above the .96-high seat cushion.
+const cabinProfiles = {
+  pen: { scale: 1, seat: .972, z: .26, reach: 1.08, back: .38 },
+  marker: { scale: 1, seat: .99, z: .26, reach: 1.04, back: .54 },
+  liy: { scale: .93, seat: 1.004, z: .39, reach: 1.08, back: .68 },
+};
 const up = new THREE.Vector3(0, 1, 0);
 const span = new THREE.Vector3();
 
@@ -81,13 +88,14 @@ export function createDriverRig({ model, cabin, driverSeat }) {
   );
   const back = new THREE.Mesh(new RoundedBoxGeometry(1.04, 1.13, 1, 3, .13), cushion.material);
   back.rotation.x = -.055;
-  return createSeatedRig(cabin, wheel, radius, { driverSeat, cushion, back });
+  return createSeatedRig(cabin, wheel, radius, { exterior: { driverSeat, cushion, back } });
 }
 
 // The walkable interior has a larger wheel and its own seat dimensions.
 // Both views use the same hands, shoes and elbow solver. All joint positions
 // are expressed in the wheel parent's frame, with the driver facing +Z.
-export function createSeatedRig(cabin, wheel, radius, exterior) {
+export function createSeatedRig(cabin, wheel, radius, { exterior, backrest } = {}) {
+  const emptyBack = backrest?.position.z;
   const limbs = new THREE.Group();
   limbs.visible = false;
   cabin.add(limbs);
@@ -145,6 +153,7 @@ export function createSeatedRig(cabin, wheel, radius, exterior) {
     seated.leftArm.visible = seated.rightArm.visible = true;
     seated.leftLeg.visible = seated.rightLeg.visible = true;
     limbs.visible = false;
+    if (backrest) backrest.position.z = emptyBack;
     seated = null;
   }
 
@@ -155,10 +164,9 @@ export function createSeatedRig(cabin, wheel, radius, exterior) {
     limbs.visible = true;
     const profile = profiles[characterId];
     const { base, shoulder, hips } = profile;
-    const scale = exterior ? profile.scale : characterId === 'liy' ? .93 : 1;
-    const y = exterior ? profile.seat : 1.31;
-    const z = exterior ? profile.z : characterId === 'liy' ? .39 : .26;
-    reach = exterior ? profile.reach : characterId === 'liy' ? 1.08 : 1.04;
+    const fit = exterior ? profile : cabinProfiles[characterId];
+    const { scale, seat: y, z } = fit;
+    reach = fit.reach;
     // The light switch plate is slightly asymmetric and the roof tapers
     // over the door. Keep the top outside corner clear of the side window.
     const x = wheel.position.x - (exterior && characterId === 'liy' ? .056 : 0);
@@ -174,6 +182,10 @@ export function createSeatedRig(cabin, wheel, radius, exterior) {
       const front = characterId === 'pen' ? 1.43 : characterId === 'marker' ? 1.27 : 1.02;
       back.scale.z = front - .8;
       back.position.set(wheel.position.x, 2, front - back.scale.z / 2);
+    } else if (backrest) {
+      // Allow for the tilted torso and the wider switch plate. The back
+      // moves behind the driver while the hands and pedals stay fixed.
+      backrest.position.z = -fit.back;
     }
     if (parts.waveHelper) parts.waveHelper.visible = false;
     for (const limb of sides) {

@@ -12,48 +12,8 @@ import { createFleet } from './yoyle-vans.js';
 import { createPoolWater } from './pool-water.js';
 import { createYoyleStreets } from './yoyle-streets.js';
 import { BLOCK, ROAD_WIDTH, readYoylePlan } from './yoyle-plan.js';
-
-const bushSize = { width: 2.6, height: 1.95, depth: 2.4 };
-
-function isYoyleBush(type, roof) {
-  return type === 4 && roof >= 10 && roof < 13;
-}
-
-const treeScale = height => THREE.MathUtils.clamp(height / 8, 0.75, 1.7);
-
-// Keep the head, light and overhead crossbar out of the driving footprint.
-// These are the actual shafts, shared by the instanced meshes and collisions.
-const postStyles = {
-  6: { width: .17, height: 4.9, color: 0x3c3946 },
-  7: { width: .12, height: 4.9, color: 0x69586b },
-  8: { width: .21, height: 8.4, color: 0x684339 },
-};
-
-export function streetPosts(key, tile, hotel) {
-  const posts = [];
-  if (key === 0) return posts; // Open tower plaza.
-  for (const { x, z, type, roof } of tile.props) {
-    const style = postStyles[type];
-    if (!style) continue;
-    // The hotel sign and entrance replace a telephone pole in the sketch.
-    if (type === 8 && Math.abs(z - hotel.z) < hotel.d / 2 && Math.abs(x - hotel.x) < hotel.w / 2 + 3) continue;
-    const half = style.width / 2;
-    const inside = b => Math.abs(x - b.x) < b.w / 2 + half && Math.abs(z - b.z) < b.d / 2 + half;
-    if (tile.buildings.some(inside) || tile.pools.some(inside)) continue;
-    // A post inside a tree trunk or berry bush would stop a van through
-    // the foliage before the tree could fall or the bush could flatten.
-    if (tile.props.some(p => {
-      if (p.type !== 4) return false;
-      const radius = isYoyleBush(p.type, p.roof) ? bushSize.width / 2 : .18 * treeScale(p.height);
-      return Math.abs(x - p.x) < half + radius && Math.abs(z - p.z) < half + radius;
-    })) continue;
-    // Leave a walkable gap between adjoining posts and flag bases.
-    const crowded = b => Math.abs(x - b.x) < 1.1 + b.halfX + half && Math.abs(z - b.z) < 1.1 + b.halfZ + half;
-    if (tile.flags.some(crowded) || posts.some(crowded)) continue;
-    posts.push({ x, z, type, roof, height: style.height, halfX: half, halfZ: half, rotation: 0 });
-  }
-  return posts;
-}
+import { bushSize, isYoyleBush, treeScale, postSides, postStyles } from './yoyle-posts.js';
+export { streetPosts } from './yoyle-posts.js';
 
 export function createYoyleCity(group, data, images) {
   const plan = readYoylePlan(data);
@@ -70,7 +30,7 @@ export function createYoyleCity(group, data, images) {
   const updateShadows = createContactShadows(group, plan.stadium);
   const colliders = [...bakery.colliders, ...tower.colliders, ...stadium.colliders, ...museum.colliders];
   for (const { x, z, w, d } of plan.banks)
-    colliders.push({ x, z, halfX: w / 2, halfZ: d / 2, height: 0, rotation: 0 });
+    colliders.push({ x, z, halfX: w / 2, halfZ: d / 2, height: 0, rotation: 0, river: true });
   colliders.push({ ...plan.fountain, halfX: 5.6, halfZ: 5.6, height: 1, rotation: 0 });
   // Keep a local collision list independent of render detail. The van and the
   // camera can reach neighbouring blocks even when standing outside a city lot.
@@ -83,7 +43,6 @@ export function createYoyleCity(group, data, images) {
       halfZ: d / 2,
       rotation: 0,
     }));
-    tile.posts = streetPosts(key, tile, plan.hotel);
     tile.solids.push(...tile.flags, ...tile.posts);
     if (tile.plaza) tile.solids.push(...tile.plaza.objects);
     // The tower plaza omits its street props. Elsewhere a bush stays solid
@@ -265,12 +224,13 @@ export function createYoyleCity(group, data, images) {
     instance(cloth, flag, x, h - length * .345, z, length, length * .625, sway, 0xffffff, angle);
   }
 
-  function trafficLight(x, z, angle) {
+  function trafficLight(x, z, angle, near) {
     const dx = Math.sin(angle),
       dz = Math.cos(angle);
     box(x, 4.85, z, 0.85, 2, 0.63, 0x45364b, angle);
     box(x + dx * 0.34, 4.85, z + dz * 0.34, 0.75, 1.87, 0.1, 0x242131, angle);
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; i < 3; i++) {
+      if (near) box(x + dx * .5, 5.64 - i * .56, z + dz * .5, .55, .075, .31, 0x332c3d, angle);
       instance(
         globe,
         i === 0 ? paint : mat,
@@ -283,6 +243,27 @@ export function createYoyleCity(group, data, images) {
         [0xf94838, 0x705744, 0x27594b][i],
         angle,
       );
+    }
+  }
+
+  function streetPost({ x, z, type, roof, height, halfX }, near) {
+    const [u, v] = postSides[roof];
+    const angle = Math.atan2(u, v);
+    box(x, height / 2, z, halfX * 2, height, halfX * 2, postStyles[type].color);
+    if (type === 6) {
+      // Face approaching drivers, parallel to this curb.
+      trafficLight(x, z, angle + turn, near);
+    } else if (type === 7) {
+      // A raked arm carries the shade and a warm diffuser over the sidewalk.
+      box(x + u*.54, 5, z + v*.54, .145, .12, 1.21, 0x594e61, angle, 0, -.34);
+      box(x + u*1.32, 5.2, z + v*1.32, .66, .16, .92, 0x473f50, angle);
+      instance(cube, paint, x + u*1.32, 5.05, z + v*1.32, .55, .16, .72, 0xffe4a7, angle);
+    } else {
+      box(x, 8.15, z, 2.4, .14, .17, 0x734233, angle);
+      if (near) for (const offset of [-1, -.43, .43, 1]) {
+        box(x + v*offset, 8.35, z - u*offset, .17, .28, .17, 0xb2cbc3);
+      }
+    }
   }
 
   // Follow the sketch's nine roof families, including both ridge directions,
@@ -384,12 +365,7 @@ export function createYoyleCity(group, data, images) {
         for (const b of tile.buildings) building(b, r <= 9);
         if (r > 16) continue;
         for (const pole of tile.flags) flagpole(pole);
-        for (const { x, z, type, roof, height, halfX } of tile.posts) {
-          box(x, height / 2, z, halfX * 2, height, halfX * 2, postStyles[type].color);
-          if (type === 6) trafficLight(x, z, roof * turn);
-          else if (type === 7) box(x, 4.96, z, 0.8, 0.33, 0.55, 0xfbd998);
-          else box(x, 8.15, z, 2.4, 0.14, 0.17, 0x734233);
-        }
+        for (const post of tile.posts) streetPost(post, r < 5);
         if (key === 0) continue;
         for (const prop of tile.props) {
           const { x, z, type, height, roof, color } = prop;
@@ -435,6 +411,7 @@ export function createYoyleCity(group, data, images) {
     plan,
     nearby,
     water,
+    river: updatePoolDetails.river,
     bakeryCameraBox: { x: plan.bakery.x, z: plan.bakery.z, height: plan.bakery.height,
       halfX: plan.bakery.w / 2, halfZ: plan.bakery.d / 2 },
     fleet,
@@ -527,7 +504,7 @@ function createContactShadows(group, stadium) {
     feet.visible = !vehicle.occupied && !player.groundedY && !player.swim;
     feet.material.opacity = 1 / (1 + player.jumpY);
     track(feet, player.root);
-    wheels.visible = vehicle.loaded && !vehicle.sinking;
+    wheels.visible = vehicle.loaded && !vehicle.sinking && !vehicle.floating;
     wheels.scale.z = vehicle.collisionHalfLength / 4.55;
     track(wheels, vehicle.root);
   };

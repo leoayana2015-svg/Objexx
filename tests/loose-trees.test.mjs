@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createTreeField, releaseInstances } from '../src/loose-trees.js';
+import { createTreeBonk, createTreeField, releaseInstances, resolveTreeWalker } from '../src/loose-trees.js';
 import { vanContact } from '../src/supervan.js';
 
 const bounds = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 
-function setup() {
+function setup(dimensions = [.24, 5.65, 2.8]) {
   const boxes = [];
   const trees = createTreeField(boxes, 'city');
   const scene = new THREE.Group(), model = new THREE.Group();
@@ -14,7 +14,7 @@ function setup() {
   const van = { occupied: true, speed: 28, heading: 0, root: new THREE.Group(),
     collisionHalfWidth: 2.3, collisionHalfLength: 4.55 };
   const player = { velocity: new THREE.Vector3(), root: new THREE.Group() };
-  trees.plant(0, 0, .24, 5.65, 2.8, () => model);
+  trees.plant(0, 0, ...dimensions, () => model);
   const hit = () => boxes[0].tree(van, vanContact(van.root.position, van.heading, boxes[0]));
   const step = (frames = 1, fps = 60) => {
     for (let i = 0; i < frames; i++) trees.step(1 / fps, van, player, boxes, bounds);
@@ -92,4 +92,85 @@ test('releasing an instance preserves its city offset and color, leaving adjacen
     mesh.getMatrixAt(i, matrix);
     assert.equal(matrix.determinant(), i ? 0 : 1);
   }
+});
+
+test('bonks honor incoming speed and only repeat after the contact breaks', () => {
+  let time = 0;
+  const heard = [];
+  const hit = createTreeBonk(speed => heard.push(speed), () => time);
+  const a = {}, b = {};
+  hit(a, -4);
+  for (let i = 0; i < 30; i++) {
+    time += 33;
+    hit(a, 4);
+    hit(b, 4);
+  }
+  assert.deepEqual(heard, [4]);
+  time += 300;
+  hit(b, .1);
+  hit(a, 27);
+  assert.deepEqual(heard, [4, 27]);
+});
+
+test('a trunk blocks the whole switch plate from every direction but leaves stay passable', () => {
+  const { player } = setup();
+  for (const radius of [.135, .198, .39, .5]) {
+    const trunk = { x: 0, z: 0, halfX: radius, halfZ: radius };
+    for (const id of ['pen', 'marker', 'liy']) for (let i = 0; i < 24; i++) {
+      const yaw = Math.PI * i / 12;
+      const { root, velocity } = player;
+      player.characterId = id;
+      root.rotation.y = yaw;
+      const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      root.position.copy(forward).multiplyScalar(-2);
+      velocity.copy(forward).multiplyScalar(10.8);
+      resolveTreeWalker(trunk, player);
+      assert.ok(Math.abs(velocity.length() - 10.8) < 1e-6);
+      const hits = [];
+      for (let n = 0; n < 18; n++) {
+        root.position.addScaledVector(velocity, 1 / 30);
+        resolveTreeWalker(trunk, player, (_, speed) => hits.push(speed));
+        const overlap = id === 'liy'
+          ? vanContact(root.position, yaw, trunk, .94, .75)
+          : vanContact(root.position, 0, trunk, .48, .48);
+        assert.equal(overlap, undefined);
+      }
+      assert.ok(hits.length && hits[0] > 1);
+    }
+  }
+});
+
+test('mature pines, broad crowns and thick trunks stay solid at top speed', () => {
+  for (const dims of [[.306,6.54,4.16], [.295,8.2,3.96], [.46,3.45,1.7]]) {
+    const { van, boxes, trees, hit } = setup(dims);
+    van.root.position.z = -4.5;
+    van.speed = 42;
+    assert.equal(hit(), false);
+    assert.equal(boxes.length, 1);
+    assert.equal(trees.count, 0);
+    assert.equal(trees.gone(0,0), false);
+  }
+});
+
+test('the same hit and kick carry a sapling farther than a heavier loose tree', () => {
+  function travel(dims) {
+    const { van, player, hit, model, step } = setup(dims);
+    van.root.position.z = -4.5;
+    van.speed = 25;
+    assert.ok(hit());
+    const retained = van.speed;
+    van.speed = 0;
+    step(300);
+    const thrown = model.position.z;
+    van.occupied = false;
+    player.root.position.copy(model.position).setY(0);
+    player.root.position.x -= .6;
+    player.velocity.x = 5;
+    step(240);
+    return { retained, thrown, kicked: model.position.x };
+  }
+  const light = travel([.14, 3, 1.8]), heavy = travel([.3, 5.5, 3.6]);
+  assert.ok(light.retained > heavy.retained);
+  assert.ok(light.thrown > heavy.thrown);
+  assert.ok(heavy.kicked > 0 && light.kicked > heavy.kicked * 1.5);
 });

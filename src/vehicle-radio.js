@@ -1,4 +1,28 @@
-import './vehicle-radio.css';
+// Keep each song's playback position in its audio element. Only load songs
+// the player actually selects, and pause the previous one before switching.
+export function createWorldMusicPlayer(initialTrack, createAudio = url => new Audio(url)) {
+  const songs = new Map();
+  let current;
+
+  function select(track) {
+    let song = songs.get(track);
+    if (!song) {
+      song = createAudio(track);
+      song.loop = true;
+      song.preload = 'auto';
+      song.volume = 0.28;
+      songs.set(track, song);
+    }
+    if (current !== song) {
+      current?.pause();
+      current = song;
+    }
+    return current;
+  }
+
+  select(initialTrack);
+  return { select, get current() { return current; } };
+}
 
 // The radio selects music for the existing world player. The Yoyle track is
 // optional, so the preview and installs without it have a shorter playlist.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SUPERVAN_EYE_HEIGHT } from './van-doors.js';
 
 const up = new THREE.Vector3(0, 1, 0);
 
@@ -79,7 +80,7 @@ export function createLiveGlass() {
     street.position.copy(passenger.position).multiplyScalar(.4).applyQuaternion(street.quaternion);
     street.position.x += van.x;
     street.position.z += van.z;
-    street.position.y = 2.25 + .7 * (passenger.position.y - 2.12);
+    street.position.y = 2.25 + .7 * (passenger.position.y - SUPERVAN_EYE_HEIGHT);
     street.quaternion.multiply(passenger.quaternion);
     street.aspect = passenger.aspect;
     street.fov = passenger.fov;

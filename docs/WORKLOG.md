@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Improve cabin controls, street detail and water physics
+
+- Added an inside driving prompt, lower seats, clearer cabin views, lined rear doors, matching van lettering, per-song resume and a repeatable leg-powered recovery panel. Pen rests his arms at his sides. All three avatars use a two-handed sword grip.
+- Added short-van pitch and buoyancy, faster reverse for both vehicles, swimming through the river bend and under bridges, solid lane floats, weighted tree impacts and a local trunk sound. Restored and supplemented street posts to reach the requested totals.
+- Verified the normal and private builds and 137 automated tests. Chrome checks used isolated guests, local relay traffic, a simulated controller and software WebGL. Covered both cities, competing drivers, all seats and characters, swimming under eight spans, pool lanes, floating, sinking, driver loss and hard-brake outcomes.
+- The retained street placements share their collision records with the renderer. Recovery near the river preserves the existing relay distance check. Pink vans and the recovery animation stay local. The next useful check is a ride across several districts on physical devices.
+- Recorded the owner’s standing request to push verified project changes to GitHub. Local data and unapproved media stay excluded.
+
 ## 2026-12-29 — Share Supervan trips and improve Yoyle City travel
 
 - **Changed** both servers to share one Supervan per city. The driver sees the rider count. Passengers can walk, sit in five chairs, see the driver steer and watch the streets through the windows. A stop, disconnect, missed updates or pool crash now has a defined exit or recovery path.

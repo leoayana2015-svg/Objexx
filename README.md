@@ -23,14 +23,17 @@ Choose **Games** for either city. Objexx City has 36 blocks around the original 
 
 **Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. Walk around or use **F** / **X** near one of the five chairs to sit. Move, jump or press the same button to stand. The view through the windows follows the trip.
 
-Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. If the doors are blocked, the driver can pull forward. If the driver disconnects, the van parks. The smaller pink cabin still opens for a walk inside.
+Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. If the doors are blocked, the driver can pull forward. If the driver disconnects, the van parks. In either van, walk up the aisle to the steering wheel and use **F** / **X** to drive if the seat is vacant.
+
+**Leg-powered Recovery Center** — Step toward the Supervan’s right wall beside the colored switches. Press **F** / **X** to run a recovery for your character. Press again to cancel. You can repeat it while riding.
 
 In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Honk with **H** or press the **left stick**.
 
+- In the short pink van, sustained hard braking from very high speed on a straight road can lift the rear wheels and pitch you forward. Ease off early to bring them down. If the van comes to rest upside down, press **F** / **X** to right it.
 - Hold **Space** / **A** in a fast, sharp turn to drift. Release to regain traction. At low speed the same control stops the van.
-- Change songs with **[** and **]**, **D-pad left/right** or the radio arrows. Stepping out restores the city music.
+- Change songs with **[** and **]**, **D-pad left/right** or the radio arrows. Stepping out resumes the city song. Getting back in resumes the selected radio song. Each track keeps its position while the page stays open.
 - Opening a menu, map or chat releases the controls while the world keeps moving. A moving van coasts. Stop before looking away.
-- A slow bump stops at a tree trunk. A hard hit uproots it. Walk into the loose tree to kick it, or drive into it again.
+- Big trees stay rooted. A fast hit can knock a smaller tree loose. Kick it or drive into it again. Heavier trees take more force to move.
 
 Outdoors in Yoyle City, open the street map with **V** or controller **View/Back**. Both maps face the way the camera looks. Click the compass to lock north up. Select a destination for a route that updates if you miss a turn.
 
@@ -44,9 +47,13 @@ Walk into the **French Bakery** under the striped awning. Use **F** / **X** to r
 
 Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Enter with **F** / **X**, then turn right past reception for rooms **001–004**. Walk through the broken wall into 001. The remaining doors open as you approach.
 
-Walk or jump into a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out. Swim toward the ladder or press **F** / **X** within reach to climb the rungs, even from underwater.
+Walk or jump into the **Yoyle River** or a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out. Swim toward the ladder or press **F** / **X** within reach to climb the rungs, even from underwater.
 
-Yoyleberry bushes block you on foot. Drive over them to flatten them. Drive or reverse into a pool and the van tips into the water. You start swimming beside it. After nine seconds the game looks for a clear spot nearby to return your van.
+Dive below the pool lane ropes to change lanes. You can also dive under all eight river bridges. The current carries you downstream.
+
+The pink FreeSmart Van floats in pools and the river. Steer toward a bank and accelerate to drive out. Use **F** / **X** to swim, then approach the floating van at the surface to reboard. The Supervan sinks and releases its occupants into the water. After nine seconds it returns to a clear street or bank when possible.
+
+Yoyleberry bushes block you on foot. Drive over them to flatten them.
 
 Use **Music** and **Effects** in the game menu to control audio separately. Yoyle City loops the optional local track `public/local-audio/mj.mp3` when present and otherwise uses the neighborhood music. The **Effects** switch appears with the local driving and swimming sounds installed.
 

@@ -1,6 +1,21 @@
+import { driftSwimmer } from './river-physics.js';
+
 // Pool coordinates are world units. The paved coping occupies the outer 10% on each side.
 export const WATER_Y = -0.28;
 export const FLOOR_Y = -4.2;
+export const FLOAT_RADIUS = .134;
+const ROPE_GAP = .7 + FLOAT_RADIUS; // Allow for the swimmer's shoulders.
+const UNDER_ROPE = WATER_Y - 2.72; // Clear the floats in the horizontal diving pose.
+
+// Lane lines run the long way, dividing the water into four equal lanes.
+// Both the physical barriers and the rendered floats use these world positions.
+export function laneRopes(pool) {
+  const axis = pool.d > pool.w ? 'x' : 'z';
+  const spacing = Math.min(pool.w, pool.d) * .8 / 4;
+  const center = pool[axis];
+  return { axis, lines: [center - spacing, center, center + spacing] };
+}
+
 // Rung zero is the highest step. Basin geometry and climbing share these dimensions.
 export const LADDER = { inset: .55, halfWidth: .66, top: .57, pitch: .49, count: 9, thickness: .09 };
 export const rungY = index => LADDER.top - index * LADDER.pitch;
@@ -38,7 +53,9 @@ export function enterPool(pool, fallSpeed) {
     vy: clamp(fallSpeed, -9, -2.4),
     diving: false,
     pushing: 0,
-    ladder: ladderPoint(pool),
+    ladder: pool.river ? null : ladderPoint(pool),
+    ropes: pool.river ? null : laneRopes(pool),
+    atRope: false,
     grabbing: 0,
     climb: null,
     stroke: 0,
@@ -47,6 +64,7 @@ export function enterPool(pool, fallSpeed) {
 }
 
 export function withinLadderReach({ ladder }, position) {
+  if (!ladder) return false;
   const dx = position.x - ladder.x, dz = position.z - ladder.z;
   return Math.abs(dx * ladder.inwardX + dz * ladder.inwardZ) < 1.82 &&
     Math.abs(dx * ladder.inwardZ - dz * ladder.inwardX) < LADDER.halfWidth + .42;
@@ -73,23 +91,56 @@ function climbLadder(c, position, dt) {
   return c.exit === 1;
 }
 
+// Compare with the previous side so a long frame cannot skip over a rope.
+// Stop only motion into the rope. A diagonal stroke can still slide along it.
+function resolveRopes(state, position, velocity, dt) {
+  const { axis, lines } = state.ropes;
+  const previous = state.across ?? position[axis];
+  let stayUnder = false;
+  state.atRope = false;
+  for (const line of lines) {
+    const offset = position[axis] - line;
+    if (state.y <= UNDER_ROPE) {
+      if (Math.abs(offset) >= ROPE_GAP - 1e-8 || state.diving) continue;
+      // If dive is released under a line, finish passing beneath it before
+      // rising. A stationary swimmer drifts gently to the nearer lane.
+      stayUnder = true;
+      if (Math.abs(velocity[axis]) < .5) {
+        const side = Math.sign(offset) || Math.sign(velocity[axis]) || 1;
+        position[axis] += side * Math.min(ROPE_GAP - Math.abs(offset), 2.4 * dt);
+      }
+    } else {
+      const side = Math.sign(previous - line) || -Math.sign(velocity[axis]) || 1;
+      if (offset * side > ROPE_GAP + 1e-8) continue;
+      position[axis] = line + side * ROPE_GAP;
+      if (velocity[axis] * side < 0) velocity[axis] = 0;
+      state.atRope = true;
+    }
+  }
+  state.across = position[axis];
+  return stayUnder;
+}
+
 // Keep the swimmer inside the basin until they pull themselves out. A short,
 // deliberate push into the wall works without needing to line up with a ladder.
 export function stepSwimmer(state, position, velocity, input, surface, dt) {
-  const { pool } = state;
   state.time += dt;
+  let stayUnder = false;
   if (!state.climb) {
+    state.diving = input.dive && !input.rise;
+    if (state.pool.river) driftSwimmer(state, position, dt);
+    const { pool } = state;
     position.x = clamp(position.x, pool.x - pool.w * 0.4 + WALL_GAP, pool.x + pool.w * 0.4 - WALL_GAP);
     position.z = clamp(position.z, pool.z - pool.d * 0.4 + WALL_GAP, pool.z + pool.d * 0.4 - WALL_GAP);
+    if (state.ropes && (state.wet || state.y <= surface)) stayUnder = resolveRopes(state, position, velocity, dt);
     const edge = poolEdge(pool, position);
-    state.diving = input.dive && !input.rise;
     const outward = velocity.x * edge.x + velocity.z * edge.z;
     const pushing = edge.distance < WALL_GAP + 0.08 && outward > 0.5 && !state.diving;
     state.pushing = pushing ? state.pushing + dt : 0;
 
     const { ladder } = state;
     const near = state.wet && withinLadderReach(state, position);
-    const approach = -velocity.x * ladder.inwardX - velocity.z * ladder.inwardZ;
+    const approach = near ? -velocity.x * ladder.inwardX - velocity.z * ladder.inwardZ : 0;
     state.grabbing = near && edge.distance < 1.23 && approach > .5 ? state.grabbing + dt : 0;
     if (near && (input.climb || state.grabbing >= .1)) {
       state.diving = false;
@@ -141,6 +192,10 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
   }
   state.y = clamp(state.y + state.vy * dt, FLOOR_Y + 0.29, 0);
   if (state.y <= FLOOR_Y + 0.29 || state.y >= 0) state.vy = 0;
+  if (stayUnder && state.y > UNDER_ROPE) {
+    state.y = UNDER_ROPE;
+    state.vy = 0;
+  }
   position.y = state.y;
   return false;
 }

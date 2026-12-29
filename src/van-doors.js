@@ -26,3 +26,12 @@ export function cabinEntrance(van, position) {
       yaw: van.heading ?? van.rotation, target: { x: position.x, z: position.z } },
   };
 }
+
+export const SUPERVAN_EYE_HEIGHT = 2.6;
+
+// The left edge of the aisle and the space by the pedals both reach the
+// driver's seat. Leave the right side free for the front passenger.
+export function atWheel(p, seat) {
+  return p.x <= .08 && Math.abs(p.z - seat.z) < 1.94 &&
+    Math.hypot(p.x - seat.x, p.z - seat.z) < 2.78;
+}

@@ -38,7 +38,7 @@ export function createFleet(group, plan) {
   const visible = new Map();
   function sync(bay) {
     const mesh = visible.get(bay);
-    mesh.position.set(bay.x, bay.submerged ? -2.6 : .08, bay.z);
+    mesh.position.set(bay.x, bay.floating?.height ?? (bay.submerged ? -2.6 : .08), bay.z);
     mesh.rotation.y = bay.rotation;
   }
   const impacts = createVanImpacts(bays, sync);
@@ -93,7 +93,7 @@ export function createFleet(group, plan) {
   }
   function atRear(position) {
     for (const bay of visible.keys()) {
-      if (atRearHatch(position, bay)) return bay;
+      if (!bay.floating && atRearHatch(position, bay)) return bay;
     }
   }
   function board(bay) {
@@ -101,6 +101,7 @@ export function createFleet(group, plan) {
     return visible.get(bay);
   }
   function swap(bay, van) {
+    [bay.floating, van.floating] = [van.floating, bay.floating ?? null];
     [bay.cabinIndex, van.cabinIndex] = [van.cabinIndex ?? 0, bay.cabinIndex];
     const { x, z, rotation, pink } = bay;
     impacts.stop(bay);
@@ -115,7 +116,7 @@ export function createFleet(group, plan) {
     else if (!pink) supervan = null;
     bay.halfZ = vanHalfLength(bay.pink);
     bay.id = bay.pink ? 'freesmart-van' : 'freesmart-supervan';
-    van.root.position.set(x,.08,z);
+    van.root.position.set(x,van.floating?.height ?? .08,z);
     van.root.rotation.set(0, rotation, 0);
     van.heading = rotation;
     van.pink = pink;

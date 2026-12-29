@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
+import { SUPERVAN_EYE_HEIGHT } from '../src/van-doors.js';
 import { createLiveGlass } from '../src/van-windows.js';
 
 function view() {
   const glass = createLiveGlass();
   const passenger = new PerspectiveCamera(76, 1.6, .1, 120);
-  passenger.position.y = 2.12;
+  passenger.position.y = SUPERVAN_EYE_HEIGHT;
   const renderer = {
     shadowMap: { enabled: true },
     target: null, passes: 0,
@@ -48,13 +49,13 @@ test('every pane shares one view that follows the Supervan and preserves the pas
 
 test('walking shifts the outside view within the vehicle and a failed pass restores renderer settings', () => {
   const { glass, passenger, renderer } = view();
-  passenger.position.set(3.9, 2.12, 8.8);
+  passenger.position.set(3.9, SUPERVAN_EYE_HEIGHT, 8.8);
   const van = { x: 2, z: -4, heading: 0 };
   glass.render(renderer, null, passenger, van);
   const { x, z } = renderer.camera.position;
   assert.ok(x < van.x && x > van.x - 2.3);
   assert.ok(z < van.z && z > van.z - 4.55);
-  close(passenger.position, [3.9, 2.12, 8.8]);
+  close(passenger.position, [3.9, SUPERVAN_EYE_HEIGHT, 8.8]);
   assert.equal(renderer.target, null);
   assert.equal(renderer.shadowMap.enabled, true);
   const previous = {};

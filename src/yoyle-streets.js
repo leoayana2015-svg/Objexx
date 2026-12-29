@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createPoolBasins } from './pool-basin.js';
+import { createRiverSurface } from './river-surface.js';
 import { art, imageMap } from './yoyle-surfaces.js';
 import { ROAD_WIDTH } from './yoyle-plan.js';
 
@@ -26,7 +27,7 @@ function surface(group, name, map, y, offset = 0) {
     geometry.setIndex(indices);
     const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
       map,
-      // Draw the land, parks and water behind the streets even at long distances.
+      // Draw the land and parks behind the streets even at long distances.
       depthWrite: offset === 0,
       // These layers precede the 3D world. The long triangles used for the
       // grass can otherwise cover nearby pavement at low camera angles.
@@ -118,41 +119,44 @@ function poolDecks(group, pools, random) {
   deck.finish();
 }
 
-// Sweep along Z, cutting a rectangular opening for each swimming pool.
+// Sweep along Z, cutting an opening for each pool and river reach.
 // Only the few active holes in a strip need sorting. World-space UVs
 // keep the purple grass continuous across these joins.
-function land(bounds, pools) {
+function land(bounds, pools, water) {
   const left = bounds.minX - 1300, right = bounds.maxX + 1300;
   const events = [];
-  for (const pool of pools) {
-    events.push({ z: pool.z - pool.d * .4, pool, start: true });
-    events.push({ z: pool.z + pool.d * .4, pool, start: false });
+  function cut({ x, z, w, d }, fraction) {
+    const hole = { left: x - w * fraction, right: x + w * fraction };
+    events.push({ z: z - d * fraction, hole, start: true });
+    events.push({ z: z + d * fraction, hole, start: false });
   }
+  for (const pool of pools) cut(pool, .4);
+  for (const reach of water) cut(reach, .5);
   events.sort((a, b) => a.z - b.z);
   events.push({ z: bounds.maxZ + 1300 });
   const active = new Set();
   const patches = [];
   let top = bounds.minZ - 1300;
-  for (const { z, pool, start } of events) {
+  for (const { z, hole, start } of events) {
     if (z > top) {
       let edge = left;
       function fill(end) {
         if (end > edge) patches.push({ x: (edge + end) / 2, z: (top + z) / 2, w: end - edge, d: z - top });
       }
-      for (const { x, w } of [...active].sort((a, b) => a.x - b.x)) {
-        fill(x - w * .4);
-        edge = Math.max(edge, x + w * .4);
+      for (const { left, right } of [...active].sort((a, b) => a.left - b.left)) {
+        fill(left);
+        edge = Math.max(edge, right);
       }
       fill(right);
       top = z;
     }
-    if (start) active.add(pool);
-    else active.delete(pool);
+    if (start) active.add(hole);
+    else active.delete(hole);
   }
   return patches;
 }
 
-// Use world-space UVs so adjacent rectangles of the river meet seamlessly.
+// Use world-space UVs so adjacent grass patches meet seamlessly.
 function terrain(group, name, rectangles, map, y, offset, size = 32) {
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   const batch = surface(group, name, map, y, offset);
@@ -166,7 +170,7 @@ function ground(group, plan) {
   let seed = 8917;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pools = plan.parks.filter(p => p.pool);
-  const grassland = terrain(group, 'Purple grass', land(plan.bounds, pools), grass(random, false), -.04, 3);
+  const grassland = terrain(group, 'Purple grass', land(plan.bounds, pools, plan.water), grass(random, false), -.04, 3);
   // The earth must hide submerged geometry beyond the deck at grazing
   // angles. Bias it back slightly to keep shadows and tires above it.
   Object.assign(grassland.material, {
@@ -184,21 +188,14 @@ function ground(group, plan) {
     { x: p.x, z: p.z, w: p.w * .8, d: p.d * .8 });
   if (parks.length) terrain(group, 'Parks', parks, grass(random, true), -.029, 1);
   if (pools.length) poolDecks(group, pools, random);
-  if (plan.water.length) {
-    const map = art(512, 512, ctx => {
-      ctx.fillStyle = '#17387d';
-      ctx.fillRect(0, 0, 512, 512);
-      waves(ctx, random);
-    });
-    const river = terrain(group, 'Yoyle River', plan.water, map, -.02, 1, 63);
-    // Move only the UVs, without rebuilding geometry or uploading new images.
-    river.onBeforeRender = () => {
-      const t = performance.now() * .001;
-      map.offset.x = (t * .006) % 1;
-      map.offset.y = .006 * Math.sin(t * .9);
-    };
-  }
-  return createPoolBasins(group, pools, random);
+  const waveMap = art(512, 512, ctx => {
+    ctx.fillStyle = '#1354a1';
+    ctx.fillRect(0, 0, 512, 512);
+    waves(ctx, random);
+  });
+  const updatePoolDetails = createPoolBasins(group, pools, random);
+  if (plan.water.length) updatePoolDetails.river = createRiverSurface(group, plan, waveMap, random);
+  return updatePoolDetails;
 }
 
 export function createYoyleStreets(group, plan, images) {
@@ -233,9 +230,9 @@ export function createYoyleStreets(group, plan, images) {
   for (const { x, z, axis } of nodes.values()) {
     axis.rect(x, z, width, width, trim, trim, span, span);
   }
-  streets.finish();
-  junctions.finish();
-  horizontal.finish();
-  vertical.finish();
+  for (const batch of [streets, junctions, horizontal, vertical]) {
+    const deck = batch.finish();
+    if (deck) updatePoolDetails.river?.showDiver(deck);
+  }
   return updatePoolDetails;
 }

@@ -4,6 +4,8 @@ import test from 'node:test';
 import { readYoylePlan } from '../src/yoyle-plan.js';
 import {
   FLOOR_Y,
+  FLOAT_RADIUS,
+  laneRopes,
   LADDER,
   rungY,
   withinLadderReach,
@@ -234,4 +236,71 @@ test('the same one-second wave simulation gives identical heights at different f
       'wave field diverged at ' + fps + ' FPS',
     );
   }
+});
+
+
+test('three surface ropes in every basin block either direction without blocking lengthwise strokes', () => {
+  for (const pool of pools) {
+    const { axis, lines } = laneRopes(pool);
+    const along = axis === 'x' ? 'z' : 'x';
+    const width = Math.min(pool.w, pool.d) * .8;
+    assert.equal(axis, pool.d > pool.w ? 'x' : 'z');
+    assert.deepEqual(lines, [pool[axis] - width / 4, pool[axis], pool[axis] + width / 4]);
+    for (const line of lines) for (const side of [-1, 1]) {
+      const { state, pos, velocity, step } = swimmer(pool, { ...pool, [axis]: line + side * 1.25 });
+      for (let i = 0; i < 24; i++) step();
+      // A long frame crosses the line completely. Only the normal component stops.
+      velocity[axis] = -side * 6.5;
+      velocity[along] = 2;
+      pos[axis] -= side * 2.5;
+      step();
+      assert.ok(state.atRope && (pos[axis] - line) * side > .55 + FLOAT_RADIUS);
+      assert.equal(velocity[axis], 0);
+      assert.equal(velocity[along], 2);
+      pos[axis] += side * .2;
+      step();
+      assert.equal(state.atRope, false);
+    }
+  }
+});
+
+test('a diver must get below the floats, then can cross and resurface on either side', () => {
+  for (const vertical of [false, true]) for (const fps of [30, 60, 144]) for (const side of [-1, 1]) {
+    const pool = pools.find(p => (p.d > p.w) === vertical);
+    const { axis, lines } = laneRopes(pool);
+    const line = lines[1], dt = 1 / fps;
+    const { state, pos, velocity, step } = swimmer(pool, { ...pool, [axis]: line - side * 1.2 });
+    for (let i = 0; i < fps; i++) step(idle, dt);
+    let crossed = false;
+    for (let i = 0; i < 2 * fps; i++) {
+      velocity[axis] = side * 4;
+      pos[axis] += velocity[axis] * dt;
+      step({ dive: true }, dt);
+      if ((pos[axis] - line) * side > 0) {
+        assert.ok(state.y < WATER_Y - 2.6);
+        crossed = true;
+        break;
+      }
+      assert.ok(!state.atRope || (pos[axis] - line) * side < 0);
+    }
+    assert.ok(crossed);
+    velocity[axis] = 0;
+    for (let i = 0; i < 2 * fps; i++) {
+      step({ rise: true }, dt);
+      if (Math.abs(pos[axis] - line) < .65) assert.ok(state.y < WATER_Y - 2.6);
+    }
+    assert.ok((pos[axis] - line) * side > .65 && state.y > -1.5);
+  }
+});
+
+test('airborne entry across a rope is allowed before touching the water', () => {
+  const pool = pools[0];
+  const { axis, lines } = laneRopes(pool);
+  const { pos, state, step } = swimmer(pool, { ...pool, [axis]: lines[1] - .05 });
+  step();
+  pos[axis] += .1;
+  step();
+  assert.ok(!state.wet && !state.atRope && pos[axis] > lines[1]);
+  for (let i = 0; i < 60; i++) step();
+  assert.ok(state.atRope && pos[axis] > lines[1] + .55);
 });

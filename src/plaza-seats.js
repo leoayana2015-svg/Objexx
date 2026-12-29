@@ -56,6 +56,10 @@ function pose(actor, seat) {
   poses.set(actor, { seat, moved, knees });
 }
 
+export function isSeated(actor) {
+  return poses.has(actor);
+}
+
 export function standUp(actor, stepAway = false) {
   const state = poses.get(actor);
   if (!state) return;

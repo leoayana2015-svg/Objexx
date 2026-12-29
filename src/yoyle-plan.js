@@ -1,5 +1,6 @@
 // Layout from Cary Huang's yoyleCityWords.pde, exported by scripts/import-yoyle.mjs.
 // One coordinate system is shared by the street atlas, meshes and collision checks.
+import { placeStreetPosts } from './yoyle-posts.js';
 import { createYoyleRouter } from './yoyle-routes.js';
 
 // The sketch reserves 15% of each block for the whole road including its curbs.
@@ -27,6 +28,7 @@ export function readYoylePlan(buffer) {
     parks = [],
     bridges = [],
     tiles = new Map(),
+    postSites = new Map(),
     edges = new Map();
   function road(i, j, vertical = false) {
     const key = 2 * (i + j * 300) + Number(vertical);
@@ -56,13 +58,20 @@ export function readYoylePlan(buffer) {
       continue;
     }
     if (type === 9) continue;
-    // Space out the smaller foliage and street furniture for character-scale movement.
-    if (type >= 4 && (tile.props.length >= 10 || (type === 4 && (at - 8) % 90))) continue;
+    // Keep the original ten-prop sample for trees, flags and parking. Read
+    // every post site separately so lights don't displace other scenery.
+    if (type === 4 && (at - 8) % 90) continue;
+    if ((type === 4 || type === 5) && tile.props.length >= 10) continue;
     const unit = BLOCK / 65535;
     const w = data.getUint16(at + 8) * unit,
       d = data.getUint16(at + 10) * unit;
     const x = X(i) + data.getUint16(at + 4) * unit - 0.075 * BLOCK + w / 2;
     const z = Z(j) + data.getUint16(at + 6) * unit - 0.075 * BLOCK + d / 2;
+    if (type >= 6) {
+      if (!postSites.has(key)) postSites.set(key, []);
+      postSites.get(key).push({ x, z, type, roof });
+      if (tile.props.length >= 10) continue;
+    }
     const height = (data.getUint16(at + 12) * BLOCK) / 16384;
     const color = data.getUint32(at + 14) >>> 8;
     if (type === 1) {
@@ -212,6 +221,7 @@ export function readYoylePlan(buffer) {
   placeFlags(plan);
   plan.plazas = placePlazas(plan);
   stops.splice(stops.length - 1, 0, ...plan.plazas.map(plaza => plaza.stop));
+  placeStreetPosts(plan, postSites, ROAD_WIDTH);
   plan.route = createYoyleRouter(plan);
   return plan;
 }

@@ -26,6 +26,9 @@ export default defineConfig(({ mode }) => ({
       mode !== 'private-preview' && [...playableCharacterIds].every(id =>
         existsSync(join(rootDir, 'public/local-scenes', id + '.mp4'))) ? '/local-scenes/' : '',
     ),
+    'import.meta.env.OBJEXX_TREE_SOUND': JSON.stringify(
+      mode !== 'private-preview' && existsSync(join(rootDir, 'public/local-audio/fx/bonk.mp3')),
+    ),
     'import.meta.env.OBJEXX_EFFECTS': JSON.stringify(
       mode !== 'private-preview' && ['motor', 'brakes', 'horn', 'splash', 'swim', 'dive'].every(id =>
         existsSync(join(rootDir, 'public/local-audio/fx', id + '.mp3'))) ? '/local-audio/fx/' : '',

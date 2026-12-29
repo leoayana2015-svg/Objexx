@@ -1,6 +1,6 @@
 // Speeds are in world units per second. The imported van is about nine units long.
 export const FORWARD_LIMIT = 42;
-export const REVERSE_LIMIT = 4.5;
+export const REVERSE_LIMIT = 10;
 // Move both ends inward equally, keeping the van centered on its collision box.
 // The short van has the same hood, wheel size and rear overhang as the Supervan.
 export const axleInset = pink => pink ? 1.435 : 0;
@@ -36,7 +36,9 @@ export function stepVanSpeed(speed, throttle, steering, dt, handbrake = false) {
     // The opposite pedal brakes first. Holding it after stopping changes gear.
     force = 23 * pedal;
   } else if (direction < 0) {
-    force = pedal * (rollingResistance + 9 - 2 * pace);
+    // A lower gear pulls promptly from rest while leaving room for
+    // precise parking with a light trigger.
+    force = pedal * (resistance(REVERSE_LIMIT) + 17 * (1 - pace / REVERSE_LIMIT));
   } else {
     force = pedal * enginePull(pace);
   }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createSeatedRig } from './driver-pose.js';
+import { installRecoveryCenter } from './van-recovery.js';
 import { cabinSize } from './van-doors.js';
 import { art } from './yoyle-surfaces.js';
 import { createLiveGlass, createParkedGlass } from './van-windows.js';
@@ -29,6 +30,7 @@ export function createVanInteriors(parent) {
       if (active && !active.pink && van) active.glass.render(renderer, scene, camera, van);
     },
     leave() {
+      active?.recovery?.reset();
       if (active) active.room.visible = false;
       active = null;
     },
@@ -84,7 +86,7 @@ function buildCabin(pink, glass) {
   function badge(x, y, z, angle, bright = true) {
     part(new THREE.ShapeGeometry(star), bright ? 0xfffc86 : 0x887b43, x, y, z, angle, true);
   }
-  box(0, -.11, 0, 2*w, .22, 2*d, pink ? 0x71526d : 0x4d4453);
+  box(0, -.11, 0, 2*w, .22, 2*d, pink ? 0x71526d : 0xb5323a);
   box(0, h + .1, 0, 2*w, .2, 2*d, pink ? 0xffe7f1 : 0x36323e);
   box(0, h/2, -d-.1, 2*w, h, .2, shell);
   box(0, h/2, d+.1, 2*w, h, .2, shell);
@@ -92,7 +94,7 @@ function buildCabin(pink, glass) {
     box(0, .002, z, 2*w, .004, .025, trim);
     box(0, h-.025, z, 2*w, .05, .1, trim);
   }
-  box(0, .012, 0, 2.02, .018, 2*d, pink ? 0xa96892 : 0x292934);
+  box(0, .012, 0, 2.02, .018, 2*d, pink ? 0xa96892 : 0x941f2d);
   for (const side of [-1, 1]) {
     const angle = -side * Math.PI/2;
     const edge = side*w;
@@ -112,13 +114,14 @@ function buildCabin(pink, glass) {
     const count = pink ? 2 : 4, span = 2*d/count;
     for (let j = 0; j < count; j++) {
       const z = -d + span*(j+.5);
-      if (!pink && side === 1 && j === 2) {
+      if (!pink && side === 1 && j === 2) continue; // recovery center
+      if (!pink && side === 1 && j === 1) {
         // The big console is recessed between the windows.
-        box(w-.2, 2.58, z, .48, 3.02, span-.7, black, .14);
+        box(w-.2, 2.58, z-.26, .48, 3.02, span-.81, black, .14);
         const pads = [0xff164f,0x00caee,0xffdf00,0xa426f6, 0x48fa4a,0x4029ff,0xff2386,0xff790b,
           0x5e22ff,0x32ffcb,0xff0732,0xffe22d, 0xffa11f,0xf344fb,0x50ff30,0x2e8dff];
         pads.forEach((color, i) => {
-          box(w-.45, 3.56 - Math.floor(i/4)*.65, z + (i%4-1.5)*.9, .13, .54, .77, color, .055, true);
+          box(w-.45, 3.56 - Math.floor(i/4)*.65, z-.26 + (i%4-1.5)*.9 + (Math.floor(i/4)-1.5)*.10, .13, .54, .77, color, .055, true);
         });
         continue;
       }
@@ -165,7 +168,7 @@ function buildCabin(pink, glass) {
   const wheel = new THREE.Group();
   wheel.rotation.order = 'XYZ';
   wheel.rotation.x = .4;
-  wheel.position.set(0, 2, 1.14);
+  wheel.position.set(0, 1.73, 1.14);
   driverSeat.add(wheel);
   const rim = new THREE.MeshLambertMaterial({ color: black });
   const steel = new THREE.MeshLambertMaterial({ color: 0x888494 });
@@ -179,27 +182,42 @@ function buildCabin(pink, glass) {
   wheel.add(new THREE.Mesh(shaft, rim));
   const emblem = new THREE.ShapeGeometry(star).scale(.61,.61,1).rotateY(Math.PI).translate(0,0,-.072);
   wheel.add(new THREE.Mesh(emblem, new THREE.MeshBasicMaterial({ color: 0xfff58a })));
-  const driverRig = pink ? null : createSeatedRig(driverSeat, wheel, .495);
   for (const side of [-1, 1]) {
     box(driverX + side * .26, .13, seatZ - 1.26, .28, .23, .39, black, .04);
   }
+  const upholstery = new THREE.MeshLambertMaterial({ vertexColors: true });
   function seat(x, z, driver = false) {
     const color = driver ? accent : pink ? 0xffa6d4 : 0x83818c;
-    box(x,.12,z,1.56,.21,1.27,black,.1);
-    box(x,.51,z,.98,.93,.85,trim,.1);
-    box(x,1,z,1.84,.49,1.71,black,.22);
-    box(x,1.05,z,1.74,.45,1.64,color,.21);
-    const panelZ = z + .8;
-    box(x,1.85,panelZ,1.85,2.23,.54,black,.24);
-    box(x,1.89,panelZ+.01,1.76,2.07,.57,color,.25);
-    box(x,2.4,panelZ+.29,1.17,.075,.05,driver?0xffe48b:trim,.025);
-    block(x,z+.1,1.85,2.1);
+    box(x,.12,z,1.29,.21,1.05,black,.1);
+    box(x,.39,z,.86,.6,.74,trim,.1);
+    box(x,.76,z,1.62,.34,1.42,black,.16);
+    box(x,.81,z,1.55,.3,1.37,color,.13);
+    block(x, z + (driver ? .05 : -.13), 1.62, driver ? 2.1 : 1.78);
     if (!driver && !pink) {
       // Keep the aisle clear when standing, even in the front row.
-      seats.push({ x, z: z-.28, yaw: Math.PI, cushion: 1.28, aisle: Math.sign(x) * .77 });
+      seats.push({ x, z: z-.28, yaw: Math.PI, cushion: .96, aisle: Math.sign(x) * .77 });
+    }
+
+    // Leave passenger backs in the static batch. Only the driver's back
+    // slides, with two brackets that keep it attached at maximum extension.
+    const sliding = driver && !pink;
+    const first = solids.length;
+    const bx = sliding ? 0 : x, bz = sliding ? 0 : z + .59;
+    box(bx,1.64,bz,1.54,1.4,.3,black,.14);
+    box(bx,1.64,bz,1.42,1.29,.31,color,.13);
+    box(bx,1.95,bz+.16,.96,.065,.05,driver ? 0xffe48b : trim,.025);
+    if (sliding) {
+      for (const side of [-1, 1]) box(side*.48,.8,-.12,.14,.3,.47,black,.06);
+      const backrest = new THREE.Mesh(mergeGeometries(solids.splice(first)), upholstery);
+      backrest.name = 'Driver backrest';
+      backrest.rotation.y = Math.PI;
+      backrest.position.z = -.59;
+      driverSeat.add(backrest);
+      return backrest;
     }
   }
-  seat(driverX, seatZ, true);
+  const backrest = seat(driverX, seatZ, true);
+  const driverRig = pink ? null : createSeatedRig(driverSeat, wheel, .495, { backrest });
   seat(-driverX, seatZ);
   if (!pink) {
     for (const side of [-1,1]) {
@@ -208,10 +226,11 @@ function buildCabin(pink, glass) {
       for (let k = 0; k < 5; k++) badge(side*(w-.31), 1.83+.48*k, -d+.03, 0, k%2 === 0);
     }
   }
-  room.add(new THREE.Mesh(mergeGeometries(solids), new THREE.MeshLambertMaterial({ vertexColors: true })));
+  const recovery = pink ? null : installRecoveryCenter({ room, box, block, panel, w });
+  room.add(new THREE.Mesh(mergeGeometries(solids), upholstery));
   room.add(new THREE.Mesh(mergeGeometries(lamps), new THREE.MeshBasicMaterial({ vertexColors: true })));
   return {
-    room, colliders, driverSeat, driverRig, passengerRows: [{ x: 0, z: 0, seats }],
+    room, colliders, driverSeat, driverRig, recovery, passengerRows: [{ x: 0, z: 0, seats }],
     bounds: { minX: -w+.12, maxX: w-.12, minZ: -d, maxZ: d-.29 },
   };
 }

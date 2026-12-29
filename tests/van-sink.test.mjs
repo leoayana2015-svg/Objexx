@@ -3,12 +3,48 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { FLOOR_Y, WATER_Y, enterPool, poolAt, poolEdge, stepSwimmer } from '../src/pool-physics.js';
 import { FORWARD_LIMIT, REVERSE_LIMIT } from '../src/supervan.js';
-import { VAN_EXIT_TIME, startVanSink, vanDriverExit, vanPassengerExit, vanSinkPose } from '../src/van-sink.js';
+import { VAN_EXIT_TIME, nearbyParking, startVanSink, vanDriverExit, vanPassengerExit, vanSinkPose } from '../src/van-sink.js';
 import { readYoylePlan } from '../src/yoyle-plan.js';
 
 const bytes = readFileSync(new URL('../public/assets/yoyle/city.bin', import.meta.url));
 const plan = readYoylePlan(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 const pools = plan.parks.filter((park) => park.pool);
+
+test('a distant bridge does not strand the recovered van beyond the relay limit', () => {
+  const bank = plan.banks[5];
+  const driver = { x: bank.x + bank.w/2 - 7.6, z: bank.z + 3.65 };
+  const spot = nearbyParking(plan, driver, () => true);
+  assert.ok(spot.x > bank.x + bank.w/2 + 5);
+  assert.equal(spot.z, driver.z);
+  assert.equal(spot.heading, 0);
+  assert.ok(Math.hypot(spot.x - driver.x, spot.z - driver.z) <= 125);
+  const other = nearbyParking(plan, driver, p => Math.abs(p.z - spot.z) >= 10);
+  assert.ok(other && other.x === spot.x && other.z !== spot.z);
+  assert.equal(nearbyParking(plan, driver, () => false), undefined);
+});
+
+test('both branches have dry recovery spots when nearby streets are blocked', () => {
+  const banksOnly = { roads: [], water: plan.water };
+  for (const bank of plan.banks) {
+    for (const side of [-1, 0, 1]) {
+      const vertical = bank.x === plan.water[0].x;
+      const driver = { x: bank.x + (vertical ? side * 96 : 0), z: bank.z + (vertical ? 0 : side * 96) };
+      const spot = nearbyParking(banksOnly, driver, () => true);
+      assert.ok(spot && Math.hypot(spot.x - driver.x, spot.z - driver.z) <= 125);
+      for (const { x, z, w, d } of plan.water) {
+        assert.ok(Math.abs(spot.x - x) >= w/2 + 6 || Math.abs(spot.z - z) >= d/2 + 6);
+      }
+    }
+  }
+});
+
+test('a clear street within range still takes priority over the bank', () => {
+  const driver = { x: -1670, z: -1330 };
+  const street = nearbyParking({ roads: plan.roads }, driver, () => true);
+  assert.ok(street);
+  assert.deepEqual(nearbyParking(plan, driver, () => true), street);
+  assert.equal(nearbyParking({ roads: plan.roads }, { x: -1670, z: -1214 }, () => true), undefined);
+});
 
 // Enter just inside each of the four sides and four corners.
 function* approaches(pool) {

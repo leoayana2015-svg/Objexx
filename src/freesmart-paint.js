@@ -30,22 +30,18 @@ function project(model, name, center, width, height, depth = .26) {
   });
 }
 
-function vanLettering() {
+// The same glyphs as the model, rearranged for the short van's three lines.
+// Source rectangles in the 768 × 256 projection below isolate The, FreeSmart
+// and the VAN end of SUPERVAN without relying on an installed browser font.
+function vanLettering(badge) {
   return art(768, 256, c => {
-    c.translate(384, 128);
-    c.rotate(.087);
-    c.fillStyle = '#ce5bbb';
-    c.textBaseline = 'middle';
-    c.textAlign = 'center';
-    // Follow the small, staggered words in the supplied side view.
-    for (const [word, x, y, size, width] of [
-      ['The', -164, -75, 80, 148],
-      ['FreeSmart', 0, 0, 138, 634],
-      ['Van', 125, 78, 80, 145],
-    ]) {
-      c.font = 'italic ' + (word === 'FreeSmart' ? 'bold ' : '') + size + 'px Arial, sans-serif';
-      c.fillText(word, x, y, width);
-    }
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(badge, 13, 40, 110, 55, 136, 0, 146, 73);
+    c.drawImage(badge, 143, 46, 320, 68, 56, 57, 656, 139);
+    c.drawImage(badge, 462, 126, 296, 116, 408, 183, 174, 68);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = '#bf439f';
+    c.fillRect(0, 0, 768, 256);
   });
 }
 
@@ -103,19 +99,20 @@ function compactShape(geometry, offset) {
   return copy;
 }
 
+function tinted(geometry, color) {
+  geometry.deleteAttribute('uv');
+  const tint = new THREE.Color(color);
+  const count = geometry.attributes.position.count;
+  const rgb = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  for (let i = 0; i < count; i++) rgb.setXYZ(i, tint.r, tint.g, tint.b);
+  return geometry.setAttribute('color', rgb);
+}
+
 // Two draws per parked van. Opaque windows hide the missing cabin furniture,
 // and three concentric cylinders replace each high-detail tread and hub.
 function parkedBody(model, wheelRigs, glass) {
   const pink = Boolean(glass);
   const parts = [];
-  function add(geometry, color) {
-    geometry.deleteAttribute('uv');
-    const count = geometry.attributes.position.count;
-    const tint = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
-    for (let i = 0; i < count; i++) tint.setXYZ(i, color.r, color.g, color.b);
-    geometry.setAttribute('color', tint);
-    parts.push(geometry);
-  }
   for (const part of model.children) {
     const { name, color, emissive } = part.material;
     if (!/^(Paint(_[23])?|Window|Bumper|Carborn|Mirror|Dark|Light(\.001)?|Taillight)$/.test(name)) continue;
@@ -125,9 +122,9 @@ function parkedBody(model, wheelRigs, glass) {
     if (pink && (name === 'Paint' || name === 'Paint_2')) tint.multiplyScalar(1.29);
     const body = part.geometry.clone().translate(...model.position.toArray());
     if (pink) body.translate(0, 0, -inset);
-    add(body, tint);
+    parts.push(tinted(body, tint));
   }
-  if (glass) add(glass.geometry.clone().translate(0, 0, -inset), glass.material.color);
+  if (glass) parts.push(tinted(glass.geometry.clone().translate(0, 0, -inset), glass.material.color));
   for (const { steeringPivot } of wheelRigs) {
     const { x, y, z } = steeringPivot.position;
     for (const [radius, width, sides, color] of [
@@ -135,7 +132,7 @@ function parkedBody(model, wheelRigs, glass) {
     ]) {
       const disc = new THREE.CylinderGeometry(radius, radius, width, sides);
       disc.rotateZ(Math.PI / 2).translate(x, y, z);
-      add(disc.toNonIndexed(), new THREE.Color(color));
+      parts.push(tinted(disc.toNonIndexed(), color));
     }
   }
   return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -160,6 +157,35 @@ function tireDetails(wheelRigs) {
   });
 }
 
+// The imported hatch has only an exterior skin. Follow its original contours
+// and window cutouts on the inside too, so the road can only show through glass.
+function rearDoorLining(model) {
+  const parts = [];
+  function trim(x, y, z, w, h, d, color) {
+    parts.push(tinted(new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z), color));
+  }
+  const glass = model.getObjectByName('Plane.006_Window').material.clone();
+  glass.side = THREE.DoubleSide;
+  glass.forceSinglePass = true;
+  glass.depthWrite = false;
+  for (const [name, side] of [['Plane.006', 1], ['Plane.007', -1]]) {
+    model.getObjectByName(name + '_Window').material = glass;
+    for (const [surface, color] of [['Paint', 0x655964], ['Carborn', 0x211f2b]]) {
+      const lining = model.getObjectByName(name + '_' + surface).geometry.clone();
+      lining.translate(model.position.x, model.position.y, model.position.z + .03);
+      parts.push(tinted(lining, color));
+    }
+    trim(side * .73, 1.99, -4.34, 1.38, .28, .10, 0x433846);
+    trim(side * .28, 1.96, -4.27, .31, .061, .07, 0xcabccb);
+  }
+  trim(0, 2.2, -4.26, .08, 2.50, .08, 0x25212a);
+  trim(0, .94, -4.27, 3.18, .36, .14, 0x272431);
+  const lining = new THREE.Mesh(mergeGeometries(parts),
+    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  lining.name = 'Rear hatch lining';
+  return lining;
+}
+
 export function createVanPaint(model, { cabin, wheelRigs }) {
   const panels = mergeGeometries(['Plane_Paint', 'Plane_Paint_2'].flatMap(name =>
     project(model, name, logoCenter, logoWidth, logoHeight)));
@@ -174,7 +200,8 @@ export function createVanPaint(model, { cabin, wheelRigs }) {
   glass.geometry = compactShape(glass.geometry, new THREE.Vector3());
   const parked = new THREE.Group();
   const parkedSupervan = new THREE.Group();
-  const flatBadge = decal(panels, supervanLettering(model));
+  const letteringMap = supervanLettering(model);
+  const flatBadge = decal(panels, letteringMap);
   parkedSupervan.add(parkedBody(model, wheelRigs), flatBadge.clone());
 
   // Only the changing body panels need a second geometry. Keep the tires
@@ -191,7 +218,11 @@ export function createVanPaint(model, { cabin, wheelRigs }) {
   const axles = wheelRigs.map(({ steeringPivot, front }) => ({
     pivot: steeringPivot, z: steeringPivot.position.z, shift: front ? -inset : inset,
   }));
+  const lining = rearDoorLining(model);
+  cabin.add(lining);
   function fitBody(short) {
+    // Rear panels move forward by the full amount removed between axles.
+    lining.position.z = short ? 2 * inset : 0;
     for (const shape of shapes) shape.part.geometry = short ? shape.short : shape.original;
     for (const axle of axles) axle.pivot.position.z = axle.z + (short ? axle.shift : 0);
     cabin.position.z = short ? -inset : 0;
@@ -201,7 +232,7 @@ export function createVanPaint(model, { cabin, wheelRigs }) {
   const badgeCenter = new THREE.Vector3(1.75, 1.43, inset - .06);
   const lettering = mergeGeometries(['Plane_Paint', 'Plane_Paint_2'].flatMap(name =>
     project(model, name, badgeCenter, 2.86, 1.02)));
-  const pinkBadge = decal(lettering, vanLettering());
+  const pinkBadge = decal(lettering, vanLettering(letteringMap.image));
   const parkedBadge = pinkBadge.clone();
   parkedBadge.position.z = -inset;
   parked.add(parkedBody(model, wheelRigs, glass), parkedBadge);

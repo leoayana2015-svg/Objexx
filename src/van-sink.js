@@ -72,7 +72,15 @@ export function vanSinkPose(state, time) {
 // Return to the closest clear lane. Stay on a straight stretch away from
 // crossings, allowing the driver to walk back to a door from either side.
 export function nearbyParking(plan, origin, clear) {
-  let best, distance = Infinity;
+  // The relay accepts a recovered van within 125 units of its driver.
+  const limit = 125;
+  let best, distance = limit ** 2;
+  function consider(candidate) {
+    const gap = (candidate.x-origin.x)**2 + (candidate.z-origin.z)**2;
+    if (gap < 36 || gap > distance || (best && gap === distance) || !clear(candidate)) return;
+    best = candidate;
+    distance = gap;
+  }
   for (const {x1, z1, x2, z2} of plan.roads) {
     const vertical = x1 === x2;
     const project = offset => vertical
@@ -83,15 +91,33 @@ export function nearbyParking(plan, origin, clear) {
     if ((x-origin.x)**2 + (z-origin.z)**2 > (Math.sqrt(distance)+4)**2) continue;
     // The driver may already have walked onto the closest road.
     for (const offset of [0, -8, 8]) for (const side of [-1, 1]) {
-      const candidate = {
+      consider({
         x: vertical ? x + side*3.1 : project(offset),
         z: vertical ? project(offset) : z + side*3.1,
         heading: vertical ? (side < 0 ? 0 : Math.PI) : side * Math.PI / 2,
-      };
-      const gap = (candidate.x-origin.x)**2 + (candidate.z-origin.z)**2;
-      if (gap < 36 || gap >= distance || !clear(candidate)) continue;
-      best = candidate;
-      distance = gap;
+      });
+    }
+  }
+  if (best || !plan.water) return best;
+
+  // The long stretches between bridges can be several blocks from a road.
+  // Park parallel to the bank with the driver's door facing inland. Check
+  // both arms of the river so the inside of the bend stays clear too.
+  const inset = 9;
+  for (const { x, z, w, d } of plan.water) {
+    for (const side of [-1, 1]) {
+      for (const offset of [0, -12, 12, -24, 24, -36, 36]) {
+        const alongX = clamp(origin.x + offset, x - w/2 + inset, x + w/2 - inset);
+        const alongZ = clamp(origin.z + offset, z - d/2 + inset, z + d/2 - inset);
+        for (const spot of [
+          { x: x + side * (w/2 + inset), z: alongZ, heading: side > 0 ? 0 : Math.PI },
+          { x: alongX, z: z + side * (d/2 + inset), heading: -side * Math.PI/2 },
+        ]) {
+          if (plan.water.some(a => Math.abs(spot.x - a.x) < a.w/2 + 6 &&
+              Math.abs(spot.z - a.z) < a.d/2 + 6)) continue;
+          consider(spot);
+        }
+      }
     }
   }
   return best;

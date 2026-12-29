@@ -32,7 +32,7 @@ git add src/main.js docs/WORKLOG.md
 git commit -m "Add city arrival eligibility tracking"
 ```
 
-Use a branch and pull request for larger or risky work. Stage explicit paths; never use a broad stage command when unrelated files are present. Push or publish only when the user has asked.
+Use a branch and pull request for larger or risky work. Stage only the paths involved in the change. The owner has requested a GitHub push for every completed Objexx change. After a successful check and commit, push the branch to its upstream and verify the remote commit. Keep local media and private data out of the repository. Deployment requires a separate request.
 
 ## Using subagents well
 

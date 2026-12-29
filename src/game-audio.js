@@ -20,7 +20,9 @@ export function createGameAudio(base, toggle) {
       master = ctx.createGain();
       master.connect(ctx.destination);
       refresh();
-      for (const name of ['motor', 'brakes', 'horn', 'dive', 'swim', 'splash']) {
+      const sounds = ['motor', 'brakes', 'horn', 'dive', 'swim', 'splash'];
+      if (import.meta.env.OBJEXX_TREE_SOUND) sounds.push('bonk');
+      for (const name of sounds) {
         fetch(base + name + '.mp3').then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes))
           .then(buffer => bank.set(name, buffer))
           .catch(() => console.warn('Unable to load local effect', name));
@@ -60,7 +62,7 @@ export function createGameAudio(base, toggle) {
   }
   function update(van, player, ride) {
     if (!ctx || !enabled) return stop();
-    const driving = van.occupied && !van.sinking;
+    const driving = van.occupied && !van.sinking && !van.rollover?.overturned;
     const speed = Math.abs(ride?.speed ?? van.speed);
     const revs = speed < 12 ? speed / 16 : speed < 25 ? .4 + (speed-12)/23 : .56 + (speed-25)/29;
     const load = Math.min(1, Math.max(0, van.acceleration / 12));

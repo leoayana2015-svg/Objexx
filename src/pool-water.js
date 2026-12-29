@@ -79,14 +79,14 @@ function waterMaterial() {
 
 // Entry and stroke spray use a bounded set of ballistic droplets. Submerged
 // strokes release small rising bubbles instead of disturbing the whole surface.
-function createSpray(group) {
+export function createSpray(group, name = 'Pool spray') {
   const count = 96;
   const drops = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshBasicMaterial({ color: 0xd7faff }),
     count,
   );
-  drops.name = 'Pool spray';
+  drops.name = name;
   drops.count = 0;
   drops.frustumCulled = false;
   group.add(drops);
@@ -191,7 +191,8 @@ export function createPoolWater(group, pools) {
         active.field.disturb(x, z, 4, 13 + 8 * impact);
         spray.emit({ x, z }, 36, 1.35 + 0.65 * impact);
       } else {
-        active.field.disturb(x, z, 2.6, 4.5 * Math.exp(-state.time * 0.6));
+        const wake = state.vx == null ? 4.5 * Math.exp(-state.time * .6) : .38 + Math.min(3, Math.abs(state.speed) * .3);
+        active.field.disturb(x, z, 2.6, wake);
         if (position.y < -1.6) spray.emit({ x, z, y: position.y }, 4, 0.57, true);
       }
     }

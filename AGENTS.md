@@ -13,7 +13,8 @@ This repository is maintained as a beginner-friendly software-development practi
 - Never add `.objexx-data/`, `.env*`, browser sessions, tokens, passwords, screenshots containing personal data, or generated output to Git.
 - The local dev account system is a prototype only. Do not deploy it, invite real users to it, or present it as secure authentication.
 - Treat every media asset as unapproved until its source, author, license, and redistribution permission are recorded in `docs/ASSET_REGISTER.md`.
-- Do not publish, push, deploy, or contact third parties unless the user explicitly asks for that action.
+- The owner requested on 2026-12-29 that each completed Objexx change be pushed to this repository on GitHub. After testing, commit the intended files, push the current branch to its configured upstream, and verify the remote commit. Respect later instructions to hold a change locally. Never force-push.
+- Publishing a build, deploying a server, or contacting third parties requires a separate explicit request.
 
 ## Development loop
 

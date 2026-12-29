@@ -1,11 +1,17 @@
 import './styles.css';
+import { createSwordGrip } from './sword-grip.js';
 import { createMuseumMemory } from './museum-memory.js';
-import { createTreeField } from './loose-trees.js';
-import { createVehicleRadio } from './vehicle-radio.js';
+import { floatVan, stepFloat } from './van-float.js';
+import { riverAt } from './river-physics.js';
+import { stepVanRollover } from './van-rollover.js';
+import { createTreeBonk, createTreeField, resolveTreeWalker } from './loose-trees.js';
+import './vehicle-radio.css';
+import { createVehicleRadio, createWorldMusicPlayer } from './vehicle-radio.js';
 import { createGameAudio } from './game-audio.js';
+import { atRecoveryPanel } from './van-recovery.js';
 import { createVanInteriors } from './van-interior.js';
 import { boardingSpot, createRideTracker, drivingState, passengerExit, SHARED_CABIN, vanPose } from './supervan-ride.js';
-import { atRearHatch, cabinEntrance } from './van-doors.js';
+import { atRearHatch, atWheel, cabinEntrance, SUPERVAN_EYE_HEIGHT } from './van-doors.js';
 import { createDriverRig } from './driver-pose.js';
 import * as THREE from 'three';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
@@ -20,7 +26,7 @@ import { CITY_BOUNDS, createObjexxDistricts } from './objexx-districts.js';
 
 import { enterPool, ladderPoint, poolAt, poolEdge, stepSwimmer, withinLadderReach } from './pool-physics.js';
 import { animateRemoteSwimmer, animateSwimmer, resetSwimPose } from './swim-pose.js';
-import { benchAction, remainSeated, seatedPeer, standUp, yieldContestedSeat } from './plaza-seats.js';
+import { benchAction, isSeated, remainSeated, seatedPeer, standUp, yieldContestedSeat } from './plaza-seats.js';
 import { createYoyleGuide } from './yoyle-guide.js';
 import { createYoyleCity } from './yoyle-city.js';
 import { BOUNDS, PARKING, SPAWN } from './yoyle-plan.js';
@@ -190,6 +196,7 @@ const controlModeButtons = Array.from(document.querySelectorAll('[data-control-m
 const musicToggleButtons = [homeMusicToggleButton, gameMusicToggleButton].filter(Boolean);
 const effectsToggle = document.querySelector('#effects-toggle');
 const effects = createGameAudio(import.meta.env.OBJEXX_EFFECTS, effectsToggle);
+const treeBonk = createTreeBonk(speed => effects.play('bonk', Math.min(.95, .2 + speed * .021)));
 const memory = createMuseumMemory(import.meta.env.OBJEXX_VASE_FILMS, () => {
   keys.clear();
   stopPlayerMotion();
@@ -449,10 +456,8 @@ const worldMusicTracks = {
 };
 const vehicleRadio = createVehicleRadio(worldMusicTracks, pageMusicTracks, () => playWorldMusic(false));
 let worldMusicTrack = worldMusicTracks.neighborhood;
-const worldMusic = new Audio(worldMusicTrack);
-worldMusic.loop = true;
-worldMusic.preload = 'auto';
-worldMusic.volume = 0.28;
+const worldPlayer = createWorldMusicPlayer(worldMusicTrack);
+let worldMusic = worldPlayer.current;
 let worldMusicWanted = false;
 let pageMusicTrack = pageMusicTracks.default;
 const pageMusic = new Audio(pageMusicTrack);
@@ -775,6 +780,8 @@ const cityVehicle = {
   loadError: '',
   occupied: false,
   sinking: null,
+  rollover: null,
+  floating: null,
   speed: 0,
   heading: 0,
   acceleration: 0,
@@ -805,7 +812,7 @@ const gearState = {
   loading: false,
   loaded: false,
   swingTime: 0,
-  baseRotation: new THREE.Euler(),
+  grip: null,
 };
 
 const debugState = {
@@ -2363,6 +2370,10 @@ function buildAnimatedRig(source, character = characters.pen) {
     }
   });
 
+  if (character.id === 'pen') {
+    parts.leftArm.rotation.z = 1.35;
+    parts.rightArm.rotation.z = -1.35;
+  }
   parts.rightArm.userData.gearGrip = getPartGripPoint(parts.rightArm, 'rightArm');
   parts.leftArm.userData.gearGrip = getPartGripPoint(parts.leftArm, 'leftArm');
   rig.userData.parts = parts;
@@ -4122,6 +4133,7 @@ async function equipGear(itemId) {
     return;
   }
 
+  releaseSwordGrip();
   const loadToken = ++gearState.loadToken;
   gearState.equippedItemId = item.id;
   gearState.loading = true;
@@ -4175,7 +4187,7 @@ function unequipGear() {
   gearState.equippedItemId = null;
   gearState.loading = false;
   gearState.loaded = false;
-  gearState.swingTime = 0;
+  releaseSwordGrip();
   disposeObject(gearState.model);
   disposeObject(gearState.slashTrail);
   gearState.root.clear();
@@ -4188,7 +4200,8 @@ function unequipGear() {
 function normalizeEquippedGearModel(model) {
   const gripCenter = new THREE.Vector3(-4.42, 0, 0);
   const swordLength = 11.529549;
-  const scale = 1.46 / swordLength;
+  // Fit both fists on the grip and keep the blade visible past the avatar.
+  const scale = 1.78 / swordLength;
   model.scale.setScalar(scale);
   model.position.set(-gripCenter.x * scale, -gripCenter.y * scale, -gripCenter.z * scale);
 }
@@ -4212,103 +4225,54 @@ function createSwordSlashTrail() {
   return trail;
 }
 
+function releaseSwordGrip() {
+  gearState.grip?.release(cityVehicle.occupied);
+  gearState.grip = null;
+  gearState.swingTime = 0;
+  gearState.root.visible = false;
+  delete gearState.root.userData.gripSource;
+  if (gearState.slashTrail) gearState.slashTrail.visible = false;
+}
+
 function applyEquippedGearTransform() {
-  const transforms = {
-    pen: {
-      fallbackGrip: [0.56, -0.04, 0],
-      offset: [0, -0.015, 0.02],
-      rotation: [0.04, 0.1, -0.02],
-    },
-    marker: {
-      grip: [0.2, -0.98, 0],
-      fallbackGrip: [0.2, -0.98, 0],
-      offset: [0, -0.01, 0.02],
-      rotation: [0.04, 0.12, -0.02],
-    },
-    liy: {
-      grip: [0.03, -0.75, 0],
-      fallbackGrip: [0.14, -0.44, 0],
-      offset: [0, 0, 0.02],
-      rotation: [0.05, 0.1, -0.02],
-    },
-  };
-  const transform = transforms[player.characterId] || transforms.pen;
-  const holder = player.parts?.rightArm || player.root;
-  const profileGrip = transform.grip ? new THREE.Vector3(...transform.grip) : null;
-  const grip = profileGrip || holder.userData.gearGrip || new THREE.Vector3(...transform.fallbackGrip);
-  const offset = new THREE.Vector3(...transform.offset);
-
-  if (gearState.root.parent !== holder) {
-    holder.add(gearState.root);
-  }
-
-  gearState.root.position.copy(grip).add(offset);
-  gearState.root.userData.gripSource = profileGrip ? 'profile' : holder.userData.gearGrip ? 'mesh' : 'fallback';
-  gearState.baseRotation.set(...transform.rotation);
-  gearState.root.rotation.copy(gearState.baseRotation);
+  releaseSwordGrip();
+  updateEquippedGearVisibility();
   updateEquippedGearDebug();
 }
 
 function updateEquippedGearVisibility() {
-  gearState.root.visible = Boolean(
-    gearState.equippedItemId &&
-      gearState.model &&
-      !document.body.classList.contains('home-active') &&
-      !world.insideHouseId &&
-      !player.swim && !inLift() &&
-      !cityVehicle.occupied,
-  );
+  const visible = gearState.loaded && gearState.model && player.loaded &&
+    !document.body.classList.contains('home-active') && !world.insideHouseId &&
+    !player.swim && !inLift() && !isSeated(player) && !cityVehicle.occupied;
+  if (!visible) {
+    if (gearState.grip) releaseSwordGrip();
+    return;
+  }
+  if (!gearState.grip) {
+    gearState.grip = createSwordGrip(player, gearState.root);
+    gearState.grip.pose(0);
+    gearState.root.userData.gripSource = 'two-handed';
+  }
+  gearState.root.visible = true;
 }
 
 function updateEquippedGearAnimation(dt) {
-  if (!gearState.equippedItemId || !gearState.model) {
-    gearState.swingTime = 0;
-    updateEquippedGearDebug();
-    return;
-  }
-
-  if (gearState.swingTime > 0) {
-    const elapsed = gearSwingDuration - gearState.swingTime;
-    const progress = THREE.MathUtils.clamp(elapsed / gearSwingDuration, 0, 1);
-    const slash = THREE.MathUtils.smoothstep(progress, 0.08, 0.52);
-    const recover = THREE.MathUtils.smoothstep(progress, 0.7, 1);
-    const punch = Math.sin(progress * Math.PI) * (1 - recover * 0.35);
-    const wristSweep = THREE.MathUtils.lerp(-1.05, 1.12, slash) * (1 - recover);
-    const bladeRoll = Math.sin(progress * Math.PI * 2) * 0.04 * (1 - recover);
-
-    gearState.root.rotation.set(
-      gearState.baseRotation.x - punch * 0.06,
-      gearState.baseRotation.y + wristSweep,
-      gearState.baseRotation.z + bladeRoll,
-    );
-    updateSwordSlashTrail(progress, slash, recover);
+  if (gearState.grip) {
     gearState.swingTime = Math.max(0, gearState.swingTime - dt);
-  } else {
-    gearState.root.rotation.x = dampValue(gearState.root.rotation.x, gearState.baseRotation.x, 18, dt);
-    gearState.root.rotation.y = dampValue(gearState.root.rotation.y, gearState.baseRotation.y, 18, dt);
-    gearState.root.rotation.z = dampAngle(gearState.root.rotation.z, gearState.baseRotation.z, 18, dt);
-    updateSwordSlashTrail(1, 1, 1);
+    const progress = 1 - gearState.swingTime / gearSwingDuration;
+    const cut = gearState.grip.pose(progress);
+    const trail = gearState.slashTrail;
+    const sweep = Math.sin(cut * Math.PI);
+    trail.visible = sweep > .025;
+    trail.material.opacity = .35 * sweep;
+    trail.rotation.z = -.48 + cut * .96;
   }
-
   updateEquippedGearDebug();
 }
 
-function updateSwordSlashTrail(progress, slash, recover) {
-  if (!gearState.slashTrail?.material) return;
-
-  const visibility = Math.sin(progress * Math.PI) * (1 - recover * 0.8);
-  gearState.slashTrail.visible = gearState.root.visible && visibility > 0.025;
-  gearState.slashTrail.material.opacity = 0.42 * Math.max(0, visibility);
-  gearState.slashTrail.scale.setScalar(0.84 + slash * 0.28);
-  gearState.slashTrail.rotation.z = -0.52 + slash * 1.1;
-}
-
 function useEquippedGear() {
-  if (!gearState.equippedItemId || !gearState.loaded || !gearState.model) {
-    return false;
-  }
-
-  gearState.swingTime = gearSwingDuration;
+  if (!gearState.grip) return false;
+  if (gearState.swingTime === 0) gearState.swingTime = gearSwingDuration;
   updateEquippedGearDebug();
   return true;
 }
@@ -6045,10 +6009,8 @@ function setWorldMusicTrack(track) {
   const nextTrack = track || worldMusicTracks.neighborhood;
   if (worldMusicTrack === nextTrack) return false;
 
-  worldMusic.pause();
+  worldMusic = worldPlayer.select(nextTrack);
   worldMusicTrack = nextTrack;
-  worldMusic.src = nextTrack;
-  worldMusic.load();
   debugState.worldMusicTrack = worldMusicTrack;
   debugState.musicPlaying = false;
   return true;
@@ -6113,10 +6075,10 @@ function playWorldMusic(reset = true) {
   if (!settings.musicEnabled) return;
   if (document.body.classList.contains('home-active')) return;
 
-  const trackChanged = setWorldMusicTrack(getDesiredWorldMusicTrack());
+  setWorldMusicTrack(getDesiredWorldMusicTrack());
   worldMusicWanted = true;
 
-  if (reset || trackChanged) {
+  if (reset) {
     try {
       worldMusic.currentTime = 0;
     } catch {
@@ -6124,11 +6086,13 @@ function playWorldMusic(reset = true) {
     }
   }
 
-  const playRequest = worldMusic.play();
+  const audio = worldMusic;
+  const playRequest = audio.play();
 
   if (playRequest) {
     playRequest
       .then(() => {
+        if (audio !== worldMusic) return;
         if (!settings.musicEnabled || !worldMusicWanted || document.body.classList.contains('home-active')) {
           worldMusic.pause();
           debugState.musicPlaying = false;
@@ -6138,7 +6102,7 @@ function playWorldMusic(reset = true) {
         debugState.musicError = '';
       })
       .catch((error) => {
-        if (error.name === 'AbortError') return; // Another song was selected before playback began.
+        if (audio !== worldMusic || error.name === 'AbortError') return; // Another song was selected before playback began.
         debugState.musicPlaying = false;
         debugState.musicError = error.message;
         console.info('Objexx world music could not autoplay.', error);
@@ -6231,6 +6195,7 @@ function moveVanToPlace(placeId) {
     oldParking.position.copy(cityVehicle.root.position);
     oldParking.heading = cityVehicle.heading;
     oldParking.pink = cityVehicle.pink;
+    oldParking.floating = cityVehicle.floating;
     oldParking.cabinIndex = cityVehicle.cabinIndex;
   }
   const parking = parkedVans[placeId];
@@ -6239,6 +6204,8 @@ function moveVanToPlace(placeId) {
   cityVehicle.root.position.copy(parking.position);
   cityVehicle.cabinIndex = parking.cabinIndex ?? 0;
   cityVehicle.pink = !!parking.pink;
+  cityVehicle.floating = parking.floating ?? null;
+  cityVehicle.root.rotation.set(0, parking.heading, 0);
   cityVehicle.paint?.setPink(cityVehicle.pink);
   cityVehicle.heading = cityVehicle.root.rotation.y = parking.heading;
   resetCityVehicleVisualState();
@@ -7067,6 +7034,7 @@ function animate() {
       yoyle.updateDistrict(vanPose(vanInteriors.active.van), cityVehicle.paint);
       yoyle.updateShadows(null, cityVehicle);
       yoyle.water.update(dt);
+      yoyle.river?.update(dt);
     }
     if (outdoors) {
       const facing = cityVehicle.occupied ? cityVehicle.heading - Math.PI : world.yaw;
@@ -7074,6 +7042,7 @@ function animate() {
       yoyle.updateDistrict(player.root.position, cityVehicle.paint);
       yoyle.updateShadows(player, cityVehicle);
       yoyle.water.update(dt);
+      yoyle.river?.update(dt);
       yoyle.stadium.update(dt, player.root.position);
     }
   }
@@ -7553,7 +7522,7 @@ function followSupervan() {
     world.yaw = sample.heading;
     world.pitch = .18;
     world.cameraSnap = true;
-    const exit = vanPassengerExit(poolAt(yoyle.plan, sample), sample);
+    const exit = vanPassengerExit(waterAt(sample), sample);
     player.root.position.set(exit.x, 0, exit.z);
     player.groundedY = player.jumpY = player.verticalVelocity = 0;
     player.grounded = true;
@@ -7619,7 +7588,7 @@ function updateActiveDoor() {
     closestDoor = hatch;
   } else if (mode === 'outside' && hasVan() && !cityVehicle.occupied && cityVehicle.loaded &&
       !player.swim && !onObservationDeck() && player.grounded && !inLift()) {
-    const van = !cityVehicle.sinking && atRearHatch(pos, cityVehicle) ? cityVehicle :
+    const van = !cityVehicle.sinking && !cityVehicle.floating && atRearHatch(pos, cityVehicle) ? cityVehicle :
       activePlaceId === 'yoyle' && yoyle.fleet.atRear(pos);
     if (van && (van.pink || !underway())) closestDoor = cabinEntrance(van, pos);
   }
@@ -7633,6 +7602,8 @@ function updateActiveVehicle() {
 
   if (cityVehicle.occupied) {
     activeVehicle = cityVehicle;
+  } else if (player.swim) {
+    activeVehicle = floatingVanInReach();
   } else if (
     !document.body.classList.contains('home-active') &&
     hasVan() && !onObservationDeck() && !player.swim && !cityVehicle.sinking &&
@@ -7677,6 +7648,41 @@ function updateActiveShop() {
   world.activeShop = closestShop;
 }
 
+function cabinAction(use = false) {
+  const cabin = vanInteriors?.active;
+  if (!cabin || !player.grounded || isSeated(player)) return '';
+  const key = settings.controlMode === 'controller' ? 'X' : 'F';
+  if (cabin.recovery?.busy) {
+    if (use) cabin.recovery.reset();
+    return 'Press ' + key + ' to cancel recovery';
+  }
+  if (cabin.recovery && atRecoveryPanel(player.root.position) && player.loaded) {
+    if (use) {
+      cabin.recovery.start(player);
+      world.yaw = -Math.PI/2;
+      world.pitch = -.07;
+    }
+    return 'Press ' + key + ' to recover ' + characters[player.characterId].name;
+  }
+  if (!atWheel(player.root.position, cabin.driverSeat.position)) return '';
+  if (!cabin.pink && remoteDriver()) return 'Driver’s seat occupied';
+  if (cityVehicle.sinking || !cityVehicle.loaded) return 'Van unavailable';
+  if (use) {
+    // Drive this exact parked van, even when another one currently owns
+    // the detailed driving rig. Keep the exterior door's claim checks.
+    if (!cabin.pink) followSupervan();
+    if (cabin !== vanInteriors.active || (!cabin.pink && remoteDriver())) return 'Driver’s seat occupied';
+    standUp(player);
+    world.activeVehicle = cabin.van;
+    vanInteriors.leave();
+    world.insideHouseId = world.activeDoor = null;
+    updateInteriorVisibility();
+    updateCameraMode();
+    enterCityVehicle();
+  }
+  return 'Press ' + key + ' to drive';
+}
+
 function seatAction(use = false) {
   const cabin = riding() && vanInteriors.active;
   if (!cabin && (activePlaceId !== 'yoyle' || world.insideHouseId || cityVehicle.occupied)) return '';
@@ -7704,14 +7710,27 @@ function nearbyLadder() {
   return null;
 }
 
+function floatingVanInReach() {
+  if (activePlaceId !== 'yoyle' || !player.swim?.wet || player.swim.diving ||
+      player.swim.climb || player.swim.y < -2.22) return null;
+  const p = player.root.position;
+  const close = van => {
+    const q = van.root?.position ?? van;
+    return van.floating && Math.hypot(p.x - q.x, p.z - q.z) < 4.85;
+  };
+  return close(cityVehicle) ? cityVehicle : yoyle.fleet.bays.find(close) ?? null;
+}
+
 function swimmingPrompt() {
   const pad = settings.controlMode === 'controller';
   const interact = pad ? 'X' : 'F';
   const swim = player.swim;
   if (!swim) return nearbyLadder() ? 'Press ' + interact + ' to enter pool' : '';
+  if (world.activeVehicle?.floating) return 'Press ' + interact + ' to board the floating van';
   if (swim.climb) return swim.climb.ladder ? 'Climbing ladder' : 'Climbing out';
   if (withinLadderReach(swim, player.root.position)) return 'Press ' + interact + ' to climb ladder';
   if (swim.diving) return pad ? 'Release LT to surface' : 'Release C to surface';
+  if (swim.atRope) return pad ? 'Hold LT to swim under the rope' : 'Hold C to swim under the rope';
   if (swim.y < -2.1) return 'Surfacing';
   if (poolEdge(swim.pool, player.root.position).distance < 1.65) return 'Press ' + interact + ' to climb out';
   return pad ? 'Hold LT to dive  ·  RT to swim faster' : 'Hold C to dive  ·  Shift to swim faster';
@@ -7732,7 +7751,7 @@ function updateDoorPrompt() {
     ? getVehiclePromptLabel()
     : world.activeDoor
       ? getDoorPromptLabel(world.activeDoor)
-      : seatAction() || swimmingPrompt() || getVehiclePromptLabel() || getShopPromptLabel() || getGearPromptLabel() || getRemotePromptLabel(activeRemote);
+      : cabinAction() || seatAction() || swimmingPrompt() || getVehiclePromptLabel() || getShopPromptLabel() || getGearPromptLabel() || getRemotePromptLabel(activeRemote);
 
   if (!promptLabel) {
     doorPrompt.classList.remove('visible');
@@ -7752,6 +7771,13 @@ function updateDoorPrompt() {
 }
 
 function getVehiclePromptLabel() {
+  if (cityVehicle.rollover) {
+    if (!cityVehicle.rollover.settled) return '';
+    return 'Press ' + (settings.controlMode === 'controller' ? 'X' : 'F') + ' to right the van';
+  }
+  if (cityVehicle.floating && cityVehicle.occupied) {
+    return 'Steer toward shore to drive out  ·  ' + (settings.controlMode === 'controller' ? 'X' : 'F') + ' to swim';
+  }
   if (cityVehicle.sinking && cityVehicle.occupied) return cityVehicle.pink ? 'The van is sinking!' : 'The Supervan is sinking!';
   if (!world.activeVehicle) return '';
 
@@ -7803,7 +7829,7 @@ function getRemotePromptLabel(remote) {
 }
 
 function getGearPromptLabel() {
-  if (!gearState.equippedItemId || !gearState.loaded || !gearState.model) return '';
+  if (!gearState.grip) return '';
 
   const item = shopItems[gearState.equippedItemId];
   const actionText = `Swing ${item?.name || 'Gear'}`;
@@ -7816,9 +7842,25 @@ function getGearPromptLabel() {
 }
 
 function useActiveDoorOrRemote() {
-  if (seatAction(true)) return;
+  if (cabinAction(true) || seatAction(true)) return;
+  if (cityVehicle.rollover) {
+    if (cityVehicle.rollover.settled) {
+      rightVan();
+      resolveCityVehicleCollisions();
+      syncPlayerToCityVehicle();
+      world.cameraSnap = true;
+    }
+    return;
+  }
   if (cityVehicle.occupied && cityVehicle.sinking) return;
   if (player.swim) {
+    const van = floatingVanInReach();
+    if (van) {
+      finishSwimming();
+      world.activeVehicle = van;
+      enterCityVehicle();
+      return;
+    }
     if (withinLadderReach(player.swim, player.root.position) ||
         poolEdge(player.swim.pool, player.root.position).distance < 1.65) player.jumpQueued = true;
     return;
@@ -7902,6 +7944,7 @@ function enterCityVehicle() {
 
 function exitCityVehicle(options = {}) {
   if (!cityVehicle.occupied) return;
+  if (cityVehicle.rollover) rightVan();
 
   // A rejected claim still has to release the controls, even when all
   // four exits are blocked. Prefer the same safe step as a normal exit.
@@ -8086,8 +8129,8 @@ function resolvePlayerCollisions() {
   }
 
   for (const collider of exteriorColliders()) {
-    // Swimming handles pool edges. River banks stay solid.
-    if (!collider.pool && !collider.bush?.flat) resolveHouseCollider(collider, radius);
+    // Swimmers handle the waterline, climbing and the bridge decks.
+    if (!collider.pool && !collider.river && !collider.bush?.flat) resolveHouseCollider(collider, radius);
   }
 
   // The body still blocks swimmers after the driver escapes.
@@ -8122,6 +8165,7 @@ function resolveParkedVehicleCollision(playerRadius) {
 }
 
 function resolveHouseCollider(collider, radius) {
+  if (collider.tree) return resolveTreeWalker(collider, player, treeBonk);
   const dx = player.root.position.x - collider.x;
   const dz = player.root.position.z - collider.z;
   const cos = Math.cos(collider.rotation);
@@ -8160,6 +8204,14 @@ function resolveBoundsCollider(collider, radius) {
   }
 }
 
+function waterAt(position) {
+  return poolAt(yoyle.plan, position) || riverAt(yoyle.plan, position);
+}
+
+function waterSurface(pool) {
+  return pool.river ? yoyle.river : yoyle.water;
+}
+
 function finishSwimming() {
   if (!player.swim) return;
   resetSwimPose(player);
@@ -8178,7 +8230,7 @@ function updateSwimming(dt, pc, controller) {
   if (!player.swim) {
     if (activePlaceId !== 'yoyle' || world.insideHouseId || onObservationDeck() ||
         player.jumpY > 0 || player.verticalVelocity > 0) return false;
-    const pool = poolAt(yoyle.plan, position);
+    const pool = waterAt(position);
     if (!pool) return false;
     player.swim = enterPool(pool, player.verticalVelocity);
     player.grounded = false;
@@ -8195,7 +8247,8 @@ function updateSwimming(dt, pc, controller) {
   };
   player.jumpQueued = false;
   const wet = state.wet;
-  const surface = yoyle.water.heightAt(state.pool, position.x, position.z);
+  const water = waterSurface(state.pool);
+  const surface = water.heightAt(state.pool, position.x, position.z);
   const onDeck = stepSwimmer(state, position, player.velocity, input, surface, dt);
   if (onDeck) {
     finishSwimming();
@@ -8203,7 +8256,7 @@ function updateSwimming(dt, pc, controller) {
     return false;
   }
   if (!wet && state.wet) effects.play('splash', .3, 1.08);
-  if (state.wet && !state.climb) yoyle.water.touch(state, position, player.velocity, !wet, dt);
+  if (state.wet && !state.climb) water.touch(state, position, player.velocity, !wet, dt);
   const speed = player.velocity.length();
   const ladder = state.climb?.ladder;
   if (ladder) {
@@ -8224,7 +8277,7 @@ function updateSwimming(dt, pc, controller) {
 function updatePlayer(dt, controlsActive = !uiHasInput()) {
   const trees = activePlaceId === 'yoyle' ? yoyle.trees : activePlaceId === 'city' ? cityTrees : null;
   if (trees?.count && !world.insideHouseId && !onObservationDeck() && !inLift()) {
-    trees.step(dt, cityVehicle, player, exteriorColliders(), getActivePlace().bounds);
+    trees.step(dt, cityVehicle, player, exteriorColliders(), getActivePlace().bounds, treeBonk);
   }
   if (!cityVehicle.occupied || cityVehicle.sinking) updateTireMarks(dt, cityVehicle);
   if (inLift()) {
@@ -8238,6 +8291,9 @@ function updatePlayer(dt, controlsActive = !uiHasInput()) {
     const position = player.root.position;
     yoyle.museum.door.update(dt, world.insideHouseId === museumId ? Math.hypot(position.x - x, position.z - z) : Infinity);
   }
+  if (cityVehicle.floating && !cityVehicle.occupied && activePlaceId === 'yoyle') {
+    updateFloatingVan(dt, 0, 0);
+  }
   if (cityVehicle.sinking) {
     updateSinkingVan(dt);
     if (cityVehicle.occupied) return;
@@ -8248,6 +8304,13 @@ function updatePlayer(dt, controlsActive = !uiHasInput()) {
   }
 
   updateCityVehicleVisuals(dt);
+
+  const recovery = vanInteriors?.active?.recovery;
+  if (recovery?.busy) {
+    recovery.update(dt);
+    world.cameraSnap = true;
+    return;
+  }
 
   // At steep angles the orbit can lag behind a sprint by more than its
   // horizontal offset. Use yaw directly so strafing never reverses the view.
@@ -8428,7 +8491,74 @@ function updateCityVehicle(dt, controlsActive = !uiHasInput()) {
   updateCityVehicleDebug();
 }
 
+function rightVan() {
+  cityVehicle.rollover = null;
+  cityVehicle.root.rotation.set(0, cityVehicle.heading, 0, 'XYZ');
+  cityVehicle.root.position.y = .08;
+  cityVehicle.speed = 0;
+  resetCityVehicleVisualState();
+}
+
+// Pitch is measured about the center of mass. During a tumble use the
+// projected front and rear of the body for street collisions, then move
+// the mesh origin back under its axles. The driver's rig follows the root.
+function advanceRollover(roll, dt) {
+  const van = cityVehicle;
+  const { root, heading } = van;
+  van.speed = roll.speed;
+  van.slip = 0;
+  updateCityVehicleSteering(dt, 0);
+  yoyle.fleet.step(dt, van, yoyle);
+  const offset = (roll.front + roll.rear) / 2;
+  const forward = scratch.vehicleForward.set(Math.sin(heading), 0, Math.cos(heading));
+  root.rotation.set(roll.angle, heading, 0, 'YXZ');
+  root.position.addScaledVector(forward, roll.distance + offset);
+  root.position.y = roll.height;
+  resolveStreetContact((roll.front - roll.rear) / 2);
+  root.position.addScaledVector(forward, -offset);
+  if (roll.settled && !roll.overturned) {
+    const speed = van.speed;
+    rightVan();
+    van.speed = speed;
+  }
+}
+
+function updateFloatingVan(dt, throttle, steering) {
+  const van = cityVehicle, f = van.floating, p = van.root.position;
+  const water = waterSurface(f.pool);
+  const height = water.heightAt(f.pool, p.x, p.z);
+  const landed = stepFloat(f, p, throttle, steering, dt, height);
+  van.speed = f.speed;
+  van.heading = f.heading;
+  van.root.rotation.set(f.pitch, f.heading, f.roll, 'YXZ');
+  p.y = f.height;
+  if (landed) {
+    van.floating = null;
+    van.root.rotation.set(0, van.heading, 0, 'XYZ');
+    p.y = .08;
+    resetCityVehicleVisualState();
+    resolveCityVehicleCollisions();
+  } else if (f.time >= f.wake) {
+    f.wake = f.time + .18;
+    water.vanSplash(f, p, false);
+  }
+}
+
 function advanceCityVehicle(dt, throttle, steering) {
+  if (cityVehicle.floating) {
+    updateCityVehicleSteering(dt, steering);
+    yoyle.fleet.step(dt, cityVehicle, yoyle);
+    updateFloatingVan(dt, throttle, steering);
+    updateTireMarks(dt, cityVehicle);
+    return;
+  }
+  cityVehicle.rollover = stepVanRollover(cityVehicle.rollover, cityVehicle, throttle, steering, dt);
+  if (cityVehicle.rollover) {
+    advanceRollover(cityVehicle.rollover, dt);
+    checkVanPool();
+    updateTireMarks(dt, cityVehicle);
+    return;
+  }
   cityVehicle.speed = stepVanSpeed(cityVehicle.speed, throttle, steering, dt, cityVehicle.handbrake);
   updateCityVehicleSteering(dt, steering);
   const previousSlip = cityVehicle.slip;
@@ -8450,12 +8580,18 @@ function advanceCityVehicle(dt, throttle, steering) {
     .addScaledVector(scratch.vehicleHeadingForward, -cityVehicle.rearAxleOffset);
 
   cityVehicle.root.rotation.y = cityVehicle.heading;
+  resolveStreetContact(cityVehicle.collisionHalfLength);
+  checkVanPool();
+  updateTireMarks(dt, cityVehicle);
+  spinWheels(dt);
+}
 
+function resolveStreetContact(halfLength) {
   const bounds = getActivePlace().bounds;
   const headingCos = Math.abs(Math.cos(cityVehicle.heading));
   const headingSin = Math.abs(Math.sin(cityVehicle.heading));
-  const marginX = headingCos * cityVehicle.collisionHalfWidth + headingSin * cityVehicle.collisionHalfLength;
-  const marginZ = headingSin * cityVehicle.collisionHalfWidth + headingCos * cityVehicle.collisionHalfLength;
+  const marginX = headingCos * cityVehicle.collisionHalfWidth + headingSin * halfLength;
+  const marginZ = headingSin * cityVehicle.collisionHalfWidth + headingCos * halfLength;
   const nextX = THREE.MathUtils.clamp(cityVehicle.root.position.x, bounds.minX + marginX, bounds.maxX - marginX);
   const nextZ = THREE.MathUtils.clamp(cityVehicle.root.position.z, bounds.minZ + marginZ, bounds.maxZ - marginZ);
   if (nextX !== cityVehicle.root.position.x || nextZ !== cityVehicle.root.position.z) {
@@ -8464,19 +8600,29 @@ function advanceCityVehicle(dt, throttle, steering) {
     cityVehicle.speed = Math.max(-REVERSE_LIMIT, -cityVehicle.speed * .12);
   }
 
-  resolveCityVehicleCollisions();
+  resolveCityVehicleCollisions(halfLength);
   if (cityVehicle.speed < 5) cityVehicle.slip = 0;
+}
+
+function checkVanPool() {
   // Crossing the rim with the centre of the van commits it to the water.
-  const pool = activePlaceId === 'yoyle' && poolAt(yoyle.plan, cityVehicle.root.position);
+  const pool = activePlaceId === 'yoyle' && waterAt(cityVehicle.root.position);
   if (pool) {
     const { root, heading, speed } = cityVehicle;
-    cityVehicle.sinking = startVanSink(pool, root.position, heading, speed, cityVehicle.pink);
-    cityVehicle.speed = 0;
+    if (cityVehicle.rollover) rightVan();
+    if (cityVehicle.pink) {
+      cityVehicle.floating = floatVan(pool, heading, speed);
+    } else {
+      cityVehicle.sinking = startVanSink(pool, root.position, heading, speed);
+      cityVehicle.speed = 0;
+    }
     resetHandbrake();
-    yoyle.water.vanSplash(cityVehicle.sinking, root.position, true);
+    waterSurface(pool).vanSplash(cityVehicle.sinking || cityVehicle.floating, root.position, true);
     effects.play('splash', .72, .72);
   }
-  updateTireMarks(dt, cityVehicle);
+}
+
+function spinWheels(dt) {
   scratch.vehicleTravel.subVectors(cityVehicle.root.position, scratch.vehiclePreviousPosition);
   const signedTravel = THREE.MathUtils.clamp(
     scratch.vehicleTravel.dot(scratch.vehicleForward),
@@ -8514,7 +8660,7 @@ function updateSinkingVan(dt) {
   root.position.set(pose.x, pose.y, pose.z);
   root.rotation.set(pose.pitch, heading, pose.roll, 'YXZ');
   if (sinking.time >= sinking.nextBubble && sinking.time < 5.5) {
-    yoyle.water.vanSplash(sinking, root.position, false);
+    waterSurface(sinking.pool).vanSplash(sinking, root.position, false);
     sinking.nextBubble += .19;
   }
   if (!cityVehicle.occupied) return;
@@ -8565,6 +8711,7 @@ function updateCityVehicleVisuals(dt, acceleration = 0, lateralAcceleration = 0)
   cityVehicle.bodyPitch = dampValue(cityVehicle.bodyPitch, targetPitch, targetPitch === 0 ? 6 : 9, dt);
   cityVehicle.bodyHeave = dampValue(cityVehicle.bodyHeave, targetHeave, targetHeave === 0 ? 6 : 8, dt);
   cityVehicle.bodyRoll = dampValue(cityVehicle.bodyRoll, targetRoll, targetRoll === 0 ? 5 : 7, dt);
+  if (cityVehicle.rollover) cityVehicle.bodyPitch = cityVehicle.bodyHeave = cityVehicle.bodyRoll = 0;
   cityVehicle.visualRoot.rotation.x = cityVehicle.bodyPitch;
   cityVehicle.visualRoot.rotation.z = cityVehicle.bodyRoll;
   cityVehicle.visualRoot.position.y = cityVehicle.bodyHeave;
@@ -8597,14 +8744,15 @@ function resetCityVehicleVisualState() {
   }
 }
 
-function resolveCityVehicleCollisions() {
-  const { root, heading, collisionHalfWidth, collisionHalfLength } = cityVehicle;
+function resolveCityVehicleCollisions(collisionHalfLength = cityVehicle.collisionHalfLength) {
+  const { root, heading, collisionHalfWidth } = cityVehicle;
   const obstacles = exteriorColliders();
   for (let i = 0; i < obstacles.length; i++) {
     const collider = obstacles[i];
-    if (collider.pool || collider.bush?.flat) continue;
+    if (collider.pool || collider.river || collider.bush?.flat) continue;
     const hit = vanContact(root.position, heading, collider, collisionHalfWidth, collisionHalfLength);
     if (!hit) continue;
+    if (collider.tree) treeBonk(collider, cityVehicle.speed);
     if (collider.tree?.(cityVehicle, hit)) {
       // Yoyle's live district list shrank. Object City uses a filtered copy.
       if (obstacles[i] !== collider) i--;
@@ -8686,7 +8834,7 @@ function isClearCityVehicleExit(position) {
   }
 
   for (const collider of exteriorColliders()) {
-    if (collider.bush?.flat) continue;
+    if (collider.bush?.flat || ((cityVehicle.floating || cityVehicle.rollover) && (collider.pool || collider.river))) continue;
     const dx = position.x - collider.x;
     const dz = position.z - collider.z;
     const cos = Math.cos(collider.rotation);
@@ -8722,6 +8870,8 @@ function updateCityVehicleDebug() {
   debugState.vanYaw = cityVehicle.root.rotation.y;
   debugState.driving = cityVehicle.occupied;
   debugState.vanSinking = Boolean(cityVehicle.sinking);
+  debugState.vanFloating = Boolean(cityVehicle.floating);
+  debugState.vanOverturned = !!cityVehicle.rollover?.overturned;
   debugState.vehicleSpeed = cityVehicle.speed;
   debugState.vehicleAcceleration = cityVehicle.acceleration;
   debugState.vehicleSteering = cityVehicle.steeringVisual;
@@ -8758,8 +8908,12 @@ function animateRig(phase, blend, speedRatio, idleTime, dt, rigPlayer = player) 
   const walkBlend = airborne ? blend * 0.25 : blend;
   const stride = Math.sin(phase);
   const counterStride = Math.sin(phase + Math.PI);
-  const armsDown = rigPlayer.characterId === 'liy';
-  const armAmount = (armsDown ? .64 : .42) * walkBlend;
+  // Pen's source arms point straight out along X. Fold them down at the
+  // shoulders before swinging them forward and back, opposite each leg.
+  const pen = rigPlayer.characterId === 'pen';
+  const armsDown = pen || rigPlayer.characterId === 'liy';
+  const spread = pen ? -1.35 : .245;
+  const armAmount = (pen ? .34 : armsDown ? .64 : .42) * walkBlend;
   const legAmount = 0.34 * walkBlend;
   const sideAmount = 0.08 * walkBlend;
   const idleSway = Math.sin(idleTime * 1.45) * 0.018 * (1 - blend);
@@ -8768,30 +8922,25 @@ function animateRig(phase, blend, speedRatio, idleTime, dt, rigPlayer = player) 
   const airTuck = airborne * THREE.MathUtils.clamp(rigPlayer.verticalVelocity / 6.8, -0.35, 1);
   const waveTime = Math.max(rigPlayer.waveTime || 0, 0);
   const wave = getWaveMotion(rigPlayer, waveTime);
-  const gearSwing = rigPlayer === player ? getGearSwingMotion() : null;
-  const holdRightGearArmStill = shouldHoldGearArmStill(rigPlayer, 'rightArm', gearSwing);
   rigPlayer.waveTime = Math.max(0, waveTime - dt);
 
   animateArm(
     rigPlayer.parts.leftArm,
     armsDown ? counterStride * armAmount : airborne * -0.08,
     armsDown ? 0 : stride * 0.16 * walkBlend,
-    armsDown ? -.245 - airLift + idleSway : counterStride * armAmount + idleSway + airLift,
+    armsDown ? -spread - airLift + idleSway : counterStride * armAmount + idleSway + airLift,
     wave,
     'leftArm',
     dt,
-    gearSwing,
   );
   animateArm(
     rigPlayer.parts.rightArm,
     armsDown ? stride * armAmount : airborne * -0.08,
     armsDown ? 0 : counterStride * 0.16 * walkBlend,
-    armsDown ? .245 + airLift - idleSway : stride * armAmount - idleSway - airLift,
+    armsDown ? spread + airLift - idleSway : stride * armAmount - idleSway - airLift,
     wave,
     'rightArm',
     dt,
-    gearSwing,
-    holdRightGearArmStill,
   );
   dampRotation(
     rigPlayer.parts.leftLeg,
@@ -8841,76 +8990,24 @@ function getWaveMotion(rigPlayer, waveTime) {
   return { beat, blend, profile };
 }
 
-function getGearSwingMotion() {
-  if (!gearState.equippedItemId || !gearState.model || gearState.swingTime <= 0) {
-    return null;
-  }
-
-  const elapsed = gearSwingDuration - gearState.swingTime;
-  const progress = THREE.MathUtils.clamp(elapsed / gearSwingDuration, 0, 1);
-  const slash = THREE.MathUtils.smoothstep(progress, 0.08, 0.52);
-  const recover = THREE.MathUtils.smoothstep(progress, 0.7, 1);
-  const sweep = THREE.MathUtils.lerp(-1.22, 1.18, slash) * (1 - recover);
-  const punch = Math.sin(progress * Math.PI) * (1 - recover * 0.35);
-
-  return {
-    armX: -0.08 * punch,
-    armY: sweep * 0.82,
-    armZ: -0.12 * punch,
-  };
-}
-
-function shouldHoldGearArmStill(rigPlayer, armName, gearSwing) {
-  return Boolean(
-    rigPlayer === player &&
-      armName === 'rightArm' &&
-      rigPlayer.characterId === 'marker' &&
-      gearState.equippedItemId &&
-      gearState.loaded &&
-      gearState.model &&
-      !gearSwing,
-  );
-}
-
-function animateArm(
-  part,
-  normalX,
-  normalY,
-  normalZ,
-  wave,
-  armName,
-  dt,
-  gearSwing = null,
-  holdStill = false,
-) {
+function animateArm(part, normalX, normalY, normalZ, wave, armName, dt) {
   if (!part) return;
-
-  const waveAmount = holdStill ? 0 : getArmWaveAmount(wave.profile, armName);
+  const waveAmount = getArmWaveAmount(wave.profile, armName);
   const waveBlend = wave.blend * waveAmount;
   const armSide = armName === 'leftArm' ? -1 : 1;
   const primarySide = wave.profile.arm === armName ? 1 : -1;
-  const heldX = holdStill ? 0 : normalX;
-  const heldY = holdStill ? 0 : normalY;
-  const heldZ = holdStill ? 0 : normalZ;
-  let targetX = THREE.MathUtils.lerp(heldX, wave.profile.x, waveBlend);
-  let targetY = THREE.MathUtils.lerp(
-    heldY,
+  const targetX = THREE.MathUtils.lerp(normalX, wave.profile.x, waveBlend);
+  const targetY = THREE.MathUtils.lerp(
+    normalY,
     wave.profile.y + wave.beat * wave.profile.wagY * primarySide,
     waveBlend,
   );
-  let targetZ = THREE.MathUtils.lerp(
-    heldZ,
+  const targetZ = THREE.MathUtils.lerp(
+    normalZ,
     armSide * (wave.profile.z + wave.beat * wave.profile.wagZ * primarySide),
     waveBlend,
   );
-
-  if (gearSwing && armName === 'rightArm') {
-    targetX += gearSwing.armX;
-    targetY += gearSwing.armY;
-    targetZ += gearSwing.armZ;
-  }
-
-  dampRotation(part, targetX, targetY, targetZ, holdStill ? 28 : waveBlend > 0.001 ? 38 : 16, dt);
+  dampRotation(part, targetX, targetY, targetZ, waveBlend > 0.001 ? 38 : 16, dt);
   dampArmPosition(part, wave, armSide, waveAmount, dt);
 }
 
@@ -8989,7 +9086,12 @@ function updateCamera(dt) {
   updateCameraMode();
 
   if (world.insideHouseId || onObservationDeck() || inLift() || inBakery()) {
-    const eyeHeight = 2.12;
+    const cabin = vanInteriors?.active;
+    if (cabin?.recovery?.busy) {
+      cabin.recovery.frame(camera);
+      return;
+    }
+    const eyeHeight = !cabin ? 2.12 : cabin.pink ? 2.45 : isSeated(player) ? 2.43 : SUPERVAN_EYE_HEIGHT;
     scratch.cameraTarget.set(
       player.root.position.x,
       player.root.position.y + eyeHeight,
@@ -9037,6 +9139,13 @@ function updateCamera(dt) {
     player.root.position.z,
   );
 
+  if (driving && cityVehicle.rollover) {
+    // Follow the chassis without flipping the horizon with the driver's head.
+    const { centerOffset, centerHeight } = cityVehicle.rollover;
+    const { heading, root } = cityVehicle;
+    scratch.cameraTarget.set(root.position.x + centerOffset * Math.sin(heading),
+      targetHeight + (centerHeight - 1.93) * .55, root.position.z + centerOffset * Math.cos(heading));
+  }
   const desiredCamera = scratch.desiredCamera.addVectors(scratch.cameraTarget, scratch.cameraOffset);
   let obstacles = hasVan() ? exteriorColliders() : null;
   if (valley) {

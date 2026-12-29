@@ -27,6 +27,12 @@ The currently registered Objexx asset bundle has permission for inclusion and re
 | Logos, icons, and thumbnails | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 | Shop models and textures | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 
+## 2026-12-29 — Vehicle and tree update
+
+- The owner supplied screenshots and Jacknjellify’s *BFDIA 5d — It’s a Monster* as references for the leg-powered center. See the cabin around 06:36. The panel, crank and character sequence use project geometry, canvas lettering and existing rigs. No episode frames or audio were added.
+- The short van now reuses the letter shapes from RedUnLuckyBlockOSC’s credited Supervan mesh. Both rear hatch interiors follow that mesh.
+- The tree impact is a new OpenAI Sound effect. The original and trimmed WAVs are stored privately under `.verify/build25/`. The game uses `public/local-audio/fx/bonk.mp3`. Keep it local pending review of redistribution terms. No additional music was added.
+
 ## 2026-12-29 — Local sound effects and visual references
 
 - **Driving and swimming effects.** Generated with OpenAI Sound at the owner’s request. WAV originals are in `.verify/sound22/`. The game uses `motor.mp3`, `brakes.mp3`, `horn.mp3`, `swim.mp3`, `dive.mp3` and `splash.mp3` under `public/local-audio/fx/`. Keep local pending redistribution review. Git and the private preview exclude them. Ordinary builds copy them into `dist/local-audio/fx/`.

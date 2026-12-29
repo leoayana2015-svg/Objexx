@@ -9,6 +9,39 @@ const shadowMaterial = new THREE.MeshBasicMaterial({
   color: 0x25172c, transparent: true, opacity: .23, depthWrite: false,
 });
 
+// Contact checks repeat every frame, sometimes several times per frame.
+// A sustained push should only sound once, even against several trunks.
+export function createTreeBonk(play, now = () => performance.now()) {
+  const contacts = new WeakMap();
+  let next = -Infinity;
+  return (tree, speed) => {
+    const time = now();
+    const last = contacts.get(tree) ?? -Infinity;
+    contacts.set(tree, time);
+    const impact = Math.abs(speed);
+    if (impact < .65 || time - last < 200 || time < next) return;
+    next = time + 140;
+    play(impact);
+  };
+}
+
+// The switch plate is wider than the standard .55 walking radius. Rotate
+// its footprint with the character, leaving the space under the leaves open.
+export function resolveTreeWalker(tree, player, bonk) {
+  const { position, rotation } = player.root;
+  const hit = player.characterId === 'liy'
+    ? vanContact(position, rotation.y, tree, 1.01, .86)
+    : vanContact(position, 0, tree, .55, .55);
+  if (!hit) return;
+  position.x += hit.x * hit.depth;
+  position.z += hit.z * hit.depth;
+  const approach = -player.velocity.x * hit.x - player.velocity.z * hit.z;
+  if (approach > 0) {
+    bonk?.(tree, approach);
+    player.velocity.multiplyScalar(.2);
+  }
+}
+
 // Refer to instance indices, since a district batch can grow before impact.
 // Only the struck tree gets its own transform. Its old shadow is removed too.
 export function releaseInstances(parent, x, z, slots, meshFor, offsetZ = 0) {
@@ -33,6 +66,17 @@ export function releaseInstances(parent, x, z, slots, meshFor, offsetZ = 0) {
   return model;
 }
 
+// Relative mass, normalized to a medium street tree. Model the stem
+// as a cylinder and the crown as a much less dense volume. Mature trees
+// stay rooted even in a full-speed impact, including tall narrow pines.
+export function treeProperties(trunk, height, radius) {
+  const wood = (trunk / .24) ** 2 * height / 5.65;
+  const canopy = (radius / 2.8) ** 3;
+  const mass = Math.max(.32, .44 * wood + .56 * canopy);
+  const rooted = height + radius >= 10 || radius >= 4 || trunk >= .44;
+  return { mass, rooted };
+}
+
 function end(x, y, z, radius, dx, dz, speed, lift) {
   return { p: new THREE.Vector3(x, y, z), v: new THREE.Vector3(dx * speed, lift, dz * speed), radius };
 }
@@ -44,12 +88,14 @@ function launch(box, van, hit, crownHeight, radius, model) {
   const dir = Math.sign(van.speed);
   const dx = Math.sin(heading) * dir * .82 - .55 * hit.x;
   const dz = Math.cos(heading) * dir * .82 - .55 * hit.z;
-  const power = Math.abs(van.speed) / Math.hypot(dx, dz);
-  const root = end(box.x, box.halfX, box.z, box.halfX, dx, dz, power * .94, 5 + power * .16);
-  const crown = end(box.x, crownHeight, box.z, radius, dx, dz, power * .29, 3 + power * .10);
+  const { mass } = box;
+  const transfer = 2 / (1 + mass);
+  const power = Math.abs(van.speed) * transfer / Math.hypot(dx, dz);
+  const root = end(box.x, box.halfX, box.z, box.halfX, dx, dz, power * .94, 5 * transfer + power * .16);
+  const crown = end(box.x, crownHeight, box.z, radius, dx, dz, power * .29, 3 * transfer + power * .10);
   const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
   model.parent.add(shadow);
-  const body = { model, shadow, root, crown, length: crownHeight - box.halfX, cooldown: .22, idle: 0 };
+  const body = { model, shadow, root, crown, mass, length: crownHeight - box.halfX, cooldown: .22, idle: 0 };
   render(body);
   return body;
 }
@@ -115,7 +161,7 @@ function constrain({ root, crown, length }, dt) {
   ground(crown, dt);
 }
 
-function push(body, van, player) {
+function push(body, van, player, bonk) {
   if (body.cooldown > 0) return;
   const driving = van.occupied;
   const origin = driving ? van.root.position : player.root.position;
@@ -137,10 +183,20 @@ function push(body, van, player) {
       if (!hit) continue;
     } else if (Math.hypot(p.x - origin.x, p.z - origin.z) > r + .75) continue;
     if ((p.x - origin.x) * dx + (p.z - origin.z) * dz < -.25) continue;
-    const force = driving ? Math.min(40, speed * 1.05 + 5) : Math.min(17, speed * 1.2 + 5);
+    if (i < 4) bonk?.(body, speed);
+    const impulse = driving ? Math.min(40, speed * 1.05 + 5) : Math.min(17, speed * 1.2 + 5);
+    const moverMass = driving ? 4 : .6;
+    const transfer = (moverMass + 1) / (moverMass + body.mass);
+    const force = impulse * transfer;
+    if (driving) van.speed *= moverMass / (moverMass + .46 * body.mass);
     for (const part of [root, crown]) {
       const amount = force * (.55 + (part === root ? 1 - t : t) * .74);
-      part.v.set(dx * amount, 3.5 + .18 * amount, dz * amount);
+      // Impart only the extra speed needed. Don't pull a moving tree
+      // back to the bumper if it's already moving away faster.
+      const extra = Math.max(0, amount - part.v.x * dx - part.v.z * dz);
+      part.v.x += dx * extra;
+      part.v.z += dz * extra;
+      if (extra > 0) part.v.y = Math.max(part.v.y, 3.5 * transfer + .18 * extra);
     }
     body.idle = 0;
     body.cooldown = .27;
@@ -154,26 +210,27 @@ export function createTreeField(colliders, placeId) {
   const loose = new Map();
   const key = (x, z) => x + ',' + z;
   function plant(x, z, trunk, height, radius, release) {
-    const box = { x, z, halfX: trunk, halfZ: trunk, height, rotation: 0, mode: 'outside', placeId,
+    const { mass, rooted } = treeProperties(trunk, height, radius);
+    const box = { x, z, mass, rooted, halfX: trunk, halfZ: trunk, height, rotation: 0, mode: 'outside', placeId,
       tree(van, hit) {
-        if (Math.abs(van.speed) < 13) return false;
+        if (rooted || Math.abs(van.speed) < Math.max(10, 13 * Math.sqrt(mass))) return false;
         const index = colliders.indexOf(box);
         if (index < 0) return false;
         loose.set(key(x, z), launch(box, van, hit, height, radius, release()));
         colliders.splice(index, 1);
-        van.speed *= .88;
+        van.speed /= 1 + .136 * mass;
         return true;
       } };
     colliders.push(box);
   }
-  function step(dt, van, player, obstacles, bounds) {
+  function step(dt, van, player, obstacles, bounds, bonk) {
     const focus = van.occupied ? van.root.position : player.root.position;
     for (const body of loose.values()) {
       const distance = body.root.p.distanceToSquared(focus);
       body.model.visible = body.shadow.visible = distance < 380 ** 2;
       if (distance > 140 ** 2) continue;
       body.cooldown -= dt;
-      if (distance < 28 ** 2) push(body, van, player);
+      if (distance < 28 ** 2) push(body, van, player, bonk);
       if (body.idle >= .28) continue;
       const n = Math.max(1, Math.ceil(90 * dt));
       for (let i = 0; i < n; i++) {

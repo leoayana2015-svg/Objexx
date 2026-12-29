@@ -1,5 +1,15 @@
 # Decisions
 
+## 2026-12-29 — Distinguish the two vans on land and water
+
+The short van uses a side-view contact solver during hard, straight braking. Pitch, momentum, gravity and contact friction decide how it lands. Steering and tire slip still use the ordinary driving model for turns and handbrake drifts. The larger Supervan retains its original braking behavior.
+
+Pink vans float locally with drag, current, steering and a spring response at the waterline. The Supervan still uses the shared sinking and recovery flow. A driver far from a road can recover on an open riverbank within the existing 125-unit relay limit. The dry road deck and the submerged passage share the same crossing coordinates. Only a diver uses the continuous channel below a bridge.
+
+The pinned city export contains 7,816 signal, 12,570 lamp and 20,480 telephone pole records. The old per-block sampling cap omitted many of them. Street posts now have their own placement pass. The current layout retains 36,363 clear source positions and adds 37,675 deterministic sidewalk positions for the requested totals. Both models and colliders use that list.
+
+The Supervan recovery panel operates on the local character and automatically enters its name. The room stays active while it runs. There is no death or health system, and one player cannot relocate another through the panel.
+
 ## 2026-12-29 — Share one Supervan in each city
 
 Both servers use the same relay. The first driver to claim a city controls the vehicle. The relay sends position, heading, speed, steering and sinking state. A release or disconnect parks the van. If the driver stops sending for ten seconds, the relay parks it on the next update or join. Once everyone leaves, new arrivals start at the original bays.

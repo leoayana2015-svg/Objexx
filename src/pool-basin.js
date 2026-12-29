@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { art } from './yoyle-surfaces.js';
-import { FLOOR_Y, WATER_Y, LADDER, ladderPoint, rungY } from './pool-physics.js';
+import { FLOOR_Y, WATER_Y, FLOAT_RADIUS, LADDER, ladderPoint, laneRopes, rungY } from './pool-physics.js';
 
 const depth = -FLOOR_Y;
 const turn = Math.PI / 2;
@@ -124,8 +124,8 @@ function laneGeometry() {
   const curve = [
     [0, 0.025],
     [0.08, 0.025],
-    [0.14, 0.134],
-    [0.94, 0.134],
+    [0.14, FLOAT_RADIUS],
+    [0.94, FLOAT_RADIUS],
     [1, 0.025],
   ];
   for (let i = 0; i < count; i++) {
@@ -187,7 +187,8 @@ export function createPoolBasins(group, pools, random) {
   const transform = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const layout = pools.map(({ x, z, w, d }, i) => {
-    const upright = d > w;
+    const ropes = laneRopes(pools[i]);
+    const upright = ropes.axis === 'x';
     const length = Math.max(w, d) * 0.8;
     const width = Math.min(w, d) * 0.8;
     const angle = upright ? -turn : 0;
@@ -196,7 +197,7 @@ export function createPoolBasins(group, pools, random) {
       .scale(scale.set(length, 1, width))
       .setPosition(x, 0, z);
     for (const mesh of [floor, sides, ends]) mesh.setMatrixAt(i, transform);
-    return { x, z, ladder: ladderPoint(pools[i]), length, width, angle, upright };
+    return { x, z, ladder: ladderPoint(pools[i]), length, lines: ropes.lines, angle, upright };
   });
 
   // Refresh the two more detailed batches only when changing city blocks.
@@ -214,13 +215,13 @@ export function createPoolBasins(group, pools, random) {
   };
   return function updatePoolDetails(position) {
     ladders.count = ropes.count = 0;
-    for (const { x, z, ladder, length, width, angle, upright } of layout) {
+    for (const { x, z, ladder, length, lines, angle, upright } of layout) {
       if ((position.x - x) ** 2 + (position.z - z) ** 2 > 310 ** 2) continue;
       transform.makeRotationY(angle).setPosition(ladder.x, 0, ladder.z);
       ladders.setMatrixAt(ladders.count++, transform);
       transform.makeRotationY(angle).scale(scale.set(length, 1, 1));
-      for (const offset of [-width / 4, 0, width / 4]) {
-        transform.setPosition(x + (upright ? offset : 0), WATER_Y, z + (upright ? 0 : offset));
+      for (const line of lines) {
+        transform.setPosition(upright ? line : x, WATER_Y, upright ? z : line);
         ropes.setMatrixAt(ropes.count++, transform);
       }
     }

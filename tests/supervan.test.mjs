@@ -25,7 +25,7 @@ test('the Supervan keeps accelerating over several city blocks with diminishing 
   assert.ok(Math.abs(drive(60) - FORWARD_LIMIT) < 0.001);
 });
 
-test('letting go coasts to rest, braking stops before reverse, and reverse stays slow', () => {
+test('letting go coasts to rest, braking stops before reverse, and reverse stays limited', () => {
   const start = 40;
   const coast = drive(1, { start, throttle: 0 });
   const brake = drive(1, { start, throttle: -1 });
@@ -42,7 +42,7 @@ test('letting go coasts to rest, braking stops before reverse, and reverse stays
       speed = next;
     }
     assert.ok(stopped && speed * sign < 0);
-    if (sign > 0) assert.ok(speed >= -REVERSE_LIMIT && speed < -4);
+    if (sign > 0) assert.ok(speed >= -REVERSE_LIMIT && speed < -9.7);
   }
 });
 
@@ -66,4 +66,14 @@ test('small corrections retain speed while tight turns slow the van and keep par
   const left = drive(4, { start, steering: -1 });
   assert.ok(left > 17 && left < 20);
   assert.equal(left, drive(4, { start, steering: 1 }));
+});
+
+test('reverse pulls away briskly and eases into its lower speed limit', () => {
+  for (const fps of [30, 60, 120]) {
+    const reverse = (t, throttle = -1) => drive(t, { throttle, fps });
+    assert.ok(reverse(.5) < -5 && reverse(1) < -8);
+    assert.ok(reverse(3) < -9.8 && reverse(6) >= -REVERSE_LIMIT);
+    assert.ok(reverse(3, -.4) > -7 && reverse(3, -.4) < -3);
+    assert.equal(drive(4, { start: reverse(6), throttle: 0, fps }), 0);
+  }
 });
