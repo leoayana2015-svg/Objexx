@@ -1,12 +1,14 @@
 # Project Status
 
-Last updated: 2026-08-25
+Last updated: 2026-12-29
 
 ## Product snapshot
 
 Objexx is a local-browser 3D object-character game and social-site prototype. The current beta includes a neighborhood and city, playable characters, local multiplayer, chat, profiles, social pages, messages, a test shop, equipable gear, and a drivable city van with a visible seated character, animated wheels, speed-sensitive Ackermann steering, and acceleration/braking suspension response.
 
 An isolated invite-only preview target now supports trusted remote game/multiplayer testing behind an access gate and HTTPS reverse proxy. It disables the prototype account API and social pages, uses temporary server-assigned guest identities, and includes only approved assets. Router and No-IP activation still require an exact hostname, credentials, and an external HTTPS check.
+
+Dragging down or pulling the right stick down raises the camera outdoors and in the van. Indoors it tilts the view up. Moving up reverses those actions.
 
 ## Main code map
 

@@ -2,6 +2,12 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Reverse vertical camera controls
+
+- **Changed** mouse drag and right-stick input in `src/main.js` so pulling down raises the outdoor camera and looks up indoors. Pushing up reverses the motion.
+- **Verified** both directions in Chromium on foot, inside a house, and in the van. Mouse drags preserved yaw and zoom. A simulated controller reached both pitch limits in each mode. The build and all 11 tests passed with the existing bundle size warning.
+- **Next** check the feel of the right stick on a physical controller.
+
 ## 2026-08-25 — Preserve page music during interaction
 
 - **Changed:** Wrapped the page-music click and keydown listeners so DOM event objects are no longer passed as the playback reset flag.

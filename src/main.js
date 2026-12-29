@@ -3021,7 +3021,7 @@ function bindInput() {
     pointer.y = event.clientY;
 
     world.yaw -= dx * 0.006;
-    world.pitch = clampCameraPitch(world.pitch - dy * 0.004);
+    world.pitch = clampCameraPitch(world.pitch + dy * 0.004);
   });
 
   canvas.addEventListener('pointerup', (event) => {
@@ -8143,7 +8143,7 @@ function updateCameraControls(dt) {
     const yawSpeed = world.insideHouseId ? 2.9 : 2.35;
     const pitchSpeed = world.insideHouseId ? 2.1 : 1.75;
     world.yaw -= gamepadState.lookX * dt * yawSpeed;
-    world.pitch = clampCameraPitch(world.pitch - gamepadState.lookY * dt * pitchSpeed);
+    world.pitch = clampCameraPitch(world.pitch + gamepadState.lookY * dt * pitchSpeed);
   }
 }
 
