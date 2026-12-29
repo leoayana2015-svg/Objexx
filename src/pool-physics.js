@@ -1,0 +1,181 @@
+// Pool coordinates are world units. The paved coping occupies the outer 10% on each side.
+export const WATER_Y = -0.28;
+export const FLOOR_Y = -4.2;
+const WALL_GAP = 0.62;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+export function poolAt(plan, { x, z }) {
+  const key = Math.round(x / plan.block) + 300 * Math.round(z / plan.block);
+  return plan.tiles
+    .get(key)
+    ?.pools.find(
+      (pool) =>
+        x > pool.x - pool.w * 0.4 &&
+        x < pool.x + pool.w * 0.4 &&
+        z > pool.z - pool.d * 0.4 &&
+        z < pool.z + pool.d * 0.4,
+    );
+}
+
+export function poolEdge(pool, position) {
+  const dx = position.x - pool.x,
+    dz = position.z - pool.z;
+  const side = pool.w * 0.4 - Math.abs(dx),
+    end = pool.d * 0.4 - Math.abs(dz);
+  return side < end
+    ? { x: Math.sign(dx) || 1, z: 0, distance: side }
+    : { x: 0, z: Math.sign(dz) || 1, distance: end };
+}
+
+export function enterPool(pool, fallSpeed) {
+  return {
+    pool,
+    time: 0,
+    y: 0,
+    vy: clamp(fallSpeed, -9, -2.4),
+    diving: false,
+    pushing: 0,
+    climb: null,
+    stroke: 0,
+    wet: false,
+  };
+}
+
+// Keep the swimmer inside the basin until they pull themselves out. A short,
+// deliberate push into the wall works without needing to line up with a ladder.
+export function stepSwimmer(state, position, velocity, input, surface, dt) {
+  const { pool } = state;
+  state.time += dt;
+  if (!state.climb) {
+    position.x = clamp(position.x, pool.x - pool.w * 0.4 + WALL_GAP, pool.x + pool.w * 0.4 - WALL_GAP);
+    position.z = clamp(position.z, pool.z - pool.d * 0.4 + WALL_GAP, pool.z + pool.d * 0.4 - WALL_GAP);
+    const edge = poolEdge(pool, position);
+    state.diving = input.dive && !input.rise;
+    const outward = velocity.x * edge.x + velocity.z * edge.z;
+    const pushing = edge.distance < WALL_GAP + 0.08 && outward > 0.5 && !state.diving;
+    state.pushing = pushing ? state.pushing + dt : 0;
+
+    if (
+      state.y > -2.1 &&
+      state.wet &&
+      !state.diving &&
+      (state.pushing > 0.22 || (edge.distance < 1.65 && input.climb))
+    ) {
+      const reach = edge.distance + 0.91;
+      state.climb = {
+        t: 0,
+        x: position.x,
+        z: position.z,
+        y: state.y,
+        dx: edge.x * reach,
+        dz: edge.z * reach,
+      };
+    }
+  }
+
+  if (state.climb) {
+    const c = state.climb;
+    c.t = Math.min(1, c.t + dt / 0.46);
+    const t = c.t * c.t * (3 - 2 * c.t);
+    position.x = c.x + c.dx * t;
+    position.z = c.z + c.dz * t;
+    position.y = c.y * (1 - t) + Math.sin(Math.PI * t) * 0.9;
+    velocity.x = velocity.z = state.vy = 0;
+    return c.t === 1;
+  }
+
+  // A falling character must touch the moving surface before buoyancy takes
+  // over. A damped spring models the displaced volume and vertical drag.
+  if (!state.wet && state.y > surface) {
+    state.vy -= 18.5 * dt;
+  } else {
+    state.wet = true;
+    const bob = 0.065 * Math.sin(state.time * 3.3);
+    const target = state.diving ? FLOOR_Y + 0.44 : surface - (input.rise ? 0.82 : 1.27) + bob;
+    const spring = state.diving ? 14 : 21;
+    const drag = state.diving ? 6.2 : 5.45;
+    state.vy += ((target - state.y) * spring - state.vy * drag) * dt;
+  }
+  state.y = clamp(state.y + state.vy * dt, FLOOR_Y + 0.29, 0);
+  if (state.y <= FLOOR_Y + 0.29 || state.y >= 0) state.vy = 0;
+  position.y = state.y;
+  return false;
+}
+
+// A height field solves the damped wave equation only for the disturbed pool.
+// The fixed timestep and grid spacing keep the simulation independent of FPS.
+export function createWaveField(pool) {
+  const width = pool.w * 0.8,
+    depth = pool.d * 0.8;
+  const cols = Math.ceil(width / 0.32),
+    rows = Math.ceil(depth / 0.32);
+  const dx = width / cols,
+    dz = depth / rows,
+    stride = cols + 1;
+  const height = new Float32Array(stride * (rows + 1));
+  const velocity = new Float32Array(height.length);
+  const step = 1 / 60,
+    c = 6.4;
+  const kx = (c / dx) ** 2,
+    kz = (c / dz) ** 2;
+  let remaining = 0;
+  const col = (x) => clamp((x - pool.x + width / 2) / dx, 0, cols);
+  const row = (z) => clamp((z - pool.z + depth / 2) / dz, 0, rows);
+  function sample(x, z) {
+    const u = col(x),
+      v = row(z);
+    const i = Math.min(cols - 1, Math.floor(u)),
+      j = Math.min(rows - 1, Math.floor(v));
+    const a = j * stride + i,
+      t = u - i,
+      s = v - j;
+    return (
+      (height[a] * (1 - t) + height[a + 1] * t) * (1 - s) +
+      (height[a + stride] * (1 - t) + height[a + stride + 1] * t) * s
+    );
+  }
+
+  // Depress the center and lift an annulus, displacing water rather than adding it.
+  function disturb(x, z, radius, strength) {
+    const u = col(x),
+      v = row(z);
+    const left = Math.max(0, Math.floor(u - radius / dx));
+    const right = Math.min(cols, Math.ceil(u + radius / dx));
+    const top = Math.max(0, Math.floor(v - radius / dz));
+    const bottom = Math.min(rows, Math.ceil(v + radius / dz));
+    for (let j = top; j <= bottom; j++) {
+      for (let i = left; i <= right; i++) {
+        const r2 = (((i - u) * dx) ** 2 + ((j - v) * dz) ** 2) / (radius * radius);
+        if (r2 < 1) velocity[j * stride + i] += strength * (4 * r2 - 1) * (1 - r2) ** 2;
+      }
+    }
+  }
+
+  function advance(dt) {
+    remaining += Math.min(0.1, dt);
+    while (remaining + 1e-10 >= step) {
+      remaining = Math.max(0, remaining - step);
+      for (let j = 0, n = 0; j <= rows; j++) {
+        for (let i = 0; i <= cols; i++, n++) {
+          const h = height[n];
+          // Zero outward gradient at the tile wall gives reflected ripples.
+          const x = (i ? height[n - 1] - h : 0) + (i < cols ? height[n + 1] - h : 0);
+          const z = (j ? height[n - stride] - h : 0) + (j < rows ? height[n + stride] - h : 0);
+          velocity[n] = (velocity[n] + (kx * x + kz * z) * step) * 0.982;
+        }
+      }
+      for (let n = 0; n < height.length; n++) height[n] = clamp(height[n] + velocity[n] * step, -0.38, 0.2);
+    }
+  }
+  return { height, cols, rows, sample, disturb, advance };
+}
+
+export function ladderPoint(pool) {
+  const vertical = pool.d > pool.w;
+  return {
+    x: pool.x + pool.w * (vertical ? 0.29 : 0.4),
+    z: pool.z + pool.d * (vertical ? 0.4 : 0.29),
+    inwardX: vertical ? 0 : -1,
+    inwardZ: vertical ? -1 : 0,
+  };
+}

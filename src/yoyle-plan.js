@@ -166,15 +166,25 @@ export function readYoylePlan(buffer) {
       }
     }
     best.kind = kind;
-    return { x: streetX, z: best.z };
+    return best;
   }
+  // Fit the low, asymmetric hotel between the neighbours on the same block.
+  // Change the shared record so the map, camera and collision box agree.
+  const hotel = business(3, 52, -112);
+  hotel.x += 1.25;
+  hotel.d = 28.6;
+  hotel.height = 12;
+  hotel.floors = 2;
+  // The double doors sit left of centre on the long, east-facing wall.
+  hotel.entry = { x: hotel.x + hotel.w / 2 + 1.9, z: hotel.z + hotel.d * (278 / 1098) };
+  const bakery = business(2, -52, -174);
   const stops = [
     { name: 'Tower lift', x: 0, z: 15 },
     { name: 'Science Museum', x: museum.x, z: museum.z + 17.5 },
     { name: 'Yoyleball Stadium', x: stadium.x, z: stadium.z - 33 },
-    { name: 'Evil Here Hotel', ...business(3, 52, -112) },
+    { name: 'Evil Here Hotel', x: 52, z: hotel.entry.z },
     { name: 'Yoyle Fountain', x: fountain.x, z: fountain.z + 9 },
-    { name: 'French Bakery', ...business(2, -52, -174) },
+    { name: 'French Bakery', x: -52, z: bakery.z },
     { name: 'Yoyle River', x: X(147), z: Z(128.5) },
     { name: 'Supervan', ...PARKING },
   ];
@@ -192,6 +202,7 @@ export function readYoylePlan(buffer) {
     roads,
     stops,
     stadium,
+    hotel,
     museum,
     fountain,
   };

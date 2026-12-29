@@ -4,12 +4,16 @@ import { createYoyleTower } from './yoyle-tower.js';
 import { createYoyleStadium } from './yoyle-stadium.js';
 import { createYoyleMuseum } from './yoyle-museum.js';
 import { art, imageMap, createFacades } from './yoyle-surfaces.js';
+import { createHotel } from './yoyle-hotel.js';
+import { createPoolWater } from './pool-water.js';
 import { createYoyleStreets } from './yoyle-streets.js';
 import { BLOCK, ROAD_WIDTH, readYoylePlan } from './yoyle-plan.js';
 
 export function createYoyleCity(group, data, images) {
   const plan = readYoylePlan(data);
-  createYoyleStreets(group, plan, images);
+  const updatePoolDetails = createYoyleStreets(group, plan, images);
+  const water = createPoolWater(group, plan.parks.filter(park => park.pool));
+  const hotel = createHotel(group, plan.hotel);
   const landscape = createYoyleLandscape(group);
   const tower = createYoyleTower(group);
   const stadium = createYoyleStadium(group, plan.stadium);
@@ -31,8 +35,10 @@ export function createYoyleCity(group, data, images) {
       rotation: 0,
     }));
     // Only the inner 80% of the pool is water. Keep its tile border walkable.
-    for (const { x, z, w, d } of tile.pools)
-      tile.solids.push({ x, z, halfX: w * 0.4, halfZ: d * 0.4, rotation: 0, height: 0 });
+    for (const pool of tile.pools) {
+      const { x, z, w, d } = pool;
+      tile.solids.push({ x, z, halfX: w * 0.4, halfZ: d * 0.4, rotation: 0, height: 0, pool });
+    }
   }
   const nearby = [];
   function updateLocalColliders(i, j) {
@@ -214,6 +220,10 @@ export function createYoyleCity(group, data, images) {
   // Follow the sketch's nine roof families, including both ridge directions,
   // stepped rooftops and masts. Keep the same silhouette in the distance.
   function building(b, near) {
+    if (b === plan.hotel) {
+      if (near) shadow(b.x, b.z, b.w + 1.2, b.d + 1.2);
+      return;
+    }
     buildings.push(b);
     const { x, z, w, d, height: y, roofColor: color } = b;
     const style = b.roof % 9;
@@ -308,6 +318,9 @@ export function createYoyleCity(group, data, images) {
         for (const b of tile.buildings) building(b, r <= 9);
         if (r > 16 || key === 0) continue;
         for (const { x, z, type, height, roof, color, angle } of tile.props) {
+          // Leave the hotel entrance and sign clear of telephone poles.
+          if (type === 8 && Math.abs(z - plan.hotel.z) < plan.hotel.d / 2 &&
+              Math.abs(x - plan.hotel.x) < plan.hotel.w / 2 + 3) continue;
           if (type === 4) {
             if (roof >= 10 && roof < 13) bush(x, z, r < 5);
             else
@@ -343,6 +356,7 @@ export function createYoyleCity(group, data, images) {
     const key = i + 300 * j;
     if (key === current) return;
     current = key;
+    updatePoolDetails(position);
     updateLocalColliders(i, j);
     populate(i, j);
   }
@@ -351,8 +365,10 @@ export function createYoyleCity(group, data, images) {
     tower,
     stadium,
     museum,
+    hotel,
     plan,
     nearby,
+    water,
     updateShadows,
     updateDistrict,
     buildingCount: plan.buildingCount,
@@ -386,7 +402,7 @@ function createContactShadows(group, stadium) {
     mesh.rotation.y = root.rotation.y;
   }
   return (player, vehicle) => {
-    feet.visible = !vehicle.occupied && !player.groundedY;
+    feet.visible = !vehicle.occupied && !player.groundedY && !player.swim;
     feet.material.opacity = 1 / (1 + player.jumpY);
     track(feet, player.root);
     wheels.visible = vehicle.loaded;

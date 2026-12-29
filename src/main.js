@@ -5,10 +5,13 @@ import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { CITY_BOUNDS, createObjexxDistricts } from './objexx-districts.js';
 
+import { enterPool, ladderPoint, poolAt, poolEdge, stepSwimmer } from './pool-physics.js';
+import { animateSwimmer, resetSwimPose } from './swim-pose.js';
 import { createYoyleGuide } from './yoyle-guide.js';
 import { createYoyleCity } from './yoyle-city.js';
 import { BOUNDS, PARKING, SPAWN } from './yoyle-plan.js';
 import { loadYoyleImages } from './yoyle-surfaces.js';
+import { createHotelLobby } from './yoyle-hotel-lobby.js';
 import { createYoyleGallery } from './yoyle-gallery.js';
 import yoyleLicense from '../licenses/yoyleCityWords-LICENSE.txt?raw';
 
@@ -632,6 +635,24 @@ const controlHintSets = {
     ['Menu', 'Menu Button'],
   ],
 };
+const swimControlHintSets = {
+  pc: [
+    ['Swim', 'WASD / Arrow Keys'],
+    ['Swim faster', 'Shift'],
+    ['Dive', 'Hold C'],
+    ['Rise', 'Space'],
+    ['Climb out', 'F at the edge'],
+    ['Menu', 'Esc'],
+  ],
+  controller: [
+    ['Swim', 'Left Stick'],
+    ['Swim faster', 'Right Trigger'],
+    ['Dive', 'Hold Left Trigger'],
+    ['Rise', 'A'],
+    ['Climb out', 'X at the edge'],
+    ['Menu', 'Menu Button'],
+  ],
+};
 const vehicleControlHintSets = {
   pc: [
     ['Accelerate / Reverse', 'W / S'],
@@ -682,6 +703,7 @@ const player = {
   velocity: new THREE.Vector3(),
   lastMove: new THREE.Vector3(0, 0, 1),
   groundedY: 0,
+  swim: null,
   jumpY: 0,
   verticalVelocity: 0,
   grounded: true,
@@ -744,6 +766,8 @@ const debugState = {
   speechCount: 0,
   chatCount: 0,
   homeActive: true,
+  swimming: false,
+  diving: false,
   homeView: activeHomeView,
   activePlaceId,
   activePlaceName: places[activePlaceId].name,
@@ -2123,6 +2147,7 @@ async function loadPlayerModel(characterId = player.characterId) {
   const rig = buildAnimatedRig(model, character);
 
   player.root.add(gearState.root);
+  resetSwimPose(player);
   disposeObject(player.pivot);
   disposeObject(player.model);
   player.pivot.clear();
@@ -3011,7 +3036,7 @@ function bindInput() {
       world.cameraDistance = THREE.MathUtils.clamp(
         world.cameraDistance + event.deltaY * 0.012,
         7,
-        20,
+        32,
       );
       event.preventDefault();
     },
@@ -4125,6 +4150,7 @@ function updateEquippedGearVisibility() {
       gearState.model &&
       !document.body.classList.contains('home-active') &&
       !world.insideHouseId &&
+      !player.swim &&
       !cityVehicle.occupied,
   );
 }
@@ -6038,13 +6064,15 @@ function loadYoyleCity(data, images) {
   yoyle = createYoyleCity(group, data, images);
   worldGroups.yoyle = group;
   worldGroups.city.parent.add(group);
-  const { museum, tower } = yoyle;
+  const { museum, tower, hotel } = yoyle;
+  const hotelId = 'yoyle-evil-here-hotel';
+  const lobby = createHotelLobby(hotel.signMap);
   const houseId = 'yoyle-science-museum';
   const upperId = 'yoyle-upper-gallery';
   const { x, z } = yoyle.plan.museum;
   const gallery = createYoyleGallery(x, z);
   const stairs = { x: x + 4.95, z: z - 5.9 };
-  for (const [id, room] of [[houseId, museum], [upperId, gallery]]) {
+  for (const [id, room] of [[houseId, museum], [upperId, gallery], [hotelId, lobby]]) {
     interiorRooms.set(id, room.interior);
     worldGroups.interiors.add(room.interior);
     worldColliders.push({ mode: 'inside', houseId: id, ...room.bounds });
@@ -6053,6 +6081,10 @@ function loadYoyleCity(data, images) {
     }
   }
   doorZones.push(
+    { mode: 'outside', placeId: 'yoyle', action: 'enter', houseId: hotelId,
+      ...hotel.entry, radius: 2.65, target: lobby.exit, enterLabel: 'Enter Evil Here Hotel' },
+    { mode: 'inside', houseId: hotelId, action: 'exit', ...lobby.exit,
+      radius: 2.3, target: hotel.entry, yaw: Math.PI / 2, exitLabel: 'Leave Evil Here Hotel' },
     { mode: 'inside', houseId, action: 'stairs', ...stairs, radius: 2.6,
       targetHouseId: upperId, target: gallery.exit, exitLabel: 'Go upstairs' },
     { mode: 'inside', houseId: upperId, action: 'stairs', ...gallery.exit, radius: 2.5,
@@ -6094,6 +6126,7 @@ function moveVanToPlace(placeId) {
 }
 
 function setActivePlace(placeId = 'neighborhood') {
+  finishSwimming();
   if (cityVehicle.occupied) {
     exitCityVehicle({ placeBesideVan: false });
   }
@@ -6149,6 +6182,7 @@ function enterGame(placeId = 'neighborhood') {
 }
 
 function returnHome() {
+  finishSwimming();
   if (cityVehicle.occupied) {
     exitCityVehicle({ placeBesideVan: false });
   }
@@ -6288,7 +6322,7 @@ function updateControlModeUi() {
 
   controlHints.replaceChildren();
 
-  const activeHintSets = cityVehicle.occupied ? vehicleControlHintSets : controlHintSets;
+  const activeHintSets = cityVehicle.occupied ? vehicleControlHintSets : player.swim ? swimControlHintSets : controlHintSets;
   for (const [action, input] of activeHintSets[settings.controlMode]) {
     const term = document.createElement('dt');
     const detail = document.createElement('dd');
@@ -6561,6 +6595,7 @@ async function loadRemoteModel(remote) {
   prepareCharacterMaterials(model);
   const rig = buildAnimatedRig(model, character);
 
+  resetSwimPose(remote);
   disposeObject(remote.pivot);
   remote.pivot.clear();
   remote.model = model;
@@ -6621,7 +6656,14 @@ function updateRemotePlayers(dt) {
     const moving = remote.speed > 0.08;
     remote.walkBlend = dampValue(remote.walkBlend, moving ? 1 : 0, 10, dt);
     remote.walkTime += dt * THREE.MathUtils.lerp(5.2, 8.8, speedRatio) * remote.walkBlend;
-    animateRig(remote.walkTime, remote.walkBlend, speedRatio, clock.elapsedTime, dt, remote);
+    // Existing position updates already include depth. Keep both relays compatible.
+    const swimming = remote.placeId === 'yoyle' && !remote.insideHouseId && remote.targetPosition.y < -.16;
+    if (swimming) {
+      animateSwimmer(remote, dt, clock.elapsedTime, remote.speed, remote.targetPosition.y < -2.45);
+    } else {
+      resetSwimPose(remote);
+      animateRig(remote.walkTime, remote.walkBlend, speedRatio, clock.elapsedTime, dt, remote);
+    }
     if (remote.parts?.waveHelper?.visible) {
       remoteWaveHelpersVisible += 1;
     }
@@ -6785,7 +6827,10 @@ function animate() {
       yoyle.guide.update(player.root.position, world.yaw, cityVehicle.occupied, cityVehicle.root.position);
       yoyle.updateDistrict(player.root.position);
       yoyle.updateShadows(player, cityVehicle);
-      if (!paused) yoyle.stadium.update(dt, player.root.position);
+      if (!paused) {
+        yoyle.water.update(dt);
+        yoyle.stadium.update(dt, player.root.position);
+      }
     }
   }
   updateRemotePlayers(dt);
@@ -7190,7 +7235,7 @@ function updateActiveVehicle() {
     activeVehicle = cityVehicle;
   } else if (
     !document.body.classList.contains('home-active') &&
-    hasVan() && !onObservationDeck() &&
+    hasVan() && !onObservationDeck() && !player.swim &&
     !world.insideHouseId &&
     cityVehicle.loaded
   ) {
@@ -7229,6 +7274,30 @@ function updateActiveShop() {
   world.activeShop = closestShop;
 }
 
+function nearbyLadder() {
+  if (activePlaceId !== 'yoyle' || player.swim || world.insideHouseId || onObservationDeck() ||
+      !player.grounded || cityVehicle.occupied) return null;
+  const { x, z } = player.root.position;
+  for (const collider of yoyle.nearby) {
+    if (!collider.pool) continue;
+    const ladder = ladderPoint(collider.pool);
+    if (Math.hypot(ladder.x - x, ladder.z - z) < 2.15) return ladder;
+  }
+  return null;
+}
+
+function swimmingPrompt() {
+  const pad = settings.controlMode === 'controller';
+  const interact = pad ? 'X' : 'F';
+  const swim = player.swim;
+  if (!swim) return nearbyLadder() ? 'Press ' + interact + ' to enter pool' : '';
+  if (swim.climb) return 'Climbing out';
+  if (swim.diving) return pad ? 'Release LT to surface' : 'Release C to surface';
+  if (swim.y < -2.1) return 'Surfacing';
+  if (poolEdge(swim.pool, player.root.position).distance < 1.65) return 'Press ' + interact + ' to climb out';
+  return pad ? 'Hold LT to dive  ·  RT to swim faster' : 'Hold C to dive  ·  Shift to swim faster';
+}
+
 function updateDoorPrompt() {
   updateActiveDoor();
   updateActiveShop();
@@ -7240,7 +7309,7 @@ function updateDoorPrompt() {
     ? getVehiclePromptLabel()
     : world.activeDoor
       ? getDoorPromptLabel(world.activeDoor)
-      : getVehiclePromptLabel() || getShopPromptLabel() || getGearPromptLabel() || getRemotePromptLabel(activeRemote);
+      : swimmingPrompt() || getVehiclePromptLabel() || getShopPromptLabel() || getGearPromptLabel() || getRemotePromptLabel(activeRemote);
 
   if (!promptLabel) {
     doorPrompt.classList.remove('visible');
@@ -7318,6 +7387,17 @@ function getGearPromptLabel() {
 }
 
 function useActiveDoorOrRemote() {
+  if (player.swim) {
+    if (poolEdge(player.swim.pool, player.root.position).distance < 1.65) player.jumpQueued = true;
+    return;
+  }
+  const ladder = nearbyLadder();
+  if (ladder) {
+    player.velocity.set(0, 0, 0);
+    player.root.position.set(ladder.x + ladder.inwardX, 0, ladder.z + ladder.inwardZ);
+    player.root.rotation.y = Math.atan2(ladder.inwardX, ladder.inwardZ);
+    return;
+  }
   updateActiveVehicle();
   if (cityVehicle.occupied) {
     exitCityVehicle();
@@ -7351,7 +7431,7 @@ function useActiveDoorOrRemote() {
 }
 
 function enterCityVehicle() {
-  if (!cityVehicle.loaded || cityVehicle.occupied || !hasVan() || onObservationDeck() || world.insideHouseId) return;
+  if (!cityVehicle.loaded || cityVehicle.occupied || !hasVan() || onObservationDeck() || world.insideHouseId || player.swim) return;
 
   cityVehicle.occupied = true;
   cityVehicle.speed = 0;
@@ -7425,6 +7505,7 @@ function useActiveDoor() {
   if (!world.activeDoor) return;
 
   const door = world.activeDoor;
+  finishSwimming();
   setCityShopMenuOpen(false);
   player.groundedY = door.target.y ?? 0;
   player.root.position.set(door.target.x, player.groundedY, door.target.z);
@@ -7497,7 +7578,8 @@ function resolvePlayerCollisions() {
   }
 
   for (const collider of exteriorColliders()) {
-    resolveHouseCollider(collider, radius);
+    // Only swimmers can cross a pool rim. River banks and van checks stay solid.
+    if (!collider.pool) resolveHouseCollider(collider, radius);
   }
 
   if (hasVan() && cityVehicle.loaded && !cityVehicle.occupied) {
@@ -7569,6 +7651,62 @@ function resolveBoundsCollider(collider, radius) {
   }
 }
 
+function finishSwimming() {
+  if (!player.swim) return;
+  resetSwimPose(player);
+  player.swim = null;
+  player.grounded = true;
+  player.jumpQueued = false;
+  player.verticalVelocity = 0;
+  player.root.position.y = player.groundedY;
+  player.walkBlend = 0;
+  debugState.swimming = debugState.diving = false;
+  updateControlModeUi();
+}
+
+function updateSwimming(dt, pc, controller) {
+  const position = player.root.position;
+  if (!player.swim) {
+    if (activePlaceId !== 'yoyle' || world.insideHouseId || onObservationDeck() ||
+        player.jumpY > 0 || player.verticalVelocity > 0) return false;
+    const pool = poolAt(yoyle.plan, position);
+    if (!pool) return false;
+    player.swim = enterPool(pool, player.verticalVelocity);
+    player.grounded = false;
+    player.verticalVelocity = 0;
+    debugState.swimming = true;
+    updateControlModeUi();
+  }
+
+  const state = player.swim;
+  const input = {
+    dive: (pc && keys.has('KeyC')) || (controller && gamepadState.brake > .3),
+    rise: player.jumpQueued || (pc && keys.has('Space')) || (controller && gamepadState.pressedButtons.has(gamepadButtons.a)),
+    climb: player.jumpQueued,
+  };
+  player.jumpQueued = false;
+  const wet = state.wet;
+  const surface = yoyle.water.heightAt(state.pool, position.x, position.z);
+  const onDeck = stepSwimmer(state, position, player.velocity, input, surface, dt);
+  if (onDeck) {
+    finishSwimming();
+    resolvePlayerCollisions();
+    return false;
+  }
+  if (state.wet && !state.climb) yoyle.water.touch(state, position, player.velocity, !wet, dt);
+  const speed = player.velocity.length();
+  if (speed > .1) {
+    const yaw = Math.atan2(player.velocity.x, player.velocity.z);
+    player.root.rotation.y = dampAngle(player.root.rotation.y, yaw, 9, dt);
+  }
+  animateSwimmer(player, dt, clock.elapsedTime, speed, state.diving && state.y < -1.9);
+  debugState.diving = state.diving;
+  debugState.position = position.toArray();
+  debugState.velocity = [player.velocity.x, state.vy, player.velocity.z];
+  debugState.grounded = false;
+  return true;
+}
+
 function updatePlayer(dt) {
   if (cityVehicle.occupied) {
     updateCityVehicle(dt);
@@ -7577,7 +7715,9 @@ function updatePlayer(dt) {
 
   updateCityVehicleVisuals(dt);
 
-  if (world.insideHouseId || onObservationDeck()) {
+  // At steep angles the orbit can lag behind a sprint by more than its
+  // horizontal offset. Use yaw directly so strafing never reverses the view.
+  if (world.insideHouseId || onObservationDeck() || player.swim || Math.abs(world.pitch) > 1.1) {
     getFirstPersonDirection(scratch.cameraFacing);
   } else {
     camera.getWorldDirection(scratch.cameraFacing);
@@ -7586,7 +7726,7 @@ function updatePlayer(dt) {
   scratch.forward.set(scratch.cameraFacing.x, 0, scratch.cameraFacing.z);
 
   if (scratch.forward.lengthSq() < 0.0001) {
-    scratch.forward.set(Math.sin(world.yaw), 0, -Math.cos(world.yaw));
+    scratch.forward.set(-Math.sin(world.yaw), 0, -Math.cos(world.yaw));
   }
 
   scratch.forward.normalize();
@@ -7621,15 +7761,20 @@ function updatePlayer(dt) {
     (controllerControlsActive && gamepadState.sprint)
       ? 7.2
       : 4.8;
-  const speedScale = activePlaceId === 'yoyle' && !world.insideHouseId && !onObservationDeck() ? 1.5 : 1;
+  const valley = activePlaceId === 'yoyle' && !world.insideHouseId && !onObservationDeck();
+  const speedScale = player.swim ? .91 : valley ? 1.5 : 1;
   const targetVelocity = scratch.move.multiplyScalar(moving ? targetSpeed * speedScale : 0);
-  player.velocity.lerp(targetVelocity, 1 - Math.exp(-16 * dt));
+  // Water resists acceleration and coasting, with more glide than on land.
+  const response = player.swim ? (moving ? 5.3 : 3.6) : 16;
+  player.velocity.lerp(targetVelocity, 1 - Math.exp(-response * dt));
 
   player.root.position.addScaledVector(player.velocity, dt);
   const bounds = getActivePlace().bounds;
   player.root.position.x = THREE.MathUtils.clamp(player.root.position.x, bounds.minX, bounds.maxX);
   player.root.position.z = THREE.MathUtils.clamp(player.root.position.z, bounds.minZ, bounds.maxZ);
   resolvePlayerCollisions();
+
+  if (player.swim && updateSwimming(dt, pcControlsActive, controllerControlsActive)) return;
 
   if (player.jumpQueued && player.grounded) {
     player.verticalVelocity = 6.8;
@@ -7643,10 +7788,13 @@ function updatePlayer(dt) {
 
     if (player.jumpY <= 0) {
       player.jumpY = 0;
-      player.verticalVelocity = 0;
       player.grounded = true;
     }
   }
+  // Wait for the descending arc to meet the water. A jump over the corner
+  // that lands on dry pavement should never start a swim or make a splash.
+  if (valley && updateSwimming(dt, pcControlsActive, controllerControlsActive)) return;
+  if (player.grounded) player.verticalVelocity = 0;
 
   const horizontalSpeed = player.velocity.length();
   const isWalking = horizontalSpeed > 0.06;
@@ -8279,20 +8427,31 @@ function updateCamera(dt) {
       camera.position.lerp(scratch.cameraTarget, 1 - Math.exp(-22 * dt));
     }
 
-    scratch.cameraOffset.copy(scratch.cameraTarget).add(scratch.viewDirection);
+    scratch.cameraOffset.copy(camera.position).add(scratch.viewDirection);
     camera.lookAt(scratch.cameraOffset);
     world.cameraSnap = false;
     return;
   }
 
-  const distance = cityVehicle.occupied ? Math.max(world.cameraDistance, 15) : world.cameraDistance;
   const valley = activePlaceId === 'yoyle';
-  const horizontalDistance = Math.cos(world.pitch) * distance;
-  const targetHeight = valley ? (cityVehicle.occupied ? 4.15 : 4.8) : (cityVehicle.occupied ? 1.85 : 1.55);
-  const cameraHeight = valley ? (cityVehicle.occupied ? 5 : 1.15) : (cityVehicle.occupied ? 5.2 : world.cameraHeight);
+  const driving = cityVehicle.occupied;
+  const swimming = Boolean(player.swim);
+  const depth = swimming ? THREE.MathUtils.smoothstep(-player.root.position.y, 1.7, 3.7) : 0;
+  // Look through the surface when diving. Keep the player's chosen orbit on exit.
+  const pitch = swimming
+    ? THREE.MathUtils.clamp(world.pitch + .38 + .37 * depth, -.22 + .55 * depth, 1.51)
+    : world.pitch;
+  const overhead = THREE.MathUtils.smoothstep(pitch, .6, 1.51);
+  const lookingUp = THREE.MathUtils.smoothstep(-pitch, .32, 1.51);
+  const distance = (driving ? Math.max(world.cameraDistance, 15) : world.cameraDistance) + overhead * 7;
+  const horizontalDistance = Math.max(driving ? 6 * lookingUp : 0, Math.cos(pitch) * distance);
+  const normalAim = valley ? (driving ? 4.15 : 4.8) : (driving ? 1.85 : 1.55);
+  const targetHeight = swimming ? .24 - depth * 2.4
+    : THREE.MathUtils.lerp(normalAim, driving ? 6 : 4.8, lookingUp);
+  const cameraHeight = swimming ? 4.8 : valley ? (driving ? 5 : 1.15) : (driving ? 5.2 : world.cameraHeight);
   scratch.cameraOffset.set(
     Math.sin(world.yaw) * horizontalDistance,
-    cameraHeight + Math.sin(world.pitch) * distance,
+    cameraHeight + Math.sin(pitch) * distance,
     Math.cos(world.yaw) * horizontalDistance,
   );
 
@@ -8307,22 +8466,29 @@ function updateCamera(dt) {
   if (obstacles) {
     const clearance = shortenCameraPath(scratch.cameraTarget, desiredCamera, obstacles);
     // Aim at the character instead of the skyline when a wall forces a close-up.
-    if (valley && !cityVehicle.occupied) {
+    if (valley && !driving && !swimming) {
       const drop = (targetHeight - 1.75) * (1 - THREE.MathUtils.smoothstep(clearance, 3, 11));
       scratch.cameraTarget.y -= drop;
       desiredCamera.y -= drop;
     }
-    desiredCamera.y = Math.max(1.1, desiredCamera.y);
   }
+  // Keep low angles above pavement, even in maps without city obstacles.
+  desiredCamera.y = Math.max(.6, desiredCamera.y);
   if (world.cameraSnap) {
     camera.position.copy(desiredCamera);
   } else {
-    camera.position.lerp(desiredCamera, 1 - Math.exp(-10 * dt));
+    const follow = 10 + 24 * Math.max(overhead, lookingUp);
+    camera.position.lerp(desiredCamera, 1 - Math.exp(-follow * dt));
   }
   if (obstacles) {
     // Damping during a turn can still take the eye through a corner.
     const clearance = shortenCameraPath(scratch.cameraTarget, camera.position, obstacles);
     if (clearance < 1.1 && !cityVehicle.occupied) player.pivot.visible = false;
+  }
+  // At a steep upward angle the character would fill the lens from below.
+  if (!driving && camera.position.y < player.root.position.y + 3.5 &&
+      Math.hypot(camera.position.x - player.root.position.x, camera.position.z - player.root.position.z) < 2.5) {
+    player.pivot.visible = false;
   }
   camera.lookAt(scratch.cameraTarget);
   world.cameraSnap = false;
@@ -8352,13 +8518,8 @@ function adjustCameraPitch(delta) {
 }
 
 function clampCameraPitch(value) {
-  if (onObservationDeck()) return THREE.MathUtils.clamp(value, -1.28, 0.66);
-  if (activePlaceId === 'yoyle' && !world.insideHouseId) return THREE.MathUtils.clamp(value, -0.32, 1.12);
-  if (world.insideHouseId) {
-    return THREE.MathUtils.clamp(value, -0.62, 0.62);
-  }
-
-  return THREE.MathUtils.clamp(value, -0.18, 0.72);
+  // Stay just shy of vertical to keep the horizontal movement direction stable.
+  return THREE.MathUtils.clamp(value, -1.51, 1.51);
 }
 
 function dampAngle(current, target, lambda, dt) {

@@ -155,3 +155,21 @@ test('building faces keep their own window grid, tint and matching word fragment
     assert.ok(Number.isInteger(b.signColor) && Number.isInteger(b.roofColor));
   }
 });
+
+test('Evil Here Hotel replaces one lot and the street stop leads to the double doors', () => {
+  const { hotel } = plan;
+  assert.equal(plan.buildings.filter(b => b.kind === 3).length, 1);
+  assert.ok(plan.buildings.includes(hotel));
+  assert.equal(hotel.floors, 2);
+  assert.ok(hotel.d > 2 * hotel.height);
+  const stop = plan.stops.find(s => s.name === 'Evil Here Hotel');
+  assert.equal(stop.z, hotel.entry.z);
+  assert.ok(hotel.entry.x > hotel.x + hotel.w / 2);
+  assert.ok(Math.abs(hotel.entry.z - hotel.z) < hotel.d / 2);
+  assertClear([stop.x, stop.z], [hotel.entry.x, hotel.entry.z], .55);
+  for (const b of plan.buildings) {
+    if (b === hotel) continue;
+    assert.ok(Math.abs(hotel.x - b.x) >= (hotel.w + b.w) / 2 ||
+      Math.abs(hotel.z - b.z) >= (hotel.d + b.d) / 2);
+  }
+});

@@ -2,6 +2,15 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Add swimmable pools, a higher camera and Evil Here Hotel
+
+- **Changed** all 641 Yoyle pools to open tiled basins. Added ladder entry, dives, buoyancy, swimming poses, wall exits, waves, spray and bubbles. Expanded vertical camera travel and scroll range while preserving the separate first-person controls.
+- **Rebuilt** the hotel on its existing block with a low pink roofline, leaf windows, vines, flashing inverted sign and an enterable lobby and corridor. The source was the owner's copy of *BFDIA 6*. Room 003 remains closed.
+- **Fixed** a transient missing `pool-basin.js` import on the running Vite server. Verified module requests and tested the remaining changes in a separate local copy before applying them together.
+- **Verified** both builds and all 34 tests. The existing bundle size warning remains. In isolated Chrome, checked two pool orientations, all three avatars, keyboard and simulated controller input, the high orbit, first-person limits, hotel entry and exit, bridges, van handling and place changes.
+- **Learned** that zeroing outward velocity against a pool wall interrupted the climb timer at high frame rates. Position clamping now preserves the push. The new tests cover 30, 60 and 144 FPS.
+- **Next** check two clients swimming together. Swimmer poses follow replicated depth, while water disturbances stay local.
+
 ## 2026-12-29 — Expand Objexx City and add Yoyle City
 
 - **Changed** Objexx City to a 36-block grid with 14 through roads and the original four interiors. Added a separate Yoyle City, real game screenshots for both cards, Liy’s revised vector icon and model credits. The main logo is unchanged.

@@ -1,5 +1,15 @@
 # Decisions
 
+## 2026-12-29 — Simulate the active swimming pool locally
+
+The 641 pool lots share instanced basin geometry. Their inner 80% is open in the terrain. The van, parking checks and routing still treat this space as an obstacle. On foot, the tile lookup switches to buoyancy, drag and wall constraints when the player reaches the water. River banks are separate.
+
+One disturbed basin at a time gets a detailed mesh. Its damped height field advances at 60 steps per second and reflects waves off the walls. Swimmers sample the displaced height. The mesh retires five seconds after the last contact. Remote players use their existing position and room data for animation. This avoids simulating hundreds of empty pools or sending grids over multiplayer.
+
+## 2026-12-29 — Give Evil Here Hotel a dedicated model
+
+The original hotel stop was a renamed high-rise. The replacement uses the same block with a wider frontage and lower roof. The shared plan positions the doorway, map footprint, street stop and collision bounds. The game builds the exterior and lobby in Three.js using the supplied *Well Rested* footage around 15:07–16:27 as a visual reference. No episode media is bundled.
+
 ## 2026-12-29 — Import Yoyle City at build time and render it in Three.js
 
 The default `bb.png` mask and the seeded generation sections of [carykh’s sketch](https://github.com/carykh/yoyleCityWords/blob/b1e9a8f714c23cb143880a430543bf627146731e/yoyleCityWords.pde) run under Processing core 2.2.1. The importer converts the necessary Processing types and casts to Java, skips blank placeholders and excludes the legacy OpenGL drawing loop. It checks the source archive, runtime and output record checksums. JDK 17 and a network connection are needed for the first import. Keep the runtime, source cache, layout and texture pack out of Git.

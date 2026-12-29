@@ -48,12 +48,12 @@ function signAtlas(images) {
       tile(n, images['begin' + group + 'v' + frame + '.png']);
       tile(n + 120, images['end' + group + 'v' + frame + '.png']);
     }
-    // Two named visitor destinations replace just their own business names.
+    // The bakery has its own label. The hotel is a separate 3D model.
     ctx.fillStyle = 'white';
     ctx.font = 'bold 35px Arial, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ['FRENCH', 'BAKERY', 'EVIL HERE', 'HOTEL'].forEach((label, i) => {
+    ['FRENCH', 'BAKERY'].forEach((label, i) => {
       ctx.fillText(label, i * 320 + 110, 24 * 64 + 32, 195);
     });
   });
@@ -195,7 +195,7 @@ export function createFacades(group, images, block) {
       attr.grid.setXYZW(i, b.wx, b.wy, floors, b.margin);
       const value = tint.setScalar(b.brightness / 255).convertSRGBToLinear().r;
       attr.details.setXYZW(i, value, rg % 3 - 1, row, Number(stacked));
-      if (b.kind) attr.words.setXY(i, 240 + 2 * (b.kind - 2), 241 + 2 * (b.kind - 2));
+      if (b.kind === 2) attr.words.setXY(i, 240, 241);
       else attr.words.setXY(i, prefix, suffix + 120);
       tint.setHex(color).toArray(attr.wallColor.array, i * 3);
       tint.setHex(b.signColor).toArray(attr.inkColor.array, i * 3);
