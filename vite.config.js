@@ -1,8 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { WebSocketServer } from 'ws';
+import appPackage from './package.json' with { type: 'json' };
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 const dbFile = join(rootDir, '.objexx-data', 'objexx-db.json');
@@ -13,9 +15,26 @@ const playableCharacterIds = new Set(['pen', 'marker', 'liy']);
 const favoriteObjects = ['Pen', 'Marker', 'Liy'];
 
 export default defineConfig(({ mode }) => ({
+  define: {
+    'import.meta.env.OBJEXX_VERSION': JSON.stringify(appPackage.version),
+    'import.meta.env.OBJEXX_BUILD': JSON.stringify(getBuildNumber()),
+  },
   publicDir: mode === 'private-preview' ? false : 'public',
   plugins: mode === 'private-preview' ? [] : [objexxPublicDataPlugin(), objexxMultiplayerPlugin()],
 }));
+
+function getBuildNumber() {
+  try {
+    return execFileSync('git', ['--git-dir=.git', 'rev-list', '--count', 'HEAD'], {
+      cwd: rootDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    // ZIP downloads have no Git history. Use the UTC build date and time.
+    return new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '.');
+  }
+}
 
 function objexxMultiplayerPlugin() {
   return {

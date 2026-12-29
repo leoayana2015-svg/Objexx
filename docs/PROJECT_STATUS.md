@@ -10,6 +10,8 @@ An isolated invite-only preview target now supports trusted remote game/multipla
 
 Dragging down or pulling the right stick down raises the camera outdoors and in the van. Indoors it tilts the view up. Moving up reverses those actions.
 
+The home header shows the package version and Git commit count at server startup or build time. Restart Vite after a commit to refresh the number. Downloads without Git history show a UTC timestamp instead.
+
 ## Main code map
 
 | Area | Location | Notes |

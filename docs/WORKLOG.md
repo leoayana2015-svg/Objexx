@@ -2,6 +2,11 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Show the beta version and build beside the logo
+
+- **Changed** the header in `index.html` and `src/styles.css` to show the version from `package.json` and a build number from Vite. The number counts commits reachable from the current revision. Copies without Git history use the UTC build time.
+- **Verified** the header in Chromium at 320, 390, 760, 780 and 1150 pixels wide, including navigation back home through the logo. Checked the timestamp fallback in a copy without Git history. Both builds and all 11 tests passed with the existing bundle size warning.
+
 ## 2026-12-29 — Point players to the green roof
 
 - **Changed** the home announcement in `index.html` to a developer asking testers to check an empty house. The existing encounter gives players a reason to question the note.
