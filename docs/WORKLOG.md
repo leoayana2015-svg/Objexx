@@ -2,6 +2,11 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Make the developer's warning more ominous
+
+- **Changed** the home note to warn players away from the green-roof house. The developer cannot find its occupant in the editor. The encounter itself is unchanged.
+- **Verified** the full warning fits in Chromium at widths from 320 to 1150 pixels. The production build passed with the existing bundle size warning.
+
 ## 2026-12-29 — Show the beta version and build beside the logo
 
 - **Changed** the header in `index.html` and `src/styles.css` to show the version from `package.json` and a build number from Vite. The number counts commits reachable from the current revision. Copies without Git history use the UTC build time.
