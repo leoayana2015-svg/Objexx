@@ -2,6 +2,11 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Give the developer note a quieter clue
+
+- **Changed** the home announcement to a routine bug report about counting the green-roof house twice. Only the text changed. The actual player count and encounter are untouched.
+- **Verified** the note fits in Chromium at five widths from 320 to 1150 pixels. The production build passed with the existing bundle size warning.
+
 ## 2026-12-29 — Make the developer's warning more ominous
 
 - **Changed** the home note to warn players away from the green-roof house. The developer cannot find its occupant in the editor. The encounter itself is unchanged.
