@@ -47,7 +47,16 @@ export function createVehicleRadio(world, pages, play) {
     <div><small></small><strong aria-live="polite"></strong></div>
     <button type="button" aria-label="Next song" title="Next song">
       <svg viewBox="0 0 18 14" aria-hidden="true"><path d="M14 1h3v12h-3zM13 7L2 1v12z"/></svg>
-    </button>`;
+    </button>
+    <footer class="van-turbo" hidden>
+      <b></b>
+      <progress max="100" aria-label="Turbo charge"></progress>
+      <output></output>
+    </footer>`;
+  const gauge = panel.querySelector('footer');
+  const shortcut = gauge.querySelector('b');
+  const charge = gauge.querySelector('progress');
+  const percent = gauge.querySelector('output');
   const status = panel.querySelector('small');
   const title = panel.querySelector('strong');
   const [previous, next] = panel.querySelectorAll('button');
@@ -72,9 +81,22 @@ export function createVehicleRadio(world, pages, play) {
     play();
   }
 
-  function update(visible, enabled, controller) {
+  function update(visible, enabled, controller, turbo) {
     if (panel.hidden === visible) panel.hidden = !visible;
     if (!visible) return;
+    if (gauge.hidden === !!turbo) gauge.hidden = !turbo;
+    if (turbo) {
+      const value = Math.floor(turbo.charge * 100 + .0001);
+      const label = turbo.depleted ? 'Charging' : turbo.waitRelease ? 'Release ' + (controller ? 'RB' : 'Shift')
+        : 'Turbo ' + (controller ? 'RB' : 'Shift');
+      if (shortcut.textContent !== label) shortcut.textContent = label;
+      if (charge.value !== value || !percent.textContent) {
+        charge.value = value;
+        percent.textContent = value + '%';
+      }
+      gauge.classList.toggle('boosting', turbo.active);
+      gauge.classList.toggle('charging', turbo.depleted);
+    }
     const hint = enabled ? (controller ? 'D-pad ◀ ▶' : '[  ]') : 'Muted';
     const label = 'RADIO  ' + (index + 1) + '/' + songs.length + '  ·  ' + hint;
     if (status.textContent !== label) status.textContent = label;

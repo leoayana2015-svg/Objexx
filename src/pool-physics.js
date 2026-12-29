@@ -17,7 +17,8 @@ export function laneRopes(pool) {
 }
 
 // Rung zero is the highest step. Basin geometry and climbing share these dimensions.
-export const LADDER = { inset: .55, halfWidth: .66, top: .57, pitch: .49, count: 9, thickness: .09 };
+// Leave room for Liy’s wide body and the side-to-side shift on the last step.
+export const LADDER = { inset: .55, halfWidth: 1.07, top: .57, pitch: .49, count: 9, thickness: .09 };
 export const rungY = index => LADDER.top - index * LADDER.pitch;
 const WALL_GAP = 0.62;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));

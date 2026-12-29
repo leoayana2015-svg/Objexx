@@ -1,10 +1,15 @@
+import { FORWARD_LIMIT } from './supervan.js';
+
 // Only the Supervan (cabin 0) is shared. Pink vans still simulate locally.
 export const SHARED_CABIN = 'van-0';
 
 export function drivingState(van, parked = false) {
   if (van.pink || !(van.occupied || van.sinking || parked)) return;
   const { x, z } = van.root.position;
-  return { x, z, heading: van.heading, speed: van.speed, steering: van.steeringVisual, sinking: !!van.sinking, parked };
+  const state = { x, z, heading: van.heading, speed: van.speed, steering: van.steeringVisual, sinking: !!van.sinking, parked };
+  // Include the coast back to ordinary speed after the driver lets go.
+  if (!parked && !van.sinking && van.speed > FORWARD_LIMIT) state.turbo = true;
+  return state;
 }
 
 export function vanPose(van) {

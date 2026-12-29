@@ -1,5 +1,17 @@
 # Decisions
 
+## 2026-12-29 — Driving, waypoints and character changes
+
+The short pink van uses separate forward and sideways contact models. The first axis to lift controls that tip. Speed, steering angle, grip and gravity determine whether it comes back down or rests on its side. Tire impact speed drives separate damped springs at the axles. The camera tracks the projection of the center of mass through ordinary driving and a tumble so the handoff stays smooth.
+
+Only the shared Supervan has turbo. The local driver spends a three-second charge. It recharges over eight seconds after a one-second pause. The relay accepts up to 60 units per second on forward turbo packets, including coast-down above the normal 42 limit. Parking, reverse and sinking retain their original limits. Charge is local to each driver. This is a cooperative prototype.
+
+Custom pins use the coordinates under the pointer at press time. At city zoom a label can cover many blocks, so only the visible marker is clickable. Shift-click bypasses markers. The route can end in the river, using a dry approach and a final swim. Distance sums the displayed route and counts 50 meters per block to match the supplied Yoyle scale even though the streets were widened for play.
+
+Going home saves a position and camera direction in memory per map. A character swap preserves the spot. Seats and steering inputs are released. A cabin exit uses the van’s current location and an elevator ride resolves to the nearer landing. Nothing is written to the account database.
+
+Fallen street fixtures persist on this client as districts unload and reload. The live collider leaves the district list when the post breaks. Other players retain their own scenery. The telephone network joins neighboring poles on the same curb and skips missing blocks. This leaves nine isolated poles across the imported layout.
+
 ## 2026-12-29 — Distinguish the two vans on land and water
 
 The short van uses a side-view contact solver during hard, straight braking. Pitch, momentum, gravity and contact friction decide how it lands. Steering and tire slip still use the ordinary driving model for turns and handbrake drifts. The larger Supervan retains its original braking behavior.

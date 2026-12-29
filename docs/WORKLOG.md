@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Improve vehicle control, directions and character changes
+
+- The pink van can tip sideways, recover from an incomplete flip and land on sprung axles. The camera stays level and steering remains live. Pool and river shaders keep the cabin clear. The Supervan has a rechargeable boost with a meter on the larger radio. See the driving controls in the README.
+- Fixed map labels capturing custom pins and the controller selecting Tower lift after reopening a route. Added remaining miles, river approaches, session return points and shorter ladder strides. Widened the rails to clear Liy’s torso and aligned Pen’s shoes with his legs.
+- Traffic lights and streetlamps fall, go dark and spark after a hard impact. Added the optional local zap and 34,779 four-wire spans. Nine isolated poles have no neighbor across a continuous street. Fixture damage and boost charge stay local.
+- Verified normal and private builds and 173 automated tests. Chrome checks covered both vans, simulated controller input, guest multiplayer, turns and landings, river pins, phone wires, broken lights, swimming, ladders and changing all three characters. Checked rail clearance in all 641 pools. The existing bundle size warning remains. Check a boosted ride with two physical devices next.
+- Exported 439 individual UI images locally, including guest screens, controls, blank parts and transparent overlays. Generated files and private audio remain outside Git.
+
 ## 2026-12-29 — Improve cabin controls, street detail and water physics
 
 - Added an inside driving prompt, lower seats, clearer cabin views, lined rear doors, matching van lettering, per-song resume and a repeatable leg-powered recovery panel. Pen rests his arms at his sides. All three avatars use a two-handed sword grip.

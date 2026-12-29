@@ -19,7 +19,7 @@ npm run dev
 
 Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
-Choose **Games** for either city. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Friends in the same city share one Supervan. The pink vans are local to your game.
+Choose **Games** for either city. To switch characters, choose **Menu → Go Home**, pick another character and rejoin the same map. Each map remembers your spot while the page stays open. If you left a vehicle, you return on foot near where you left it. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Friends in the same city share one Supervan. The pink vans are local to your game.
 
 **Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. Walk around or use **F** / **X** near one of the five chairs to sit. Move, jump or press the same button to stand. The view through the windows follows the trip.
 
@@ -29,17 +29,18 @@ Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. 
 
 In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Honk with **H** or press the **left stick**.
 
-- In the short pink van, sustained hard braking from very high speed on a straight road can lift the rear wheels and pitch you forward. Ease off early to bring them down. If the van comes to rest upside down, press **F** / **X** to right it.
+- In the Supervan, hold **W + Shift** or **RT + RB** on a straight road for up to three seconds of turbo. Watch the charge meter under the radio. After an empty tank, release the boost button and let it refill to at least 25% before boosting again.
+- The short pink van can tip forward under hard braking or onto its side in a sharp turn at high speed. Ease off the brake or straighten the wheels early to bring it back down. You can steer throughout a tumble. If the van settles on its roof or side, press **F** / **X** to right it.
 - Hold **Space** / **A** in a fast, sharp turn to drift. Release to regain traction. At low speed the same control stops the van.
 - Change songs with **[** and **]**, **D-pad left/right** or the radio arrows. Stepping out resumes the city song. Getting back in resumes the selected radio song. Each track keeps its position while the page stays open.
 - Opening a menu, map or chat releases the controls while the world keeps moving. A moving van coasts. Stop before looking away.
-- Big trees stay rooted. A fast hit can knock a smaller tree loose. Kick it or drive into it again. Heavier trees take more force to move.
+- Big trees stay rooted. A fast hit can knock a smaller tree loose. Kick it or drive into it again. Heavier trees take more force to move. A hard hit can also knock down a Yoyle traffic signal or streetlight. Watch for sparks as it goes dark.
 
 Outdoors in Yoyle City, open the street map with **V** or controller **View/Back**. Both maps face the way the camera looks. Click the compass to lock north up. Select a destination for a route that updates if you miss a turn.
 
 - Select the van button or press **L3** for the nearest pink van by walking route. After driving a pink van, this shortcut finds the Supervan. Zoom in and click a van or press **R3** over its icon to target the driver's door.
 - On a controller, browse with the **D-pad** and press **A** for directions. Pan with the left stick and press **R3** to pin a custom waypoint at the center. Zoom with **LB/RB** and recenter with **Y**. **X** clears the route and **B** closes the map.
-- With a mouse, drag to pan, scroll to zoom and click a stop or any open spot to set a waypoint. Press **V** or **Esc** to close the map. The minimap starts at the bottom left. Drag it to move it, click it to reopen the map or click **×** to cancel directions.
+- With a mouse, drag to pan, scroll to zoom and click a stop or any open spot to set a waypoint. **Shift-click** to pin a spot underneath an icon. A river route continues from the bank to your pin in the water. Press **V** or **Esc** to close the map. The minimap starts at the bottom left and shows the remaining route in miles, counting each block as 50 meters. Drag it to move it, click it to reopen the map or click **×** to cancel directions.
 
 Meet friends at **Berry Square** in the center, **Chime Plaza** or **Orbit Court** on the middle ring, or **Kite Plaza** or **Lantern Garden** on the outer ring. All five are on the map and have parking. Use **F** / **X** at a bench to sit or stand. Moving or jumping also gets you up.
 
@@ -51,7 +52,7 @@ Walk or jump into the **Yoyle River** or a pool, or use **F** / **X** at a ladde
 
 Dive below the pool lane ropes to change lanes. You can also dive under all eight river bridges. The current carries you downstream.
 
-The pink FreeSmart Van floats in pools and the river. Steer toward a bank and accelerate to drive out. Use **F** / **X** to swim, then approach the floating van at the surface to reboard. The Supervan sinks and releases its occupants into the water. After nine seconds it returns to a clear street or bank when possible.
+The pink FreeSmart Van floats in pools and the river. Its cabin stays dry and lane ropes dip under the hull. Steer toward a bank and accelerate to drive out. Use **F** / **X** to swim, then approach the floating van at the surface to reboard. The Supervan sinks and releases its occupants into the water. After nine seconds it returns to a clear street or bank when possible.
 
 Yoyleberry bushes block you on foot. Drive over them to flatten them.
 

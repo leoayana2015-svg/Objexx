@@ -1,4 +1,5 @@
 import { FORWARD_LIMIT, REVERSE_LIMIT } from '../src/supervan.js';
+import { TURBO_LIMIT } from '../src/van-turbo.js';
 import { clampNumber, sanitizePlayerPosition } from './player-position.mjs';
 
 const driverTimeoutMs = 10_000;
@@ -67,6 +68,8 @@ export function createSupervanRelay(players, send) {
     const bounded = sanitizePlayerPosition({ x, z }, player);
     if (bounded.x !== x || bounded.z !== z) return;
 
+    const turbo = candidate.turbo === true && speed > FORWARD_LIMIT && !parked && !sinking;
+    const limit = turbo ? TURBO_LIMIT : FORWARD_LIMIT;
     const claiming = !previous?.driverId;
     const recovering = previous?.sinking && parked;
     const distance = Math.hypot(player.x - x, player.z - z);
@@ -82,13 +85,15 @@ export function createSupervanRelay(players, send) {
       if (distance > 7 || Math.abs(player.y) > 6) return;
       // Parked vans can be pushed locally between drivers. While the same
       // driver is in control, also bound travel between consecutive samples.
+      // The first ordinary sample after turbo may still include fast travel.
+      const pace = Math.max(limit, previous?.speed ?? 0);
       if (!claiming && Math.hypot(previous.x - x, previous.z - z) >
-          16 + FORWARD_LIMIT * Math.max(0, now - ride.time) / 1000) return;
+          16 + pace * Math.max(0, now - ride.time) / 1000) return;
     }
     if (sinking && (placeId !== 'yoyle' || parked)) return;
     const van = {
       placeId, x, z, heading: Math.atan2(Math.sin(heading), Math.cos(heading)),
-      speed: parked || sinking ? 0 : clampNumber(speed, -REVERSE_LIMIT, FORWARD_LIMIT),
+      speed: parked || sinking ? 0 : clampNumber(speed, -REVERSE_LIMIT, limit),
       sinking, driverId: parked ? null : id,
     };
     if (!parked && !sinking && Number.isFinite(candidate.steering)) {

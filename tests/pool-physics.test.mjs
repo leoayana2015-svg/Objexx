@@ -57,6 +57,21 @@ function swimmer(pool, position = pool, fallSpeed = 0) {
   return { state, pos, velocity, step };
 }
 
+test('Liy clears the rails and the widened rails fit between the floats and the wall', () => {
+  const tubeRadius = .084;
+  const bodyReach = .94; // Widest side of the imported body during the step onto the deck.
+  assert.ok(LADDER.halfWidth - tubeRadius > bodyReach);
+  for (const pool of pools) {
+    const { axis, lines } = laneRopes(pool);
+    const lateral = ladderPoint(pool)[axis];
+    const halfPool = .4 * Math.min(pool.w, pool.d);
+    assert.ok(Math.abs(lateral - pool[axis]) + LADDER.halfWidth + tubeRadius < halfPool);
+    for (const line of lines) {
+      assert.ok(Math.abs(lateral - line) > LADDER.halfWidth + tubeRadius + FLOAT_RADIUS);
+    }
+  }
+});
+
 test('every ladder faces into its basin and a single climb press returns to its own deck', () => {
   for (const pool of pools) {
     const { x, z, inwardX, inwardZ } = ladderPoint(pool);

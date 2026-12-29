@@ -166,7 +166,7 @@ function terrain(group, name, rectangles, map, y, offset, size = 32) {
   return batch.finish();
 }
 
-function ground(group, plan) {
+function ground(group, plan, waterline) {
   let seed = 8917;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pools = plan.parks.filter(p => p.pool);
@@ -193,13 +193,13 @@ function ground(group, plan) {
     ctx.fillRect(0, 0, 512, 512);
     waves(ctx, random);
   });
-  const updatePoolDetails = createPoolBasins(group, pools, random);
-  if (plan.water.length) updatePoolDetails.river = createRiverSurface(group, plan, waveMap, random);
+  const updatePoolDetails = createPoolBasins(group, pools, random, waterline);
+  if (plan.water.length) updatePoolDetails.river = createRiverSurface(group, plan, waveMap, random, waterline);
   return updatePoolDetails;
 }
 
-export function createYoyleStreets(group, plan, images) {
-  const updatePoolDetails = ground(group, plan);
+export function createYoyleStreets(group, plan, images, waterline) {
+  const updatePoolDetails = ground(group, plan, waterline);
   const width = ROAD_WIDTH;
   const length = plan.block - width;
   const streets = surface(group, 'Yoyle streets', imageMap(images['roadNew.png']), 0);

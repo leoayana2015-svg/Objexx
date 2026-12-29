@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { submergeLaneRopes } from './van-waterline.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { art } from './yoyle-surfaces.js';
 import { FLOOR_Y, WATER_Y, FLOAT_RADIUS, LADDER, ladderPoint, laneRopes, rungY } from './pool-physics.js';
@@ -147,7 +148,7 @@ function laneGeometry() {
   return cord;
 }
 
-export function createPoolBasins(group, pools, random) {
+export function createPoolBasins(group, pools, random, waterline) {
   if (!pools.length) return () => {};
   function batch(name, geometry, material, count = pools.length) {
     const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -208,6 +209,7 @@ export function createPoolBasins(group, pools, random) {
     new THREE.MeshLambertMaterial({ vertexColors: true }),
     pools.length * 3,
   );
+  submergeLaneRopes(ropes.material, waterline);
   ladders.frustumCulled = ropes.frustumCulled = false;
   ladders.count = ropes.count = 0;
   ropes.onBeforeRender = () => {

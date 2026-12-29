@@ -1,15 +1,17 @@
 import * as THREE from 'three';
+import { dryCabin, waterlineUniforms } from './van-waterline.js';
 import { WATER_Y, createWaveField } from './pool-physics.js';
 
 // The water is a separate, translucent surface. The tiled walls, lane markings,
 // ladder rungs and submerged part of a swimmer remain visible through it.
-function waterMaterial() {
+function waterMaterial(waterline) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     fog: true,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      ...waterline.uniforms,
       time: { value: 0 },
       swimmer: { value: new THREE.Vector3() },
     },
@@ -40,6 +42,7 @@ function waterMaterial() {
       }
     `,
     fragmentShader: `
+      ${waterlineUniforms}
       #include <fog_pars_fragment>
       uniform vec3 swimmer;
       uniform float time;
@@ -47,6 +50,7 @@ function waterMaterial() {
       varying float crest;
       varying vec2 rim;
       void main() {
+        ${dryCabin}
         vec3 view = normalize(cameraPosition - surface);
         vec2 p = surface.xz;
         float u = sin(2.1*p.x + 3.2*p.y + time*1.7 + sin(p.y*2.4-time));
@@ -79,7 +83,7 @@ function waterMaterial() {
 
 // Entry and stroke spray use a bounded set of ballistic droplets. Submerged
 // strokes release small rising bubbles instead of disturbing the whole surface.
-export function createSpray(group, name = 'Pool spray') {
+export function createSpray(group, waterline, name = 'Pool spray') {
   const count = 96;
   const drops = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
@@ -119,7 +123,7 @@ export function createSpray(group, name = 'Pool spray') {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      if (p.submerged ? p.y >= WATER_Y : p.y <= WATER_Y) {
+      if ((p.submerged ? p.y >= WATER_Y : p.y <= WATER_Y) || waterline.blocksSpray(p)) {
         particles.splice(i, 1);
         continue;
       }
@@ -131,8 +135,8 @@ export function createSpray(group, name = 'Pool spray') {
   return { emit, update };
 }
 
-export function createPoolWater(group, pools) {
-  const material = waterMaterial();
+export function createPoolWater(group, pools, waterline) {
+  const material = waterMaterial(waterline);
   const surface = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     material,
@@ -147,7 +151,7 @@ export function createPoolWater(group, pools) {
     );
   }
   pools.forEach(place);
-  const spray = createSpray(group);
+  const spray = createSpray(group, waterline);
   const swimmer = material.uniforms.swimmer.value;
   group.add(surface);
   let active = null;

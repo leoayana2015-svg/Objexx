@@ -27,6 +27,10 @@ The currently registered Objexx asset bundle has permission for inclusion and re
 | Logos, icons, and thumbnails | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 | Shop models and textures | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 
+## 2026-12-29 — Electrical impact sound
+
+The short zap for falling streetlights and traffic signals was generated with OpenAI Sound for Objexx. The original WAV, its provenance file and a trimmed 0.83-second WAV are stored locally in `.verify/build26/`. Playback uses `public/local-audio/fx/zap.mp3`. Redistribution permission is pending review. The sound stays out of Git and the private preview.
+
 ## 2026-12-29 — Vehicle and tree update
 
 - The owner supplied screenshots and Jacknjellify’s *BFDIA 5d — It’s a Monster* as references for the leg-powered center. See the cabin around 06:36. The panel, crank and character sequence use project geometry, canvas lettering and existing rigs. No episode frames or audio were added.

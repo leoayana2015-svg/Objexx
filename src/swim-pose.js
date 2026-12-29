@@ -77,14 +77,23 @@ function bindClimber(root, pivot, state) {
     const center = tip.geometry.boundingBox.getCenter(new Vector3());
     const from = center.clone().add(tip.position).applyQuaternion(group.quaternion).add(group.position)
       .applyQuaternion(pivot.quaternion).add(pivot.position);
+    // Attach the shin at the ankle, leaving the toes over the rung.
+    const toe = hand ? 0 : Math.max(0, center.z);
+    from.z -= toe;
     const end = tip.clone();
     end.position.copy(center).negate();
+    end.position.z += toe;
     const socket = new Group();
     socket.add(end);
     const a = new Mesh(bone, ink), b = new Mesh(bone, ink), bend = new Mesh(joint, ink);
     frame.add(socket, a, b, bend);
     group.visible = false;
-    return { a, b, bend, socket, from, sole: center.y - tip.geometry.boundingBox.min.y };
+    return {
+      a, b, bend, socket, from, hand, toe,
+      x: group.position.x + center.x,
+      sole: center.y - tip.geometry.boundingBox.min.y,
+      clearance: tip.geometry.boundingBox.max.z - center.z + .12,
+    };
   }
   for (const limb of state.limbs) {
     limb.hand = chain(limb.arm, true);
@@ -99,13 +108,21 @@ function connect(mesh, a, b) {
   mesh.quaternion.setFromUnitVectors(up, direction.normalize());
 }
 
-function reach(link, part, pivot, mount, spread, bend) {
+function reach(link, part, pivot, mount, side) {
   const { a, b, socket, from } = link;
   anchor.copy(part.position).applyQuaternion(pivot.quaternion).add(pivot.position);
   socket.position.lerpVectors(from, target, mount);
   const middle = link.bend.position.lerpVectors(anchor, socket.position, .5);
-  middle.x += spread;
-  middle.z += bend;
+  if (link.hand) {
+    middle.x += side * .13;
+    middle.z -= .09;
+  } else {
+    // Fold the knee as the foot comes up instead of shrinking the shin.
+    const length = part.position.y - link.sole;
+    const slack = Math.sqrt(Math.max(0, length * length - anchor.distanceToSquared(socket.position))) / 2;
+    direction.set(side * .12, socket.position.z - anchor.z, anchor.y - socket.position.y).normalize();
+    middle.addScaledVector(direction, slack);
+  }
   connect(a, anchor, middle);
   connect(b, middle, socket.position);
 }
@@ -123,6 +140,10 @@ function animateClimber(player, state, c) {
   pivot.quaternion.slerpQuaternions(state.entryRotation, rotation, mount);
   pivot.position.copy(state.entryOffset).multiplyScalar(1 - mount);
   pivot.position.x += .048 * weight * mount;
+  // The simulated root tracks the upper rung. Carry weight between both
+  // shoes until the hips move onto the deck, keeping the lower leg in reach.
+  const crouch = (.4 - .1 * lift) * (1 - exit);
+  pivot.position.y -= mount * crouch;
   const y = root.position.y;
   for (const { side, arm, leg, hand, foot } of state.limbs) {
     // The supporting shoe and the opposite hand stay on fixed rungs.
@@ -139,21 +160,26 @@ function animateClimber(player, state, c) {
       inset - LADDER.inset - (planted ? .16 * lift : 0) + .22 * Math.max(0, -grip - 1),
     );
     target.lerp(direction.copy(arm.position).addScaledVector(up, -.48), letGo);
-    reach(hand, arm, pivot, mount, side * .13, -.09);
+    reach(hand, arm, pivot, mount, side);
 
-    const stride = Math.min(1, Math.max(0, (exit - (side > 0 ? .33 : 0)) / .67));
     // Draw the toes back on the upswing. Lift the lower shoe to the top
     // step before carrying it forward over the deck.
-    const lead = side < 0 ? Math.min(1, stride * 3.5) : 0;
-    const forward = side < 0 ? Math.max(0, (stride - .28) / .72) : stride;
+    const lead = side < 0 ? Math.min(1, exit / .19) : 0;
+    const forward = side < 0
+      ? Math.min(1, Math.max(0, (exit - .19) / .72))
+      : Math.max(0, (exit - .33) / .67);
+    const rungZ = inset - LADDER.inset - foot.toe - .04;
+    // The root travels two units during the dismount. Plant each foot
+    // under its own hip at the end of that path, without sliding on deck.
+    const deckZ = leg.position.z + 2 * (1 - exit);
+    const stance = Math.max(-.4, Math.min(.4, foot.x));
     target.set(
-      side * .27,
+      mix(stance, foot.x, forward),
       (rungY(step) + lead * LADDER.pitch + LADDER.thickness / 2) * (1 - forward) +
         foot.sole - y + .37 * Math.sin(Math.PI * forward),
-      inset - LADDER.inset - (planted ? 0 : .37 * lift) - .25 * Math.sin(Math.PI * lead) +
-        forward * (LADDER.inset + 1.03),
+      mix(rungZ, deckZ, forward) - foot.clearance * (planted ? 0 : lift) - .2 * Math.sin(Math.PI * lead),
     );
-    reach(foot, leg, pivot, mount, side * .045, .08);
+    reach(foot, leg, pivot, mount, side);
   }
   // Turning to face the ladder can sweep the head through the wall before
   // the torso is upright. Move the linked limbs with it until the first grip.

@@ -1,5 +1,7 @@
 import { createTreeField, releaseInstances } from './loose-trees.js';
 import * as THREE from 'three';
+import { createTelephoneWires } from './yoyle-wires.js';
+import { createStreetSignals } from './yoyle-signals.js';
 import { createPlazas } from './yoyle-plazas.js';
 import { createYoyleLandscape } from './yoyle-landscape.js';
 import { createYoyleTower } from './yoyle-tower.js';
@@ -10,6 +12,7 @@ import { createBakery } from './yoyle-bakery.js';
 import { createHotel } from './yoyle-hotel.js';
 import { createFleet } from './yoyle-vans.js';
 import { createPoolWater } from './pool-water.js';
+import { createVanWaterline } from './van-waterline.js';
 import { createYoyleStreets } from './yoyle-streets.js';
 import { BLOCK, ROAD_WIDTH, readYoylePlan } from './yoyle-plan.js';
 import { bushSize, isYoyleBush, treeScale, postSides, postStyles } from './yoyle-posts.js';
@@ -17,9 +20,10 @@ export { streetPosts } from './yoyle-posts.js';
 
 export function createYoyleCity(group, data, images) {
   const plan = readYoylePlan(data);
-  const updatePoolDetails = createYoyleStreets(group, plan, images);
+  const waterline = createVanWaterline();
+  const updatePoolDetails = createYoyleStreets(group, plan, images, waterline);
   const updatePlazas = createPlazas(group, plan.plazas);
-  const water = createPoolWater(group, plan.parks.filter(park => park.pool));
+  const water = createPoolWater(group, plan.parks.filter(park => park.pool), waterline);
   const hotel = createHotel(group, plan.hotel);
   const fleet = createFleet(group, plan);
   const bakery = createBakery(group, plan.bakery);
@@ -64,7 +68,7 @@ export function createYoyleCity(group, data, images) {
   }
   const nearby = [];
   const trees = createTreeField(nearby, 'yoyle');
-  let treeSlots, localX, localZ;
+  let trackedSlots, localX, localZ;
   function updateLocalColliders(i, j) {
     nearby.length = 0;
     nearby.push(...colliders);
@@ -83,6 +87,7 @@ export function createYoyleCity(group, data, images) {
   const turn = Math.PI / 2;
 
   const batches = new Map();
+  const signals = createStreetSignals(nearby, key => batches.get(key));
   const transform = new THREE.Object3D();
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   const paint = new THREE.MeshBasicMaterial();
@@ -134,11 +139,12 @@ export function createYoyleCity(group, data, images) {
     transform.rotation.set(pitch, angle, tilt, 'YXZ');
     transform.scale.set(w, h, d);
     transform.updateMatrix();
-    if (treeSlots) treeSlots.push({ key, index: batch.count, shadow: material === shade });
+    if (trackedSlots) trackedSlots.push({ key, index: batch.count, shadow: material === shade });
     batch.setMatrixAt(batch.count, transform.matrix);
     batch.setColorAt(batch.count++, tint.set(color));
   }
   const box = (...args) => instance(cube, mat, ...args);
+  const wires = createTelephoneWires(group, box, BLOCK);
   const shade = new THREE.MeshBasicMaterial({
     color: 0x160a28,
     transparent: true,
@@ -159,7 +165,7 @@ export function createYoyleCity(group, data, images) {
     const w = tall ? 5 * scale : scale * (4.8 + random() * 2.2);
     if (trees.gone(x, z)) return;
     if (Math.abs(x - localX) < 1.5 * BLOCK && Math.abs(z - localZ) < 1.5 * BLOCK) {
-      const slots = treeSlots = [];
+      const slots = trackedSlots = [];
       trees.plant(x, z, .18 * scale, tall ? h * .55 : h + .65, w * .49,
         () => releaseInstances(group, x, z, slots, key => batches.get(key)));
     }
@@ -173,7 +179,7 @@ export function createYoyleCity(group, data, images) {
       instance(crown, mat, x, h + .65, z, w, w * .97, w, color);
     }
     shadow(x + 0.8, z + 1, 2.3, 3.4);
-    treeSlots = null;
+    trackedSlots = null;
   }
 
   // Save instance slots instead of mesh references. The batch can grow
@@ -246,7 +252,9 @@ export function createYoyleCity(group, data, images) {
     }
   }
 
-  function streetPost({ x, z, type, roof, height, halfX }, near) {
+  function streetPost(post, near, solids, flags) {
+    const { x, z, type, roof, height, halfX } = post;
+    if ((type === 6 || type === 7) && (near || signals.broken(post))) trackedSlots = [];
     const [u, v] = postSides[roof];
     const angle = Math.atan2(u, v);
     box(x, height / 2, z, halfX * 2, height, halfX * 2, postStyles[type].color);
@@ -259,10 +267,11 @@ export function createYoyleCity(group, data, images) {
       box(x + u*1.32, 5.2, z + v*1.32, .66, .16, .92, 0x473f50, angle);
       instance(cube, paint, x + u*1.32, 5.05, z + v*1.32, .55, .16, .72, 0xffe4a7, angle);
     } else {
-      box(x, 8.15, z, 2.4, .14, .17, 0x734233, angle);
-      if (near) for (const offset of [-1, -.43, .43, 1]) {
-        box(x + v*offset, 8.35, z - u*offset, .17, .28, .17, 0xb2cbc3);
-      }
+      wires.mount(post, near, flags);
+    }
+    if (trackedSlots) {
+      signals.bind(post, trackedSlots, solids);
+      trackedSlots = null;
     }
   }
 
@@ -339,6 +348,7 @@ export function createYoyleCity(group, data, images) {
     localX = i * BLOCK;
     localZ = j * BLOCK;
     for (const mesh of batches.values()) mesh.count = 0;
+    signals.clearSlots();
     buildings.length = 0;
     seed = 23589;
     scenery();
@@ -365,7 +375,7 @@ export function createYoyleCity(group, data, images) {
         for (const b of tile.buildings) building(b, r <= 9);
         if (r > 16) continue;
         for (const pole of tile.flags) flagpole(pole);
-        for (const post of tile.posts) streetPost(post, r < 5);
+        for (const post of tile.posts) streetPost(post, r < 5, tile.solids, tile.flags);
         if (key === 0) continue;
         for (const prop of tile.props) {
           const { x, z, type, height, roof, color } = prop;
@@ -385,6 +395,7 @@ export function createYoyleCity(group, data, images) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
     }
+    wires.finish();
     updateFacades(buildings);
   }
   let current = -Infinity;
@@ -411,12 +422,14 @@ export function createYoyleCity(group, data, images) {
     plan,
     nearby,
     water,
+    waterline,
     river: updatePoolDetails.river,
     bakeryCameraBox: { x: plan.bakery.x, z: plan.bakery.z, height: plan.bakery.height,
       halfX: plan.bakery.w / 2, halfZ: plan.bakery.d / 2 },
     fleet,
     flattenBush,
     trees,
+    signals,
     updateShadows,
     updateDistrict,
     buildingCount: plan.buildingCount,

@@ -20,13 +20,45 @@ function brakeRun(speed, { brake = 1, hold = Infinity, fps = 60 } = {}) {
 
 test('ordinary brakes, Supervans, reverse and handbrake drifts stay on the driving model', () => {
   const van = { speed: FORWARD_LIMIT, pink: true };
-  for (const patch of [{ pink: false }, { speed: 32 }, { speed: -4 }, { handbrake: true },
+  for (const patch of [{ pink: false }, { speed: 24 }, { speed: -4 }, { handbrake: true },
     { slip: .5 }, { sinking: {} }]) {
     assert.equal(stepVanRollover(null, { ...van, ...patch }, -1, 0, 1 / 60), null);
   }
   assert.equal(stepVanRollover(null, van, -.65, 0, 1 / 60), null);
+  assert.equal(stepVanRollover(null, { ...van, speed: 32 }, -.85, 0, 1 / 60), null);
   assert.equal(stepVanRollover(null, van, -1, 1, 1 / 60), null);
   assert.equal(stepVanRollover(null, van, 0, 0, 1 / 60), null);
+});
+
+test('a hard stop below rollover speed pitches onto the nose, then drops the rear wheels', () => {
+  for (const [speed, min, max] of [[28, 39, 46], [30, 47, 53], [32, 60, 68]]) {
+    const { frames, state } = brakeRun(speed);
+    const peak = Math.max(...frames.map(frame => frame.angle)) * 180 / Math.PI;
+    assert.ok(peak > min && peak < max);
+    assert.ok(frames.some(frame => frame.angularSpeed < -1 && !frame.rearGrounded));
+    assert.ok(Math.max(...frames.map(frame => frame.rearImpact)) > 6);
+    assert.ok(state.frontGrounded && state.rearGrounded && !state.overturned);
+    assert.equal(state.height, .08);
+    assert.equal(state.angle, 0);
+    assert.equal(state.speed, 0);
+  }
+});
+
+test('each axle reports only new contacts at the incoming speed before either impulse', () => {
+  const van = { speed: FORWARD_LIMIT, pink: true };
+  const first = stepVanRollover(null, van, -1, 0, 1/60);
+  assert.equal(first.frontImpact, 0);
+  assert.equal(first.rearImpact, 0);
+  // A level drop places both tires on the road during the first substep.
+  // A later substep should neither lose that impact nor add another one.
+  const drop = { ...first, angle: 0, centerHeight: 1.785, angularSpeed: 0,
+    verticalSpeed: -3.8, frontGrounded: false, rearGrounded: false };
+  const landing = stepVanRollover(drop, van, -1, 0, 1/60);
+  assert.equal(landing.frontImpact, 3.8 + 23/300);
+  assert.equal(landing.rearImpact, landing.frontImpact);
+  const next = stepVanRollover(landing, { ...van, speed: landing.speed }, -1, 0, 1/300);
+  assert.equal(next.frontImpact, 0);
+  assert.equal(next.rearImpact, 0);
 });
 
 test('releasing the pedal early brings the rear wheels down without killing forward motion', () => {
@@ -41,8 +73,9 @@ test('releasing the pedal early brings the rear wheels down without killing forw
   assert.equal(stepVanRollover(state, { pink: true, speed: state.speed }, 0, 0, 1 / 60), null);
 });
 
-test('less starting momentum or less brake pressure leaves the van at rest on its roof', () => {
-  for (const { state } of [brakeRun(36), brakeRun(FORWARD_LIMIT, { brake: .82 })]) {
+test('intermediate momentum or less brake pressure leaves the van at rest on its roof', () => {
+  for (const { state, frames } of [brakeRun(36), brakeRun(FORWARD_LIMIT, { brake: .82 })]) {
+    assert.ok(frames.every(frame => !frame.frontImpact && !frame.rearImpact));
     assert.equal(state.angle, Math.PI);
     assert.equal(state.overturned, true);
     assert.ok(Math.abs(state.height - 3.781) < .001);
@@ -74,18 +107,25 @@ test('a sustained full-speed stop tumbles forward, clears the ground and loses e
   }
   assert.ok(frames.some(frame => frame.airborne && frame.verticalSpeed > 0));
   assert.ok(frames.some(frame => frame.airborne && frame.verticalSpeed < 0));
+  assert.ok(frames.some(frame => frame.frontImpact > 8));
+  assert.ok(frames.some(frame => frame.rearImpact > 3));
   assert.equal(state.angle, 2 * Math.PI);
   assert.equal(state.speed, 0);
   assert.equal(state.height, .08);
   assert.equal(state.overturned, false);
 });
 
-test('the same brake input settles in the same place across frame rates', () => {
-  for (const speed of [36, FORWARD_LIMIT]) {
+test('partial, roof and full rolls reach the same angles and landing speeds across frame rates', () => {
+  const peak = (run, key) => Math.max(...run.frames.map(frame => frame[key]));
+  for (const speed of [28, 30, 32, 36, FORWARD_LIMIT]) {
     const reference = brakeRun(speed);
     for (const fps of [15, 30, 120, 144, 240]) {
       const actual = brakeRun(speed, { fps });
       assert.equal(actual.state.angle, reference.state.angle);
+      assert.ok(Math.abs(peak(actual, 'angle') - peak(reference, 'angle')) < .05);
+      for (const field of ['frontImpact', 'rearImpact']) {
+        assert.ok(Math.abs(peak(actual, field) - peak(reference, field)) < .2);
+      }
       assert.ok(Math.abs(actual.distance - reference.distance) < .4);
       assert.ok(Math.abs(actual.seconds - reference.seconds) < .2);
     }

@@ -103,3 +103,13 @@ test('swapping into a pink van preserves shared cabin identity and refreshes the
   assert.equal(van.cabinIndex, 0);
   assert.deepEqual(vanPose(van), { x: 8, z: 2, heading: 0 });
 });
+
+test('only the shared Supervan sends high-speed samples including its coast back to 42', () => {
+  const van = { occupied: true, root: { position: { x: 1, z: 2 } }, heading: 0, speed: 60 };
+  assert.equal(drivingState(van).turbo, true);
+  assert.equal(drivingState({ ...van, speed: 47 }).turbo, true);
+  assert.equal(drivingState({ ...van, speed: 42 }).turbo, undefined);
+  assert.equal(drivingState({ ...van, sinking: {} }).turbo, undefined);
+  assert.equal(drivingState(van, true).turbo, undefined);
+  assert.equal(drivingState({ ...van, pink: true }), undefined);
+});

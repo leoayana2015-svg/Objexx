@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dryCabin, waterlineUniforms } from './van-waterline.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FLOOR_Y, WATER_Y } from './pool-physics.js';
 import { createSpray } from './pool-water.js';
@@ -78,11 +79,12 @@ function channel(group, plan, random, showDiver) {
 
 // Match the wave height sampled by the swimmer. Both reaches use world
 // coordinates so the peaks travel continuously across the corner.
-function currentMaterial(map, turn, banks) {
+function currentMaterial(map, turn, banks, waterline) {
   return new THREE.ShaderMaterial({
     fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      ...waterline.uniforms,
       time: { value: 0 }, waves: { value: repeat(map) }, turn: { value: turn },
       outer: { value: banks.outer }, inner: { value: banks.inner },
       wake: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -102,6 +104,7 @@ function currentMaterial(map, turn, banks) {
         #include <fog_vertex>
       }`,
     fragmentShader: `
+      ${waterlineUniforms}
       #include <fog_pars_fragment>
       uniform float time;
       uniform sampler2D waves;
@@ -109,6 +112,7 @@ function currentMaterial(map, turn, banks) {
       uniform vec4 outer, wake, hull, splash;
       varying vec3 surface;
       void main() {
+        ${dryCabin}
         vec2 p = surface.xz;
         float blend = smoothstep(-100.,100.,(p.x-turn.x)-(p.y-turn.y));
         float a = sin(p.x*1.47+p.y*2.8+time*3.);
@@ -147,7 +151,7 @@ function currentMaterial(map, turn, banks) {
   });
 }
 
-export function createRiverSurface(group, plan, map, random) {
+export function createRiverSurface(group, plan, map, random, waterline) {
   // The orbit camera stays above the deck when the swimmer dives. Fade
   // only the part crossing its sightline and only while beside a span.
   const diver = { value: new THREE.Vector4(0, 0, 0, 0) };
@@ -169,8 +173,8 @@ export function createRiverSurface(group, plan, map, random) {
   }
   const banks = channel(group, plan, random, showDiver);
   const [north, east] = plan.water;
-  const material = currentMaterial(map, new THREE.Vector2(north.x, east.z), banks);
-  const spray = createSpray(group, 'River spray');
+  const material = currentMaterial(map, new THREE.Vector2(north.x, east.z), banks, waterline);
+  const spray = createSpray(group, waterline, 'River spray');
   const parts = plan.water.map(({ x, z, w, d }) =>
     new THREE.PlaneGeometry(w, d, w / 4, d / 4).rotateX(-Math.PI / 2).translate(x, WATER_Y, z));
   const river = new THREE.Mesh(mergeGeometries(parts), material);

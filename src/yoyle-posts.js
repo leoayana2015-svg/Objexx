@@ -48,7 +48,10 @@ function addPost(tile, posts, reserved, x, z, type, roof, added) {
     const gap = added ? 6 : type === 8 && p.type === 8 ? 2.45 : 1.1 + p.halfX + half;
     if (Math.abs(x - p.x) < gap && Math.abs(z - p.z) < gap) return false;
   }
-  posts.push({ x, z, type, roof, height: style.height, halfX: half, halfZ: half, rotation: 0, added });
+  // North–south wires pass above the east–west wires at a junction,
+  // even at the lowest point of a one-unit sag.
+  const height = type === 8 && xSide ? 9.6 : style.height;
+  posts.push({ x, z, type, roof, height, halfX: half, halfZ: half, rotation: 0, added });
   return true;
 }
 

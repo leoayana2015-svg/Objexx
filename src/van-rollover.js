@@ -34,13 +34,21 @@ function contactPoints(body, grip) {
     lowest = Math.min(lowest, drop);
     body.front = Math.max(body.front, arm + body.centerOffset + radius);
     body.rear = Math.min(body.rear, arm + body.centerOffset - radius);
-    const approach = body.verticalSpeed - arm * body.angularSpeed;
-    points.push({ arm, drop, normal: 0, tangent: 0, grip: friction ?? grip,
-      bounce: approach < -1.5 ? -.15 * approach : 0 });
+    const closing = arm * body.angularSpeed - body.verticalSpeed;
+    points.push({ arm, drop, closing, normal: 0, tangent: 0, grip: friction ?? grip,
+      bounce: closing > 1.5 ? .15 * closing : 0 });
   }
   body.centerHeight = Math.max(body.centerHeight, road - lowest);
   body.height = body.centerHeight - center * cos;
-  return points.filter(point => body.centerHeight + point.drop <= road + .001);
+  const touching = point => body.centerHeight + point.drop <= road + .001;
+  // The two tires lead the outline. Record their closing speeds before
+  // resolving either contact, only when the tire first reaches the road.
+  const [front, rear] = points;
+  if (touching(front) && !body.frontGrounded) body.frontImpact = Math.max(body.frontImpact, front.closing);
+  if (touching(rear) && !body.rearGrounded) body.rearImpact = Math.max(body.rearImpact, rear.closing);
+  body.frontGrounded = touching(front);
+  body.rearGrounded = touching(rear);
+  return points.filter(touching);
 }
 
 // Normal load and braking grip are coupled. A brake impulse at the tire
@@ -70,7 +78,7 @@ function settle(body, points, brake) {
   } else {
     // A released pedal lets the van keep rolling once both tires land.
     if ((body.overturned || brake >= .8) && Math.abs(body.speed) > .15) return false;
-    body.angle = Math.round(body.angle / Math.PI) * Math.PI;
+    body.angle = Math.round(body.angle / Math.PI) * Math.PI || 0;
     body.centerHeight = 0;
     contactPoints(body, 0);
     if (!body.overturned) body.height = road;
@@ -83,17 +91,27 @@ function settle(body, points, brake) {
 // Return null for ordinary driving. Use the previous result for subsequent
 // steps, feeding back van.speed after any wall/vehicle impacts. Times are in
 // seconds. Angles are radians. Distance and height refer to the mesh origin,
-// while speed and verticalSpeed describe the moving center of mass.
+// while speed and verticalSpeed describe the moving center of mass. Each
+// impact is the strongest touchdown in this call, in world units/second.
 export function stepVanRollover(previous, van, throttle, steering, dt) {
   const brake = Math.max(0, Math.min(1, -throttle));
   if (!van.pink || van.sinking) return null;
-  if (previous?.settled) return previous.overturned ? { ...previous, distance: 0 } : null;
-  if (!previous && (van.speed < .82 * FORWARD_LIMIT || brake < .8 ||
+  if (previous?.settled) return previous.overturned
+    ? { ...previous, distance: 0, frontImpact: 0, rearImpact: 0 } : null;
+  if (!previous && (van.speed < .6 * FORWARD_LIMIT || brake < .8 ||
       van.handbrake || Math.abs(steering) > .3 || Math.abs(van.slip || 0) > .08)) return null;
+
+  // Brake assist increases the available tire force for a high-speed stop.
+  // Under lighter braking the rear axle stays loaded: use ordinary driving
+  // until the braking moment about the front tire exceeds gravity's moment.
+  const assist = previous?.assist ?? Math.max(0, Math.min(1, (van.speed - 32) / 4));
+  const grip = .1 + (.68 + .22 * assist) * brake;
+  if (!previous && grip * center <= frontAxle) return null;
   const body = previous ? { ...previous } : {
     angle: 0, angularSpeed: 0, verticalSpeed: 0, centerHeight: road + center, centerOffset: 0,
-    settled: false,
+    assist, frontGrounded: true, rearGrounded: true, settled: false,
   };
+  body.frontImpact = body.rearImpact = 0;
   body.speed = van.speed;
   // Convert the center's travel back to mesh displacement. As the nose
   // pitches down, the origin swings backward relative to the center.
@@ -107,7 +125,7 @@ export function stepVanRollover(previous, van, throttle, steering, dt) {
     body.distance += body.speed * h;
     body.centerHeight += body.verticalSpeed * h;
     body.angle += body.angularSpeed * h;
-    const points = contactPoints(body, .1 + .9 * brake);
+    const points = contactPoints(body, grip);
     body.airborne = !points.length;
     for (let pass = 0; pass < 8; pass++) {
       for (const point of points) resolve(body, point);

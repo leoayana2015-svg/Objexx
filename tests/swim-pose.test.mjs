@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
-import { FLOOR_Y, WATER_Y, LADDER, enterPool, stepSwimmer } from '../src/pool-physics.js';
+import { FLOOR_Y, WATER_Y, LADDER, enterPool, rungY, stepSwimmer } from '../src/pool-physics.js';
 import { benchAction, seatedPeer, yieldContestedSeat } from '../src/plaza-seats.js';
 import { animateRemoteSwimmer, animateSwimmer, resetSwimPose } from '../src/swim-pose.js';
 
@@ -89,6 +89,56 @@ test('turning from a dive onto the ladder clears the wall and ends with planted 
     if (state.climb.mount === 1) assert.equal(frame.position.length(), 0);
   }
   assert.equal(state.climb.mount, 1);
+});
+
+test('ladder shoes stay under the hips, reach each rung and finish in walking stance', () => {
+  // Hip and shoe dimensions measured on the three walking rigs.
+  for (const [id, hipX, hipY, hipZ, toe, height, depth] of [
+    ['pen', .1, .54, -.01, .123, .151, .344],
+    ['marker', .16, .48, 0, .151, .109, .41],
+    ['liy', .3, .8, -.25, .21, .252, .5],
+  ]) {
+    const swimmer = rig();
+    swimmer.characterId = id;
+    const { root, parts } = swimmer;
+    for (const [leg, side] of [[parts.leftLeg, -1], [parts.rightLeg, 1]]) {
+      leg.position.set(side * hipX, hipY, hipZ);
+      const shoe = new BoxGeometry(.16, height, depth).translate(0, height / 2 - hipY, toe);
+      leg.clear().add(new Mesh(shoe));
+    }
+    const state = swimmer.swim = enterPool(pool, 0);
+    const { x, z } = state.ladder;
+    root.position.set(x, 0, z - 1);
+    const velocity = { x: 0, z: 0 };
+    const box = new Box3();
+    let contacts = 0, landed = false;
+    for (let i = 0; i < 360 && !landed; i++) {
+      const input = { dive: i < 120, climb: i === 120 };
+      landed = stepSwimmer(state, root.position, velocity, input, WATER_Y, 1 / 60);
+      animateSwimmer(swimmer, 1 / 60, i / 60, 0, input.dive);
+      if (state.climb?.mount !== 1) continue;
+      const { rung, exit } = state.climb;
+      const frame = root.getObjectByName('Ladder pose');
+      root.updateMatrixWorld(true);
+      for (const [index, side] of [[4, -1], [12, 1]]) {
+        const [shoe, thigh, shin] = frame.children.slice(index, index + 3);
+        assert.ok(thigh.scale.y + shin.scale.y < hipY + LADDER.pitch / 2, id + ' overextends');
+        assert.ok(Math.abs(shoe.position.x - side * hipX) < .02, id + ' splays its feet');
+        box.setFromObject(shoe, true);
+        const k = Math.ceil(rung);
+        if (!exit && side === (k % 2 ? -1 : 1)) {
+          assert.ok(Math.abs(box.min.y - rungY(k) - LADDER.thickness / 2) < 1e-6);
+          assert.ok(box.min.z < z - LADDER.inset && box.max.z > z - LADDER.inset);
+          contacts++;
+        }
+        if (landed) {
+          assert.ok(Math.abs(box.min.y) < 1e-6);
+          assert.ok(Math.abs(shoe.position.z - hipZ) < 1e-6);
+        }
+      }
+    }
+    assert.ok(landed && contacts > 90);
+  }
 });
 
 function observer(pool) {

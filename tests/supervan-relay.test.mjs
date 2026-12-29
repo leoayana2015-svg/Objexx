@@ -117,3 +117,27 @@ test('the optional steering pose is bounded and resets on parking or disconnect'
   rides.leave(driver.id);
   assert.equal(latest('yoyle').steering, undefined);
 });
+
+test('turbo permits only bounded high-speed Supervan travel and preserves ordinary speed checks', () => {
+  const { rides, latest } = setup();
+  const send = (x, speed, turbo, time) =>
+    rides.update({ ...driver, x }, { ...van, x, speed, turbo }, time);
+  send(0, 55, 'true', 0);
+  assert.equal(latest('yoyle').speed, 42);
+  send(60, 55, false, 1000);
+  assert.equal(latest('yoyle').x, 0);
+  send(60, 55, true, 1000);
+  assert.equal(latest('yoyle').x, 60);
+  assert.equal(latest('yoyle').speed, 55);
+  send(137, 999, true, 2000);
+  assert.equal(latest('yoyle').x, 60);
+  send(115, 999, true, 2000);
+  assert.equal(latest('yoyle').speed, 60);
+  send(175, 40, false, 3000);
+  assert.equal(latest('yoyle').x, 175);
+  assert.equal(latest('yoyle').speed, 40);
+  send(235, 40, true, 4000);
+  assert.equal(latest('yoyle').x, 175);
+  send(175, -900, true, 4000);
+  assert.equal(latest('yoyle').speed, -10);
+});

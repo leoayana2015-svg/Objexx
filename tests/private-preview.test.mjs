@@ -306,6 +306,8 @@ async function checkSupervan(connect) {
 
     // The passenger's coordinates stay in the aisle while the van moves.
     update(guest, { x: 1, z: 2, insideHouseId: 'van-0' });
+    update(driver, { x: 6, z: 7 }, { ...first, x: 5, z: 6, speed: 60, turbo: true });
+    assert.deepEqual(await next(guest), { ...claim, x: 5, z: 6, speed: 60 });
     update(driver, { x: 8, z: 9 }, { ...first, x: 7, z: 8, speed: 22 });
     const moving = await next(guest);
     assert.deepEqual(moving, { ...claim, x: 7, z: 8, speed: 22 });
@@ -421,6 +423,16 @@ test('local cutscenes and effects require their files and stay out of the privat
     assert.equal(source('development'), present ? folder : '');
     assert.equal(source('production'), present ? folder : '');
     assert.equal(source('private-preview'), '');
+  }
+});
+
+test('optional tree and electrical sounds are detected separately and disabled for the preview', () => {
+  for (const [key, file] of [['TREE', 'bonk.mp3'], ['ZAP', 'zap.mp3']]) {
+    const present = existsSync(resolve(import.meta.dirname, '../public/local-audio/fx', file));
+    const enabled = mode => JSON.parse(viteConfig({ mode }).define[`import.meta.env.OBJEXX_${key}_SOUND`]);
+    assert.equal(enabled('development'), present);
+    assert.equal(enabled('production'), present);
+    assert.equal(enabled('private-preview'), false);
   }
 });
 
