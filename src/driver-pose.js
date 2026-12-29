@@ -74,16 +74,23 @@ export function createDriverRig({ model, cabin, driverSeat }) {
   stripe.rotation.z = Math.PI / 2;
   wheel.add(stripe);
 
-  const limbs = new THREE.Group();
-  limbs.visible = false;
-  cabin.add(limbs);
+
   const cushion = new THREE.Mesh(
     new RoundedBoxGeometry(1.09, 1, .92, 2, .095),
     model.getObjectByName('Plane.017_Front_Seats').material,
   );
   const back = new THREE.Mesh(new RoundedBoxGeometry(1.04, 1.13, 1, 3, .13), cushion.material);
   back.rotation.x = -.055;
-  limbs.add(cushion, back);
+  return createSeatedRig(cabin, wheel, radius, { driverSeat, cushion, back });
+}
+
+// The walkable interior has a larger wheel and its own seat dimensions.
+// Both views use the same hands, shoes and elbow solver. All joint positions
+// are expressed in the wheel parent's frame, with the driver facing +Z.
+export function createSeatedRig(cabin, wheel, radius, exterior) {
+  const limbs = new THREE.Group();
+  limbs.visible = false;
+  cabin.add(limbs);
   const stick = new THREE.CylinderGeometry(.03, .03, 1, 8);
   const ball = new THREE.SphereGeometry(.031, 8, 6);
   const ink = new THREE.MeshLambertMaterial({ color: 0x060606 });
@@ -146,20 +153,28 @@ export function createDriverRig({ model, cabin, driverSeat }) {
     leave();
     seated = parts;
     limbs.visible = true;
-    const { scale, base, seat: y, z, shoulder, hips } = profiles[characterId];
-    reach = profiles[characterId].reach;
+    const profile = profiles[characterId];
+    const { base, shoulder, hips } = profile;
+    const scale = exterior ? profile.scale : characterId === 'liy' ? .93 : 1;
+    const y = exterior ? profile.seat : 1.31;
+    const z = exterior ? profile.z : characterId === 'liy' ? .39 : .26;
+    reach = exterior ? profile.reach : characterId === 'liy' ? 1.08 : 1.04;
     // The light switch plate is slightly asymmetric and the roof tapers
     // over the door. Keep the top outside corner clear of the side window.
-    const x = wheel.position.x - (characterId === 'liy' ? .056 : 0);
+    const x = wheel.position.x - (exterior && characterId === 'liy' ? .056 : 0);
     pivot.scale.setScalar(scale);
     pivot.rotation.set(-.055, 0, 0);
-    pivot.position.set(x, y - scale * base, z).sub(driverSeat.position);
-    cushion.scale.y = y - 1.04;
-    cushion.position.set(wheel.position.x, y - cushion.scale.y / 2, 1.422);
-    // A sliding back pad supports narrow drivers without lengthening their arms.
-    const front = characterId === 'pen' ? 1.43 : characterId === 'marker' ? 1.27 : 1.02;
-    back.scale.z = front - .8;
-    back.position.set(wheel.position.x, 2, front - back.scale.z / 2);
+    pivot.position.set(x, y - scale * base, z);
+    if (exterior) {
+      const { driverSeat, cushion, back } = exterior;
+      pivot.position.sub(driverSeat.position);
+      cushion.scale.y = y - 1.04;
+      cushion.position.set(wheel.position.x, y - cushion.scale.y / 2, 1.422);
+      // A sliding back pad supports narrow drivers without lengthening their arms.
+      const front = characterId === 'pen' ? 1.43 : characterId === 'marker' ? 1.27 : 1.02;
+      back.scale.z = front - .8;
+      back.position.set(wheel.position.x, 2, front - back.scale.z / 2);
+    }
     if (parts.waveHelper) parts.waveHelper.visible = false;
     for (const limb of sides) {
       const { side, hand, shoe, knee, calf, thigh } = limb;
@@ -170,10 +185,16 @@ export function createDriverRig({ model, cabin, driverSeat }) {
       fitPiece(shoe, leg, false, scale);
       limb.shoulder.fromArray(shoulder);
       limb.shoulder.x *= side;
-      limb.shoulder.multiplyScalar(scale).applyQuaternion(pivot.quaternion).add(pivot.position).add(driverSeat.position);
+      limb.shoulder.multiplyScalar(scale).applyQuaternion(pivot.quaternion).add(pivot.position);
+      if (exterior) limb.shoulder.add(exterior.driverSeat.position);
       const hip = new THREE.Vector3(x + side * hips * scale, y + .05, z + .015);
-      knee.position.set(wheel.position.x + side * .162, y + .035, 1.938);
-      shoe.position.set(wheel.position.x + side * .139, 1.204, 2.047);
+      if (exterior) {
+        knee.position.set(wheel.position.x + side * .162, y + .035, 1.938);
+        shoe.position.set(wheel.position.x + side * .139, 1.204, 2.047);
+      } else {
+        knee.position.set(side * .26, y + .035, .97);
+        shoe.position.set(side * .26, .36, 1.25);
+      }
       connect(thigh, hip, knee.position);
       connect(calf, knee.position, shoe.position);
     }

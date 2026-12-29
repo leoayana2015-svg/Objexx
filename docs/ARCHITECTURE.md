@@ -18,7 +18,9 @@ Three.js world   Browser UI/storage
 
 ## Client
 
-`src/main.js` contains the UI controller and the 3D game. It creates the Three.js scene, models characters/world interactions, handles input, runs local multiplayer behavior, and renders the site pages. The city vehicle is also client-owned: it loads an ignored local OBJ/MTL model, manages enter/exit prompts, copies a driver-seat world transform to the normal player root, and applies local driving/collision movement. It also falls back to browser storage when the development API is unavailable.
+`src/main.js` contains the UI controller and the 3D game. It creates the Three.js scene, models characters/world interactions, handles input, runs local multiplayer behavior, and renders the site pages. The vehicle loads an OBJ/MTL model, offers separate driver and passenger doors and attaches the driver to the seat. The client falls back to browser storage when the development API is unavailable.
+
+Both multiplayer servers use `server/supervan-relay.mjs`. The driver runs the physics. The relay accepts one driver per city and includes active and parked positions in the welcome message. `src/supervan-ride.js` interpolates the motion and checks passenger exits. `src/van-windows.js` renders a shared street view across the cabin panes. The server keeps this state in memory until the session empties.
 
 ## Development server
 

@@ -2,6 +2,15 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Share Supervan trips and improve Yoyle City travel
+
+- **Changed** both servers to share one Supervan per city. The driver sees the rider count. Passengers can walk, sit in five chairs, see the driver steer and watch the streets through the windows. A stop, disconnect, missed updates or pool crash now has a defined exit or recovery path.
+- **Improved** the street map with a nearest-van shortcut, moving targets and routes to parked van doors. Corrected the lift destination. Added solid shafts for visible traffic lights, lamps and telephone poles. Kept divers inside the pool and animated friends climbing ladders. Simultaneous seat requests now resolve the same way for both players.
+- **Reduced** the Supervan from 159,644 to 17,420 visible triangles at driving distance. Close views keep the original lettering and tread geometry. Movement alone no longer rebuilds the online list or uploads a new name texture.
+- **Verified** both builds and all 107 tests. Chrome checks included both cities, a three-guest pickup and driver swap, competing drivers, simultaneous seating, lost connections, all five plazas and all three character rigs. The packaged Yoyle City trip used keyboard controls from spawn through drop-off. Checked 154 parking bays, 641 pools and 4,368 simulated turns. Rechecked the museum, elevator, flags, trees, radio, drifting and the local-only media exclusions. Eight simulated guests stayed connected for 28 minutes, including nine driver timeouts and 88,208 position and ownership checks.
+- **Learned** that the back room needs its own walking coordinates. Applying the van’s position directly to a rider would break interior movement. The window camera and exit checks use the shared position instead.
+- **Next** compare a ride on two physical devices. Local tests used Chrome with software rendering, simulated controllers and loopback networking. Pink vans and scenery damage still simulate locally.
+
 ## 2026-12-29 — Add walkable vans and meeting places across Yoyle City
 
 - **Changed** the pink van to match the shorter side view. Added rear entrances in both cities, two walkable cabin sizes, adjustable seats, closer grips and pedals, a radio and handbrake drifts. Fixed Liy’s shoe angles and walking arms.

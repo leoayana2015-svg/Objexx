@@ -1,5 +1,5 @@
 import { CylinderGeometry, Mesh, MeshLambertMaterial } from 'three';
-import { bindMarkerArm } from './swim-pose.js';
+import { bindMarkerArm, resetSwimPose } from './swim-pose.js';
 
 const poses = new WeakMap();
 const thigh = new CylinderGeometry(.038, .038, .76, 8).rotateX(Math.PI / 2);
@@ -29,7 +29,8 @@ function pose(actor, seat) {
   const { parts, characterId: id, pivot } = actor;
   const moved = [], knees = [];
   const base = id === 'pen' ? .52 : id === 'marker' ? .58 : .74;
-  pivot.position.set(0, .9 - base, id === 'liy' ? .13 : 0);
+  const height = seat.cushion ?? .9;
+  pivot.position.set(0, height - base, id === 'liy' ? .13 : 0);
   pivot.rotation.set(0, 0, 0);
   if (parts.waveHelper) parts.waveHelper.visible = false;
   for (const side of [-1, 1]) {
@@ -43,7 +44,7 @@ function pose(actor, seat) {
     // Keep the original shins and shoes upright and bend at the knee.
     const knee = new Mesh(thigh, ink);
     knee.position.copy(leg.userData.basePosition);
-    knee.position.y = .96 - pivot.position.y;
+    knee.position.y = height + .06 - pivot.position.y;
     knee.position.z += .38;
     pivot.add(knee);
     knees.push(knee);
@@ -71,7 +72,8 @@ export function standUp(actor, stepAway = false) {
   actor.pivot.position.set(0, 0, 0);
   if (stepAway) {
     const { x, z, yaw } = state.seat;
-    actor.root.position.set(x + 1.6 * Math.sin(yaw), 0, z + 1.6 * Math.cos(yaw));
+    if (state.seat.aisle != null) actor.root.position.set(state.seat.aisle, 0, z);
+    else actor.root.position.set(x + 1.6 * Math.sin(yaw), 0, z + 1.6 * Math.cos(yaw));
   }
   poses.delete(actor);
 }
@@ -101,11 +103,25 @@ export function remainSeated(actor, moving) {
   return false;
 }
 
-export function seatedPeer(remote, plazas) {
-  const seat = remote.placeId === 'yoyle' && !remote.insideHouseId && Math.abs(remote.targetPosition.y) < .01 &&
-    findSeat(plazas, remote.targetPosition, .04);
-  if (poses.has(remote) && !seat) standUp(remote);
+// A seat normally becomes unavailable as soon as a friend sits. For two
+// simultaneous claims both clients must agree on the same tie-break.
+export function yieldContestedSeat(actor, localId, peer) {
+  const seat = poses.get(actor)?.seat;
+  if (!seat || !localId || peer.id >= localId) return false;
+  const { x, y, z } = peer.targetPosition;
+  if (Math.abs(y) >= .01 || Math.hypot(x - seat.x, z - seat.z) >= .04) return false;
+  standUp(actor, true);
+  return true;
+}
+
+export function seatedPeer(remote, plazas, cabinRows) {
+  const sites = cabinRows ?? (remote.placeId === 'yoyle' && !remote.insideHouseId ? plazas : null);
+  const seat = Math.abs(remote.targetPosition.y) < .01 && findSeat(sites, remote.targetPosition, .04);
+  if (poses.has(remote) && poses.get(remote).seat !== seat) standUp(remote);
   if (!seat || !remote.parts) return false;
-  if (!poses.has(remote)) pose(remote, seat);
+  if (!poses.has(remote)) {
+    resetSwimPose(remote);
+    pose(remote, seat);
+  }
   return true;
 }

@@ -10,6 +10,28 @@ export function vanDriverExit(state, pose) {
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 const smooth = (v) => v * v * (3 - 2 * v);
 
+// Passengers leave on the first sinking update, before the van has drifted
+// far enough into the water to guarantee clearance on both sides.
+export function vanPassengerExit(pool, { x, z, heading }) {
+  const c = Math.cos(heading), s = Math.sin(heading);
+  if (!pool) return { x: x - 3.65 * c, z: z + 3.65 * s };
+  const w = pool.w * .4 - .8, d = pool.d * .4 - .8;
+  const inWater = (dx, dz) => ({
+    x: pool.x + clamp(x + dx - pool.x, -w, w),
+    z: pool.z + clamp(z + dz - pool.z, -d, d),
+  });
+  // Prefer the passenger door, then the opposite rear corner. Clamping to
+  // the pool rim can move the swimmer back inside the collision box.
+  for (const [across, along] of [[-3.65, 0], [-3.65, -2.5], [3.65, -2.5], [3.65, 0]]) {
+    const p = inWater(across*c + along*s, along*c - across*s);
+    if (Math.abs((p.x - x)*c - (p.z - z)*s) > 2.3 + .55) return p;
+  }
+  // At a diagonal corner both side doors can face walls. Each half of
+  // every pool exceeds 4.4 units. A diagonal step of that size
+  // clears even the van's expanded corner (radius 5.85).
+  return inWater(x > pool.x ? -4.4 : 4.4, z > pool.z ? -4.4 : 4.4);
+}
+
 export function startVanSink(pool, position, heading, speed, pink = false) {
   const dx = Math.sin(heading),
     dz = Math.cos(heading);

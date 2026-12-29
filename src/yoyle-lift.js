@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { LIFT_ENTRY } from './yoyle-plan.js';
 import { art } from './yoyle-surfaces.js';
 
 // A single exterior car runs just beyond the balcony railing. Both stations
 // open toward the shaft, leaving the opposite, glazed wall facing the city.
 const threshold = 26.32;
-const landing = 23.45;
+const landing = -LIFT_ENTRY.z;
 const travelStart = 2.25;
 const travelEnd = 9.25;
 export const RIDE_TIME = 12.2;
@@ -176,8 +177,8 @@ export function createYoyleLift(tower, height, sign) {
   }
   return {
     get active() { return !!trip; },
-    entry: { x: 0, y: 0, z: -landing },
-    balcony: { x: 0, y: height, z: -landing },
+    entry: { ...LIFT_ENTRY, y: 0 },
+    balcony: { ...LIFT_ENTRY, y: height },
     collider: { x: 0, z: -sill, halfX: 3.55, halfZ: 3.11, height: 5.5, rotation: 0 },
     start, update, reset,
   };

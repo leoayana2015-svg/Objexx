@@ -3,6 +3,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
+import { createSupervanRelay } from './supervan-relay.mjs';
 import { clampNumber, sanitizePlayerPosition } from './player-position.mjs';
 
 const cookieName = '__Host-objexx-preview';
@@ -66,6 +67,7 @@ export function createPrivatePreviewServer(options) {
   const failedLogins = new Map();
   const upgradeAttempts = new Map();
   const players = new Map();
+  const rides = createSupervanRelay(players, (socket, message) => sendSocket(socket, message, limits));
   let guestSequence = 0;
 
   const wss = new WebSocketServer({
@@ -150,12 +152,14 @@ export function createPrivatePreviewServer(options) {
       rates: new Map(),
     };
 
+    rides.expire(now());
     players.set(id, entry);
     session.sockets.add(socket);
     socket.__objexxPlayerId = id;
 
     sendSocket(socket, {
       type: 'hello',
+      supervans: rides.snapshots(),
       id,
       players: [...players.values()]
         .filter((player) => player !== entry)
@@ -167,10 +171,10 @@ export function createPrivatePreviewServer(options) {
       entry.alive = true;
     });
     socket.on('message', (raw) => {
-      handleSocketMessage(entry, raw, players, limits, now());
+      handleSocketMessage(entry, raw, players, rides, limits, now());
     });
     socket.on('close', () => {
-      removePlayer(entry, players, limits);
+      removePlayer(entry, players, rides, limits);
     });
     socket.on('error', () => {
       socket.close();
@@ -372,7 +376,7 @@ export function createPrivatePreviewServer(options) {
   return { server, wss, close, clearRateLimits, sessions, players };
 }
 
-function handleSocketMessage(entry, raw, players, limits, currentTime) {
+function handleSocketMessage(entry, raw, players, rides, limits, currentTime) {
   let message;
   try {
     message = JSON.parse(String(raw));
@@ -383,6 +387,7 @@ function handleSocketMessage(entry, raw, players, limits, currentTime) {
   if (message?.type === 'state') {
     if (!consumeEntryRate(entry, 'state', limits.maxStateMessages, limits.stateWindowMs, currentTime)) return;
     entry.state = sanitizePlayerState(message.player, entry.state);
+    rides.update(entry.state, message.supervan, currentTime);
     broadcast(players, { type: 'player-state', player: entry.state }, entry.socket, limits);
     return;
   }
@@ -442,10 +447,11 @@ function sanitizePlayerState(candidate, current) {
   };
 }
 
-function removePlayer(entry, players, limits) {
+function removePlayer(entry, players, rides, limits) {
   const id = entry.socket.__objexxPlayerId;
   if (!id || !players.has(id)) return;
   players.delete(id);
+  rides.leave(id);
   entry.session.sockets.delete(entry.socket);
   broadcast(players, { type: 'player-left', id }, entry.socket, limits);
 }

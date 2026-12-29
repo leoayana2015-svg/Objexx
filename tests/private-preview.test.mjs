@@ -201,6 +201,10 @@ test('private preview relays place changes and tower visits', { timeout: 5000 },
 });
 
 test('Vite relays place changes and tower visits', { timeout: 5000 }, async () => {
+  await withDevRelay(checkPlaceUpdates);
+});
+
+async function withDevRelay(check) {
   // Attach only the multiplayer handler, without running the development account API.
   const httpServer = createServer();
   const plugins = viteConfig({ mode: 'development' }).plugins;
@@ -208,11 +212,11 @@ test('Vite relays place changes and tower visits', { timeout: 5000 }, async () =
   await new Promise((listening) => httpServer.listen(0, '127.0.0.1', listening));
   const url = `http://127.0.0.1:${httpServer.address().port}`;
   try {
-    await checkPlaceUpdates(() => openWebSocket(null, url));
+    await check(() => openWebSocket(null, url));
   } finally {
     httpServer.close();
   }
-});
+}
 
 async function checkPlaceUpdates(connect) {
   const observer = await connect();
@@ -263,6 +267,104 @@ async function checkPlaceUpdates(connect) {
     }));
   }
 }
+
+test('private preview shares the Supervan with passengers and resolves competing drivers', { timeout: 5000 }, async () => {
+  await checkSupervan(async () => openWebSocket(await loginCookie()));
+});
+
+test('Vite shares the Supervan with passengers and resolves competing drivers', { timeout: 5000 }, async () => {
+  await withDevRelay(checkSupervan);
+});
+
+async function checkSupervan(connect) {
+  const sockets = [];
+  async function join() {
+    const socket = await connect();
+    sockets.push(socket);
+    const hello = await nextJsonMessage(socket);
+    assert.equal(hello.type, 'hello');
+    return { socket, ...hello };
+  }
+  function update(who, player, supervan) {
+    who.socket.send(JSON.stringify({ type: 'state', player, supervan }));
+  }
+  async function next(who, type = 'supervan') {
+    let data;
+    do { data = await nextJsonMessage(who.socket); } while (data.type !== type);
+    return data.van ?? data.player;
+  }
+  try {
+    const guest = await join(), driver = await join();
+    assert.deepEqual(guest.supervans, []);
+    const first = { x: 3, z: 4, heading: 0, speed: 0, sinking: false };
+    update(guest, { placeId: 'yoyle', x: 0, z: 3, insideHouseId: 'van-0' });
+    assert.equal((await next(driver, 'player-state')).insideHouseId, 'van-0');
+    update(driver, { placeId: 'yoyle', x: 4, z: 5 }, first);
+    const claim = await next(driver);
+    assert.deepEqual(claim, { ...first, placeId: 'yoyle', driverId: driver.id });
+    assert.deepEqual(await next(guest), claim);
+
+    // The passenger's coordinates stay in the aisle while the van moves.
+    update(guest, { x: 1, z: 2, insideHouseId: 'van-0' });
+    update(driver, { x: 8, z: 9 }, { ...first, x: 7, z: 8, speed: 22 });
+    const moving = await next(guest);
+    assert.deepEqual(moving, { ...claim, x: 7, z: 8, speed: 22 });
+    const later = await join();
+    assert.deepEqual(later.supervans, [moving]);
+    update(later, { placeId: 'yoyle', x: 3, z: 4 }, first);
+    assert.deepEqual(await next(later), moving);
+
+    update(driver, { x: 9, z: 10 }, { ...first, x: 9, z: 11, parked: true });
+    const stopped = { ...claim, x: 9, z: 11, driverId: null };
+    for (const who of [driver, guest, later]) assert.deepEqual(await next(who), stopped);
+    update(later, { x: 9, z: 11 }, { ...first, x: 9, z: 11 });
+    assert.equal((await next(guest)).driverId, later.id);
+    const closed = onceClosed(later.socket);
+    later.socket.close();
+    await closed;
+    assert.deepEqual(await next(guest), stopped);
+    const newcomer = await join();
+    assert.deepEqual(newcomer.supervans, [stopped]);
+  } finally {
+    await Promise.all(sockets.map(async socket => {
+      if (socket.readyState === WebSocket.CLOSED) return;
+      const closed = onceClosed(socket);
+      socket.close();
+      await closed;
+    }));
+  }
+}
+
+test('both servers park a silent driver before sending a new player the initial snapshot', { timeout: 5000 }, async t => {
+  let clock = Date.now();
+  t.mock.method(Date, 'now', () => clock);
+  async function check(connect) {
+    const driver = await connect();
+    let guest;
+    try {
+      const { id } = await nextJsonMessage(driver);
+      const first = { x: 3, z: 4, heading: 0, speed: 9, sinking: false };
+      driver.send(JSON.stringify({ type: 'state', player: { placeId: 'city', x: 4, z: 4 }, supervan: first }));
+      assert.equal((await nextJsonMessage(driver)).van.driverId, id);
+      clock += 10000;
+      guest = await connect();
+      const parked = { ...first, placeId: 'city', driverId: null, speed: 0 };
+      assert.deepEqual(await nextJsonMessage(driver), { type: 'supervan', van: parked, expired: true });
+      const hello = await nextJsonMessage(guest);
+      assert.equal(hello.type, 'hello');
+      assert.deepEqual(hello.supervans, [parked]);
+    } finally {
+      await Promise.all([driver, guest].filter(Boolean).map(async socket => {
+        if (socket.readyState === WebSocket.CLOSED) return;
+        const closed = onceClosed(socket);
+        socket.close();
+        await closed;
+      }));
+    }
+  }
+  await withDevRelay(check);
+  await check(async () => openWebSocket(await loginCookie()));
+});
 
 test('oversized WebSocket messages close only the abusive connection', async () => {
   const firstCookie = await loginCookie();

@@ -50,7 +50,7 @@ function vanLettering() {
 }
 
 // The Supervan's two original 3D badges have over 56,000 triangles.
-// Flatten one to a shared canvas for the parked copies only.
+// Share the original lettering between parked copies and distant views.
 function supervanLettering(model) {
   const text = model.getObjectByName('Text.003_Text');
   const pos = text.geometry.attributes.position;
@@ -141,6 +141,25 @@ function parkedBody(model, wheelRigs, glass) {
   return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
 }
 
+// The treads account for 88,800 triangles. At driving distances use the
+// same sidewall, shoulder and tread dimensions without the individual grooves.
+// Keep each mesh in its original pivot so steering and rolling stay continuous.
+function tireDetails(wheelRigs) {
+  const profile = [
+    [.3284,-.2498], [.5314,-.2498], [.565,-.216], [.579,-.18],
+    [.579,.18], [.565,.216], [.5314,.2498], [.3284,.2498],
+  ].map(([r, x]) => new THREE.Vector2(r, x));
+  return wheelRigs.map(({ rollPivot }) => {
+    const mesh = rollPivot.children.find(part => part.material.name === 'Tire');
+    const original = mesh.geometry;
+    original.computeBoundingBox();
+    const center = original.boundingBox.getCenter(new THREE.Vector3());
+    const simple = new THREE.LatheGeometry(profile, 32).rotateZ(-Math.PI / 2);
+    simple.translate(center.x, center.y, center.z);
+    return { mesh, original, simple };
+  });
+}
+
 export function createVanPaint(model, { cabin, wheelRigs }) {
   const panels = mergeGeometries(['Plane_Paint', 'Plane_Paint_2'].flatMap(name =>
     project(model, name, logoCenter, logoWidth, logoHeight)));
@@ -155,7 +174,8 @@ export function createVanPaint(model, { cabin, wheelRigs }) {
   glass.geometry = compactShape(glass.geometry, new THREE.Vector3());
   const parked = new THREE.Group();
   const parkedSupervan = new THREE.Group();
-  parkedSupervan.add(parkedBody(model, wheelRigs), decal(panels, supervanLettering(model)));
+  const flatBadge = decal(panels, supervanLettering(model));
+  parkedSupervan.add(parkedBody(model, wheelRigs), flatBadge.clone());
 
   // Only the changing body panels need a second geometry. Keep the tires
   // circular by translating entire wheel assemblies at their steering pivots.
@@ -212,13 +232,24 @@ export function createVanPaint(model, { cabin, wheelRigs }) {
   model.traverse(register);
   for (const { rollPivot } of wheelRigs) rollPivot.traverse(register);
   const badge = model.getObjectByName('Text.003_Text');
-  cabin.add(pinkBadge, glass);
+  cabin.add(pinkBadge, glass, flatBadge);
+  const tires = tireDetails(wheelRigs);
+  let distant = false;
+  function updateDetail(distance) {
+    // Switch back a little closer to avoid flicker on bumps.
+    if (distant ? distance > 12 : distance < 14) return;
+    distant = !distant;
+    for (const { mesh, original, simple } of tires) mesh.geometry = distant ? simple : original;
+    badge.visible = !pinkBadge.visible && !distant;
+    flatBadge.visible = !pinkBadge.visible && distant;
+  }
   function setPink(isPink) {
     fitBody(isPink);
-    badge.visible = !isPink;
+    badge.visible = !isPink && !distant;
+    flatBadge.visible = !isPink && distant;
     pinkBadge.visible = glass.visible = isPink;
     for (const { mesh, original, pink } of finishes) mesh.material = isPink ? pink : original;
   }
   setPink(false);
-  return { setPink, parked, parkedSupervan };
+  return { setPink, updateDetail, parked, parkedSupervan };
 }

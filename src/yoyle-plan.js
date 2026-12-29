@@ -8,6 +8,7 @@ export const BLOCK = 104;
 export const ROAD_WIDTH = BLOCK * 0.15;
 export const BOUNDS = { minX: -6864, maxX: 5512, minZ: -7176, maxZ: 4368 };
 export const SPAWN = { x: -52, z: -205 };
+export const LIFT_ENTRY = { x: 0, z: -23.45 };
 export const PARKING = { x: -55.1, z: -184 };
 
 export function readYoylePlan(buffer) {
@@ -180,7 +181,7 @@ export function readYoylePlan(buffer) {
   const bakery = business(2, -52, -174);
   bakery.height = 8.5;
   const stops = [
-    { name: 'Tower lift', x: 0, z: 15 },
+    { name: 'Tower lift', ...LIFT_ENTRY },
     { name: 'Science Museum', x: museum.x, z: museum.z + 17.5 },
     { name: 'Yoyleball Stadium', x: stadium.x, z: stadium.z - 33 },
     { name: 'Evil Here Hotel', x: 52, z: hotel.entry.z },

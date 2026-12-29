@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { FLOOR_Y, WATER_Y, enterPool, poolAt, poolEdge, stepSwimmer } from '../src/pool-physics.js';
 import { FORWARD_LIMIT, REVERSE_LIMIT } from '../src/supervan.js';
-import { VAN_EXIT_TIME, startVanSink, vanDriverExit, vanSinkPose } from '../src/van-sink.js';
+import { VAN_EXIT_TIME, startVanSink, vanDriverExit, vanPassengerExit, vanSinkPose } from '../src/van-sink.js';
 import { readYoylePlan } from '../src/yoyle-plan.js';
 
 const bytes = readFileSync(new URL('../public/assets/yoyle/city.bin', import.meta.url));
@@ -72,4 +72,24 @@ test('speed carries the van farther as drag slows it and the nose dips', () => {
   assert.ok(impact.z > vanSinkPose(slow, 0.3).z);
   assert.ok(later.z > impact.z && later.z - impact.z < impact.z - start.z);
   assert.ok(Math.abs(vanSinkPose(fast, 8).z - vanSinkPose(fast, 5).z) < 0.001);
+});
+
+
+test('passengers clear the sinking Supervan and land inside all 641 pools, even at diagonals', () => {
+  for (const pool of pools) {
+    for (const approach of approaches(pool)) {
+      for (const offset of [0, .63, -.63]) {
+        const heading = Math.atan2(approach.dx, approach.dz) + offset;
+        const c = Math.cos(heading), s = Math.sin(heading);
+        const exit = vanPassengerExit(pool, { ...approach, heading });
+        const dx = exit.x - approach.x, dz = exit.z - approach.z;
+        assert.equal(poolAt(plan, exit), pool);
+        assert.ok(poolEdge(pool, exit).distance > .62);
+        assert.ok(Math.abs(dx*c - dz*s) > 2.85 || Math.abs(dx*s + dz*c) > 5.1);
+      }
+    }
+    const exit = vanPassengerExit(pool, { ...pool, heading: 0 });
+    assert.equal(exit.x, pool.x - 3.65);
+    assert.equal(exit.z, pool.z);
+  }
 });

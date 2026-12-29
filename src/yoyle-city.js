@@ -19,6 +19,42 @@ function isYoyleBush(type, roof) {
   return type === 4 && roof >= 10 && roof < 13;
 }
 
+const treeScale = height => THREE.MathUtils.clamp(height / 8, 0.75, 1.7);
+
+// Keep the head, light and overhead crossbar out of the driving footprint.
+// These are the actual shafts, shared by the instanced meshes and collisions.
+const postStyles = {
+  6: { width: .17, height: 4.9, color: 0x3c3946 },
+  7: { width: .12, height: 4.9, color: 0x69586b },
+  8: { width: .21, height: 8.4, color: 0x684339 },
+};
+
+export function streetPosts(key, tile, hotel) {
+  const posts = [];
+  if (key === 0) return posts; // Open tower plaza.
+  for (const { x, z, type, roof } of tile.props) {
+    const style = postStyles[type];
+    if (!style) continue;
+    // The hotel sign and entrance replace a telephone pole in the sketch.
+    if (type === 8 && Math.abs(z - hotel.z) < hotel.d / 2 && Math.abs(x - hotel.x) < hotel.w / 2 + 3) continue;
+    const half = style.width / 2;
+    const inside = b => Math.abs(x - b.x) < b.w / 2 + half && Math.abs(z - b.z) < b.d / 2 + half;
+    if (tile.buildings.some(inside) || tile.pools.some(inside)) continue;
+    // A post inside a tree trunk or berry bush would stop a van through
+    // the foliage before the tree could fall or the bush could flatten.
+    if (tile.props.some(p => {
+      if (p.type !== 4) return false;
+      const radius = isYoyleBush(p.type, p.roof) ? bushSize.width / 2 : .18 * treeScale(p.height);
+      return Math.abs(x - p.x) < half + radius && Math.abs(z - p.z) < half + radius;
+    })) continue;
+    // Leave a walkable gap between adjoining posts and flag bases.
+    const crowded = b => Math.abs(x - b.x) < 1.1 + b.halfX + half && Math.abs(z - b.z) < 1.1 + b.halfZ + half;
+    if (tile.flags.some(crowded) || posts.some(crowded)) continue;
+    posts.push({ x, z, type, roof, height: style.height, halfX: half, halfZ: half, rotation: 0 });
+  }
+  return posts;
+}
+
 export function createYoyleCity(group, data, images) {
   const plan = readYoylePlan(data);
   const updatePoolDetails = createYoyleStreets(group, plan, images);
@@ -47,7 +83,8 @@ export function createYoyleCity(group, data, images) {
       halfZ: d / 2,
       rotation: 0,
     }));
-    tile.solids.push(...tile.flags);
+    tile.posts = streetPosts(key, tile, plan.hotel);
+    tile.solids.push(...tile.flags, ...tile.posts);
     if (tile.plaza) tile.solids.push(...tile.plaza.objects);
     // The tower plaza omits its street props. Elsewhere a bush stays solid
     // even as berry detail changes. A square footprint covers every rotation.
@@ -231,7 +268,6 @@ export function createYoyleCity(group, data, images) {
   function trafficLight(x, z, angle) {
     const dx = Math.sin(angle),
       dz = Math.cos(angle);
-    box(x, 2.45, z, 0.17, 4.9, 0.17, 0x3c3946);
     box(x, 4.85, z, 0.85, 2, 0.63, 0x45364b, angle);
     box(x + dx * 0.34, 4.85, z + dz * 0.34, 0.75, 1.87, 0.1, 0x242131, angle);
     for (let i = 0; i < 3; i++)
@@ -348,31 +384,25 @@ export function createYoyleCity(group, data, images) {
         for (const b of tile.buildings) building(b, r <= 9);
         if (r > 16) continue;
         for (const pole of tile.flags) flagpole(pole);
+        for (const { x, z, type, roof, height, halfX } of tile.posts) {
+          box(x, height / 2, z, halfX * 2, height, halfX * 2, postStyles[type].color);
+          if (type === 6) trafficLight(x, z, roof * turn);
+          else if (type === 7) box(x, 4.96, z, 0.8, 0.33, 0.55, 0xfbd998);
+          else box(x, 8.15, z, 2.4, 0.14, 0.17, 0x734233);
+        }
         if (key === 0) continue;
         for (const prop of tile.props) {
           const { x, z, type, height, roof, color } = prop;
-          if (type === 5) continue;
-          // Leave the hotel entrance and sign clear of telephone poles.
-          if (type === 8 && Math.abs(z - plan.hotel.z) < plan.hotel.d / 2 &&
-              Math.abs(x - plan.hotel.x) < plan.hotel.w / 2 + 3) continue;
-          if (type === 4) {
-            if (isYoyleBush(type, roof)) bush(prop, r < 5);
-            else
-              tree(
-                x,
-                z,
-                roof < 7 ? 0 : roof >= 13 ? 1 : 2,
-                THREE.MathUtils.clamp(height / 8, 0.75, 1.7),
-                color,
-              );
-          } else if (type === 6) trafficLight(x, z, roof * turn);
-          else if (type === 7) {
-            box(x, 2.45, z, 0.12, 4.9, 0.12, 0x69586b);
-            box(x, 4.96, z, 0.8, 0.33, 0.55, 0xfbd998);
-          } else {
-            box(x, 4.2, z, 0.21, 8.4, 0.21, 0x684339);
-            box(x, 8.15, z, 2.4, 0.14, 0.17, 0x734233);
-          }
+          if (type !== 4) continue;
+          if (isYoyleBush(type, roof)) bush(prop, r < 5);
+          else
+            tree(
+              x,
+              z,
+              roof < 7 ? 0 : roof >= 13 ? 1 : 2,
+              treeScale(height),
+              color,
+            );
         }
       }
     for (const mesh of batches.values()) {
@@ -490,6 +520,10 @@ function createContactShadows(group, stadium) {
     mesh.rotation.y = root.rotation.y;
   }
   return (player, vehicle) => {
+    if (!player) {
+      feet.visible = wheels.visible = false;
+      return;
+    }
     feet.visible = !vehicle.occupied && !player.groundedY && !player.swim;
     feet.material.opacity = 1 / (1 + player.jumpY);
     track(feet, player.root);

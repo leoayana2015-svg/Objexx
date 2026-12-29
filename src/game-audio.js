@@ -58,13 +58,14 @@ export function createGameAudio(base, toggle) {
     for (const name of loops.keys()) fade(name, 0, 1);
     brakeReady = true;
   }
-  function update(van, player) {
+  function update(van, player, ride) {
     if (!ctx || !enabled) return stop();
     const driving = van.occupied && !van.sinking;
-    const speed = Math.abs(van.speed);
+    const speed = Math.abs(ride?.speed ?? van.speed);
     const revs = speed < 12 ? speed / 16 : speed < 25 ? .4 + (speed-12)/23 : .56 + (speed-25)/29;
     const load = Math.min(1, Math.max(0, van.acceleration / 12));
-    fade('motor', driving ? .23 + .19 * load + .16 * speed/42 : 0, .82 + revs + .17*load);
+    const cabinMotor = ride?.driverId && !ride.sinking ? .12 + .09 * speed/42 : 0;
+    fade('motor', driving ? .23 + .19 * load + .16 * speed/42 : cabinMotor, .82 + revs + .17*load);
     const skid = driving && speed > 7
       ? Math.min(1, Math.max(van.handbrake ? .4 : 0, Math.abs(van.slip) / .5)) : 0;
     fade('brakes', skid > .14 ? .11 + .2 * skid : 0, .87 + speed * .007);

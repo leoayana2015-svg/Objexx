@@ -19,9 +19,11 @@ npm run dev
 
 Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
-Choose **Games** for either city. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Your last van stays where you left it unless another van knocks it away.
+Choose **Games** for either city. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Friends in the same city share one Supervan. The pink vans are local to your game.
 
-For a walk inside, approach the rear doors on foot and press **F** / **X**. The Supervan opens into a long, star-lined cabin. The shorter pink van has a smaller interior. Return to the doors marked **EXIT** and use the same button to get back out.
+**Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. Walk around or use **F** / **X** near one of the five chairs to sit. Move, jump or press the same button to stand. The view through the windows follows the trip.
+
+Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. If the doors are blocked, the driver can pull forward. If the driver disconnects, the van parks. The smaller pink cabin still opens for a walk inside.
 
 In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Honk with **H** or press the **left stick**.
 
@@ -32,6 +34,7 @@ In either city, hold **W** / **RT** to accelerate, release to coast and use **S*
 
 Outdoors in Yoyle City, open the street map with **V** or controller **View/Back**. Both maps face the way the camera looks. Click the compass to lock north up. Select a destination for a route that updates if you miss a turn.
 
+- Select the van button or press **L3** for the nearest pink van by walking route. After driving a pink van, this shortcut finds the Supervan. Zoom in and click a van or press **R3** over its icon to target the driver's door.
 - On a controller, browse with the **D-pad** and press **A** for directions. Pan with the left stick and press **R3** to pin a custom waypoint at the center. Zoom with **LB/RB** and recenter with **Y**. **X** clears the route and **B** closes the map.
 - With a mouse, drag to pan, scroll to zoom and click a stop or any open spot to set a waypoint. Press **V** or **Esc** to close the map. The minimap starts at the bottom left. Drag it to move it, click it to reopen the map or click **×** to cancel directions.
 

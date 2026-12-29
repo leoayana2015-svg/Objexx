@@ -1,4 +1,5 @@
 import './yoyle-guide.css';
+import { nearestPinkVan, parkingPin, plazaWalk, refreshParkingPin } from './yoyle-parking.js';
 
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -153,7 +154,7 @@ function traceRoute(ctx, route, point) {
 
 // Numbered labels move only as far as needed when two landmarks share a block.
 // The underlying positions and route endpoints stay in world coordinates.
-function drawPins(ctx, view, stops, selected, player, point, waypoint) {
+function drawPins(ctx, view, stops, selected, player, point, waypoint, bays) {
   const { w, h } = view;
   const [px, py] = point(player.x, player.z);
   const occupied = [[px - 16, py - 16, 32, 32], [w - 51, 0, 51, 64], [0, h - 31, 132, 31]];
@@ -201,6 +202,7 @@ function drawPins(ctx, view, stops, selected, player, point, waypoint) {
   for (const pin of hits) {
     const width = ctx.measureText(pin.name).width + 6;
     const candidates = [[15, -10], [-width - 15, -10], [-width / 2, -32], [-width / 2, 13]];
+    if (pin.i === selected) candidates.push([15, 5], [-width - 15, 5], [15, -25], [-width - 15, -25]);
     const offset = candidates.find(([dx, dy]) => room(pin.x + dx, pin.y + dy, width, 20));
     if (!offset) continue;
     const x = pin.x + offset[0];
@@ -213,8 +215,72 @@ function drawPins(ctx, view, stops, selected, player, point, waypoint) {
     ctx.fillStyle = pin.i === selected ? '#a42916' : '#223a54';
     ctx.fillText(pin.name, x + 3, y + 14);
   }
+  // Reserve the numbered landmarks and their labels first. Hundreds of
+  // parking icons would cover the whole-city map, so show them locally.
+  if (bays) {
+    for (const bay of bays) {
+      if (bay.submerged || bay === waypoint?.bay) continue;
+      const [u, v] = point(bay.x, bay.z);
+      if (u < 0 || v < 0 || u > w || v > h) continue;
+      const offset = [[0,0],[0,26],[0,-26],[30,0],[-30,0],[-25,24],[25,24],[-25,-24],[25,-24]]
+        .find(([a,b]) => room(u + a - 14, v + b - 11, 28, 22));
+      if (!offset) continue;
+      const x = u + offset[0], y = v + offset[1];
+      if (x !== u || y !== v) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(u, v);
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = '#713859';
+        ctx.stroke();
+      }
+      drawVan(ctx, x, y, bay.pink);
+      occupied.push([x-14, y-11, 28, 22]);
+      hits.push({ x, y, bay, name: bay.pink ? 'FreeSmart Van' : 'Supervan' });
+    }
+  }
   drawPlayer(ctx, px, py, player.yaw - view.yaw);
   return hits;
+}
+
+// Shared by the toolbar and the clickable parking symbols.
+function drawVan(ctx, x, y, pink) {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-11, 5);
+  ctx.lineTo(-11, 0);
+  ctx.lineTo(-7, -2);
+  ctx.lineTo(-4, -7);
+  ctx.lineTo(10, -7);
+  ctx.lineTo(11, 5);
+  ctx.closePath();
+  ctx.strokeStyle = 'white';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.fillStyle = pink ? '#ff9fda' : '#9363e3';
+  ctx.fill();
+  ctx.strokeStyle = '#421c44';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(-3, -5.5, 4, 4);
+  ctx.fillStyle = '#372640';
+  ctx.fillRect(2, -5.5, 6, 4);
+  if (!pink) {
+    ctx.fillStyle = '#ec472b';
+    ctx.fillRect(-10, .5, 12, 3);
+  }
+  for (const wheel of [-6, 6]) {
+    ctx.beginPath();
+    ctx.arc(wheel, 5, 3, 0, Math.PI*2);
+    ctx.fillStyle = '#2b2336';
+    ctx.fill();
+    ctx.strokeStyle = 'white';
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawPlayer(ctx, px, py, yaw, size = 1) {
@@ -263,11 +329,17 @@ function drawScale(ctx, view, block) {
   ctx.restore();
 }
 
+// A parked-van pin is .73 units outside the door prompt's centre. Finish
+// the walk inside its 3.1-unit interaction radius so F works on arrival.
+function arrivalRadius(player, target) {
+  return player.driving ? 7 : target.bay ? 2.25 : 5;
+}
+
 // The router includes a short link to the centre of the road. A driver
 // already in a lane should see the upcoming turn, not a turn into that link.
 function nextStep(player, route, target, block) {
   const range = Math.hypot(target.x - player.x, target.z - player.z);
-  const arrival = player.driving ? 7 : 5;
+  const arrival = arrivalRadius(player, target);
   if (range < arrival) return ['arrived', 'You have arrived'];
   if (route.length < 2) return ['missing', 'No road route'];
 
@@ -334,7 +406,7 @@ function drawRouteEnd(ctx, route, point, w, h) {
   ctx.stroke();
 }
 
-export function createYoyleGuide(plan) {
+export function createYoyleGuide(plan, fleet) {
   const { bounds, block } = plan;
   const stops = plan.stops.map(stop => ({ ...stop }));
   const waypointIndex = stops.length;
@@ -373,10 +445,11 @@ export function createYoyleGuide(plan) {
           <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
           <button type="button" data-view="player">My location</button>
           <button type="button" data-view="city">Whole city</button>
+          <button type="button" class="yg-find-van"><canvas width="56" height="40"></canvas><strong></strong></button>
           <span>Click to set a waypoint · Drag to pan · Scroll to zoom</span>
           <div class="yg-pad-help">
             <b>D-pad</b> Choose · <b>A</b> Go · <b>X</b> Clear route · <b>B</b> Close
-            <br><b>Left stick</b> Pan · <b>R3</b> Pin · <b>LB/RB</b> Zoom · <b>Y</b> Center
+            <br><b>Stick</b> Pan · <b>R3</b> Pin · <b>L3</b> Van · <b>LB/RB</b> Zoom · <b>Y</b> Center
           </div>
         </nav>
         <div class="yg-content">
@@ -417,6 +490,19 @@ export function createYoyleGuide(plan) {
   const status = find('.yg-status span');
   const clear = find('.yg-clear');
   const compass = find('.yg-north');
+  const finder = find('.yg-find-van');
+  finder.hidden = !fleet;
+  const finderIcon = finder.querySelector('canvas').getContext('2d');
+  finderIcon.scale(2, 2);
+  function showFinder(pink) {
+    const text = pink ? 'Nearest pink van' : 'Find Supervan';
+    finder.title = text;
+    finder.setAttribute('aria-label', text);
+    finder.querySelector('strong').textContent = text;
+    finderIcon.clearRect(0, 0, 28, 20);
+    drawVan(finderIcon, 14, 10, pink);
+  }
+  showFinder(true);
   const mini = find('.yg-mini');
   const miniCanvas = mini.querySelector('canvas');
   const miniCtx = miniCanvas.getContext('2d', { alpha: false });
@@ -463,6 +549,9 @@ export function createYoyleGuide(plan) {
   }
   const localScale = () => Math.max(minScale(), Math.min(view.w / 7, view.h / 8) / block);
 
+  function aimedVan() {
+    return hits.find(pin => pin.bay && Math.hypot(pin.x - view.w / 2, pin.y - view.h / 2) < 14);
+  }
   function render() {
     dirty = false;
     if (overlay.hidden) return;
@@ -473,7 +562,11 @@ export function createYoyleGuide(plan) {
     compass.style.setProperty('--north', view.yaw + 'rad');
     drawStreets(ctx, plan, footprints, view);
     traceRoute(ctx, route, point);
-    hits = drawPins(ctx, view, stops, selected, player, point, waypoint);
+    const bays = view.scale * block >= 24 ? fleet?.bays : null;
+    hits = drawPins(ctx, view, stops, selected, player, point, waypoint, bays);
+    const onVan = controller && aimedVan();
+    find('.yg-coords').textContent = onVan ? 'R3 · ' + onVan.name :
+      `X ${Math.round(player.x)}   Z ${Math.round(player.z)}`;
     drawScale(ctx, view, block);
     find('[data-zoom="-1"]').disabled = view.scale <= minScale();
     find('[data-zoom="1"]').disabled = view.scale >= 6;
@@ -510,20 +603,31 @@ export function createYoyleGuide(plan) {
   }
   new ResizeObserver(resize).observe(canvas);
 
+  function routeTo(target) {
+    const walk = target.bay && plazaWalk(plan, fleet.bays, player, target, stops.at(-1));
+    route = walk || plan.route(player.x, player.z, target.x, target.z) || [];
+    return !!walk;
+  }
+
+  let directionsDirty = false, nextDirections = 0;
   function directions(fit = false) {
+    directionsDirty = false;
+    nextDirections = performance.now() + 100;
     const target = waypoint ?? stops[selected];
     clear.hidden = !target;
     route = [];
     if (target) {
       const dx = target.x - player.x;
       const dz = target.z - player.z;
-      route = plan.route(player.x, player.z, target.x, target.z) || [];
+      const acrossPlaza = routeTo(target);
       const heading = directionsLabel(dx, dz);
       const length = route.reduce((total, [x, z], i) => i === 0 ? 0 :
         total + Math.hypot(x - route[i - 1][0], z - route[i - 1][1]), 0);
-      status.textContent = Math.hypot(dx, dz) < 5 ? 'You are here.' :
+      const arrival = arrivalRadius(player, target);
+      status.textContent = Math.hypot(dx, dz) < arrival ? 'You are here.' :
+        acrossPlaza ? heading + ' · Walk across the plaza' :
         route.length > 1 ? `${heading} · ${distanceLabel(length, block)} by road` : 'No street route found.';
-      if (waypoint) status.textContent = '◆ Waypoint · ' + status.textContent;
+      if (waypoint) status.textContent = '◆ ' + waypoint.name + ' · ' + status.textContent;
       if (fit) {
         const points = [[player.x, player.z], [target.x, target.z], ...route].map(([x, z]) => rotate(x, z, view.yaw));
         const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
@@ -561,9 +665,12 @@ export function createYoyleGuide(plan) {
     miniDirty = false;
     // Route from the current street again after deviating. The router
     // caches junction distances across calls for the same destination.
-    const gap = route.length ? Math.hypot(player.x - route[0][0], player.z - route[0][1]) : Infinity;
+    // A moving van changes the endpoint even when the walker stands still.
+    const end = route.at(-1);
+    const gap = end ? Math.max(Math.hypot(player.x - route[0][0], player.z - route[0][1]),
+      Math.hypot(target.x - end[0], target.z - end[1])) : Infinity;
     if (force || (route.length && gap > 9) || (gap > .7 && now >= nextRoute)) {
-      route = plan.route(player.x, player.z, target.x, target.z) || [];
+      routeTo(target);
       nextRoute = now + 150;
     } else if (gap > .7) miniDirty = true;
 
@@ -603,6 +710,14 @@ export function createYoyleGuide(plan) {
     renderMini(true);
   }
 
+  function findVan() {
+    if (!fleet || finder.disabled) return;
+    const pin = fleet.supervan ? parkingPin(fleet.supervan) : nearestPinkVan(fleet.bays, player, plan.route);
+    if (pin) select(waypointIndex, pin);
+    else status.textContent = 'No van reachable by road.';
+  }
+  finder.addEventListener('click', findVan);
+
   function placeWaypoint(x, z) {
     // Snap subpixel rounding noise away on the road centerlines.
     x = clamp(Math.round(x * 100) / 100, bounds.minX + 1, bounds.maxX - 1);
@@ -633,7 +748,6 @@ export function createYoyleGuide(plan) {
     button.setAttribute('aria-expanded', String(open));
     if (open) {
       view.yaw = northUp ? 0 : player.cameraYaw;
-      find('.yg-coords').textContent = `X ${Math.round(player.x)}   Z ${Math.round(player.z)}`;
       resize();
       center();
       directions(selected >= 0);
@@ -654,8 +768,14 @@ export function createYoyleGuide(plan) {
   }
   function handleController(pressed, x, z, dt) {
     if (pressed('b') || pressed('view') || pressed('menu')) return setOpen(false);
+    if (pressed('leftStick') && fleet && !finder.disabled) {
+      findVan();
+      return setOpen(false);
+    }
     if (pressed('rightStick')) {
-      placeWaypoint(view.x, view.z);
+      const pin = aimedVan();
+      if (pin) select(waypointIndex, parkingPin(pin.bay));
+      else placeWaypoint(view.x, view.z);
       return setOpen(false);
     }
     // Browsing the list leaves the active route alone until A confirms it.
@@ -707,21 +827,49 @@ export function createYoyleGuide(plan) {
       renderMini(true);
     }
   }
+  // Other players can drive the Supervan across a stationary open map.
+  // Check drawn positions at the relay cadence, without forcing a redraw
+  // or a new road search on every animation frame.
+  let nextScan = 0;
+  const fleetPositions = new Map();
+  function parkingMoved() {
+    if (!fleet || overlay.hidden || view.scale * block < 24 || performance.now() < nextScan) return false;
+    nextScan = performance.now() + 100;
+    let moved = false;
+    for (const bay of fleet.bays) {
+      const previous = fleetPositions.get(bay);
+      if (previous && previous.x === bay.x && previous.z === bay.z && previous.submerged === bay.submerged) continue;
+      fleetPositions.set(bay, { x: bay.x, z: bay.z, submerged: bay.submerged });
+      moved = true;
+    }
+    return moved;
+  }
   function update(position, yaw, driving, van, cameraYaw = yaw, pink = false) {
     const last = stops.at(-1);
     const vanName = pink ? 'FreeSmart Van' : 'Supervan';
     if (last.name !== vanName) {
       last.name = vanName;
       entries.at(-1).querySelector('span').textContent = vanName;
+      showFinder(!pink);
     }
+    if (parkingMoved()) invalidate();
+    const pinMoved = refreshParkingPin(waypoint);
+    if (pinMoved === null) select(selected);
+    const submerged = !!fleet?.supervan?.submerged;
+    if (finder.disabled !== submerged) finder.disabled = submerged;
     if (driving && van) {
       position = van;
       if (selected === stops.length - 1) select(selected);
     }
-    const moved = player.x !== position.x || player.z !== position.z || player.driving !== driving ||
-      (van && (last.x !== van.x || last.z !== van.z));
-    const changed = moved || player.yaw !== yaw || player.cameraYaw !== cameraYaw;
-    if (!changed) {
+    const vanMoved = van && (last.x !== van.x || last.z !== van.z);
+    const moved = pinMoved || player.x !== position.x || player.z !== position.z || player.driving !== driving ||
+      (vanMoved && selected === stops.length - 1);
+    const changed = moved || vanMoved || player.yaw !== yaw || player.cameraYaw !== cameraYaw;
+    // Moving endpoints invalidate the cached street search. Throttle
+    // recalculation but always include the final position once stopped.
+    if (!overlay.hidden && moved && selected >= 0) directionsDirty = true;
+    const reroute = directionsDirty && !overlay.hidden && performance.now() >= nextDirections;
+    if (!changed && !reroute) {
       if (miniDirty) renderMini();
       return;
     }
@@ -742,8 +890,7 @@ export function createYoyleGuide(plan) {
       }
       return;
     }
-    find('.yg-coords').textContent = `X ${Math.round(player.x)}   Z ${Math.round(player.z)}`;
-    if (moved && selected >= 0) directions();
+    if (reroute) directions();
     invalidate();
   }
   button.addEventListener('click', toggle);
@@ -811,7 +958,9 @@ export function createYoyleGuide(plan) {
   });
   canvas.addEventListener('pointermove', event => {
     if (!drag || !event.isPrimary) {
-      canvas.classList.toggle('yg-hit', Boolean(hit(event)));
+      const pin = hit(event);
+      canvas.classList.toggle('yg-hit', !!pin);
+      canvas.title = pin?.bay ? 'Directions to ' + pin.name : '';
       return;
     }
     const dx = event.clientX - drag.x;
@@ -827,7 +976,8 @@ export function createYoyleGuide(plan) {
     if (!drag || !event.isPrimary) return;
     if (!drag.moved) {
       const pin = hit(event);
-      if (pin) select(pin.i);
+      if (pin?.bay) select(waypointIndex, parkingPin(pin.bay));
+      else if (pin) select(pin.i);
       else {
         const rect = canvas.getBoundingClientRect();
         const [dx, dz] = rotate(event.clientX - rect.left - view.w / 2, event.clientY - rect.top - view.h / 2, -view.yaw);

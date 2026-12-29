@@ -1,73 +1,32 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createSeatedRig } from './driver-pose.js';
 import { cabinSize } from './van-doors.js';
 import { art } from './yoyle-surfaces.js';
-
-// Photograph the street once, from inside the actual parked van. The glass
-// looks up that panorama by view direction, independent of the cabin's size.
-function streetGlass() {
-  const target = new THREE.WebGLCubeRenderTarget(384);
-  const probe = new THREE.CubeCamera(.2, 1200, target);
-  const material = new THREE.ShaderMaterial({
-    uniforms: { street: { value: target.texture }, heading: { value: 0 } },
-    vertexShader: `
-      varying vec3 ray;
-      varying vec2 pane;
-      void main() {
-        ray = (modelMatrix * vec4(position, 1.)).xyz - cameraPosition;
-        pane = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-      }`,
-    fragmentShader: `
-      uniform samplerCube street;
-      uniform float heading;
-      varying vec3 ray;
-      varying vec2 pane;
-      void main() {
-        float s = sin(heading), c = cos(heading);
-        vec3 outside = textureCube(street, vec3(c*ray.x+s*ray.z, ray.y, c*ray.z-s*ray.x)).rgb;
-        float u = pane.x - .35*pane.y;
-        float shine = step(.12,u)-step(.16,u)+step(.18,u)-step(.19,u);
-        vec3 glass = mix(outside, vec3(1.,.88,.47), .14+.18*shine);
-        gl_FragColor = vec4(glass,1.);
-        #include <colorspace_fragment>
-      }`,
-  });
-  function capture(renderer, scene, player, vehicle, van) {
-    const p = van.root?.position ?? van;
-    const heading = van.heading ?? van.rotation;
-    material.uniforms.heading.value = heading + Math.PI;
-    probe.position.set(p.x, 2.25, p.z);
-    const showPlayer = player.visible, showVehicle = vehicle.visible;
-    player.visible = vehicle.visible = false;
-    try {
-      probe.update(renderer, scene);
-    } finally {
-      player.visible = showPlayer;
-      vehicle.visible = showVehicle;
-    }
-  }
-  return { material, capture };
-}
+import { createLiveGlass, createParkedGlass } from './van-windows.js';
 
 export function createVanInteriors(parent) {
-  const glass = streetGlass();
   const cabins = new Map();
   let active = null;
   return {
     get active() { return active; },
     enter(door, renderer, scene, player, exterior) {
-      glass.capture(renderer, scene, player, exterior, door.van);
       const pink = !!door.van.pink;
       if (!cabins.has(pink)) {
-        const cabin = buildCabin(pink, glass.material);
+        const glass = pink ? createParkedGlass() : createLiveGlass();
+        const cabin = { ...buildCabin(pink, glass.material), glass, pink };
         parent.add(cabin.room);
         cabins.set(pink, cabin);
       }
       active = cabins.get(pink);
+      active.van = door.van;
+      if (pink) active.glass.capture(renderer, scene, player, exterior, door.van);
       active.hatch = door.hatch;
       active.room.visible = true;
+    },
+    renderStreet(renderer, scene, camera, van) {
+      if (active && !active.pink && van) active.glass.render(renderer, scene, camera, van);
     },
     leave() {
       if (active) active.room.visible = false;
@@ -82,7 +41,7 @@ function buildCabin(pink, glass) {
   const { w, d, h } = cabinSize(pink);
   // A soft overhead fill keeps the ceiling and seat backs legible at every heading.
   room.add(new THREE.AmbientLight(0xffeedc, .63));
-  const colliders = [];
+  const colliders = [], seats = [];
   const solids = [], lamps = [];
   const black = 0x171521, shell = pink ? 0xffc8eb : 0x413e49;
   const trim = pink ? 0x884e77 : 0x25232e;
@@ -198,24 +157,47 @@ function buildCabin(pink, glass) {
   const seatZ = -d + 3.45;
   box(driverX, 1.64, -d+.89, 2.1, .46, .75, black, .19);
   for (let i=-4; i<5; i++) box(driverX+i*.185,1.7,-d+1.28,.12,.13,.06,i<3?0x6cfdae:0xff5b4b,0,true);
-  part(new THREE.CylinderGeometry(.095,.095,1.25,12).rotateX(1.03),black,driverX,1.62,-d+1.6);
-  part(new THREE.TorusGeometry(.59,.084,9,40).rotateX(-.48),black,driverX,1.94,-d+2.12);
-  for (let i=0;i<3;i++) {
-    part(new THREE.BoxGeometry(.105,.57,.09).translate(0,-.28,0).rotateZ(2.094*i).rotateX(-.48),
-      0x888494,driverX,1.94,-d+2.12);
+  // Align the seat with the same forward axis as the exterior driving rig.
+  const driverSeat = new THREE.Group();
+  driverSeat.position.set(driverX, 0, seatZ);
+  driverSeat.rotation.y = Math.PI;
+  room.add(driverSeat);
+  const wheel = new THREE.Group();
+  wheel.rotation.order = 'XYZ';
+  wheel.rotation.x = .4;
+  wheel.position.set(0, 2, 1.14);
+  driverSeat.add(wheel);
+  const rim = new THREE.MeshLambertMaterial({ color: black });
+  const steel = new THREE.MeshLambertMaterial({ color: 0x888494 });
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.495, .065, 9, 40), rim));
+  for (let i = 0; i < 3; i++) {
+    const spoke = new THREE.BoxGeometry(.09,.49,.08).translate(0,-.245,0).rotateZ(2.094*i);
+    wheel.add(new THREE.Mesh(spoke, steel));
   }
-  part(new THREE.CylinderGeometry(.19,.19,.15,20).rotateX(1.09),trim,driverX,1.94,-d+2.12);
-  badge(driverX,2.01,-d+2.23,0);
+  wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.13,20).rotateX(Math.PI/2), rim));
+  const shaft = new THREE.CylinderGeometry(.095,.095,1.43,12).rotateX(Math.PI/2).translate(0,0,.76);
+  wheel.add(new THREE.Mesh(shaft, rim));
+  const emblem = new THREE.ShapeGeometry(star).scale(.61,.61,1).rotateY(Math.PI).translate(0,0,-.072);
+  wheel.add(new THREE.Mesh(emblem, new THREE.MeshBasicMaterial({ color: 0xfff58a })));
+  const driverRig = pink ? null : createSeatedRig(driverSeat, wheel, .495);
+  for (const side of [-1, 1]) {
+    box(driverX + side * .26, .13, seatZ - 1.26, .28, .23, .39, black, .04);
+  }
   function seat(x, z, driver = false) {
     const color = driver ? accent : pink ? 0xffa6d4 : 0x83818c;
     box(x,.12,z,1.56,.21,1.27,black,.1);
     box(x,.51,z,.98,.93,.85,trim,.1);
     box(x,1,z,1.84,.49,1.71,black,.22);
     box(x,1.05,z,1.74,.45,1.64,color,.21);
-    box(x,1.99,z+.68,1.85,2.52,.54,black,.24);
-    box(x,2.03,z+.69,1.76,2.36,.57,color,.25);
-    box(x,2.68,z+.97,1.17,.075,.05,driver?0xffe48b:trim,.025);
-    block(x,z,1.85,1.92);
+    const panelZ = z + .8;
+    box(x,1.85,panelZ,1.85,2.23,.54,black,.24);
+    box(x,1.89,panelZ+.01,1.76,2.07,.57,color,.25);
+    box(x,2.4,panelZ+.29,1.17,.075,.05,driver?0xffe48b:trim,.025);
+    block(x,z+.1,1.85,2.1);
+    if (!driver && !pink) {
+      // Keep the aisle clear when standing, even in the front row.
+      seats.push({ x, z: z-.28, yaw: Math.PI, cushion: 1.28, aisle: Math.sign(x) * .77 });
+    }
   }
   seat(driverX, seatZ, true);
   seat(-driverX, seatZ);
@@ -228,5 +210,8 @@ function buildCabin(pink, glass) {
   }
   room.add(new THREE.Mesh(mergeGeometries(solids), new THREE.MeshLambertMaterial({ vertexColors: true })));
   room.add(new THREE.Mesh(mergeGeometries(lamps), new THREE.MeshBasicMaterial({ vertexColors: true })));
-  return { room, colliders, bounds: { minX: -w+.12, maxX: w-.12, minZ: -d, maxZ: d-.29 } };
+  return {
+    room, colliders, driverSeat, driverRig, passengerRows: [{ x: 0, z: 0, seats }],
+    bounds: { minX: -w+.12, maxX: w-.12, minZ: -d, maxZ: d-.29 },
+  };
 }

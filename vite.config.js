@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { WebSocketServer } from 'ws';
 import appPackage from './package.json' with { type: 'json' };
+import { createSupervanRelay } from './server/supervan-relay.mjs';
 import { clampNumber, sanitizePlayerPosition } from './server/player-position.mjs';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
@@ -74,6 +75,7 @@ function objexxMultiplayerPlugin() {
 
       const wss = new WebSocketServer({ noServer: true });
       const players = new Map();
+      const rides = createSupervanRelay(players, sendSocket);
 
       server.httpServer.__objexxMultiplayer = wss;
       server.httpServer.on('upgrade', (req, socket, head) => {
@@ -88,10 +90,12 @@ function objexxMultiplayerPlugin() {
       wss.on('connection', (socket) => {
         const id = `player-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         const playerState = getDefaultPlayerState(id);
+        rides.expire();
         players.set(id, { socket, state: playerState });
 
         sendSocket(socket, {
           type: 'hello',
+          supervans: rides.snapshots(),
           id,
           players: [...players.values()]
             .map((entry) => entry.state)
@@ -114,6 +118,7 @@ function objexxMultiplayerPlugin() {
 
             entry.state = sanitizePlayerState(message.player, entry.state);
             players.set(id, entry);
+            rides.update(entry.state, message.supervan);
             broadcastMultiplayer(players, { type: 'player-state', player: entry.state }, socket);
             return;
           }
@@ -150,6 +155,7 @@ function objexxMultiplayerPlugin() {
 
         socket.on('close', () => {
           players.delete(id);
+          rides.leave(id);
           broadcastMultiplayer(players, { type: 'player-left', id });
         });
       });

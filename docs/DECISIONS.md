@@ -1,10 +1,18 @@
 # Decisions
 
+## 2026-12-29 — Share one Supervan in each city
+
+Both servers use the same relay. The first driver to claim a city controls the vehicle. The relay sends position, heading, speed, steering and sinking state. A release or disconnect parks the van. If the driver stops sending for ten seconds, the relay parks it on the next update or join. Once everyone leaves, new arrivals start at the original bays.
+
+The walkable room stays in cabin coordinates. A single reduced-resolution camera renders the street through all windows using the van’s heading and the passenger’s position and gaze. Passenger movement inside the room still uses ordinary player updates. Interpolation stops at the last known position. The hatch checks the latest speed and tries the rear, sides and front for a clear exit. A sinking van releases riders in the pool.
+
+At driving distances a rounded tire profile replaces the grooves and a projection of the original lettering replaces the raised letters. The full detail returns up close. The steering pivots, wheel hubs and collision footprint stay the same.
+
 ## 2026-12-29 — Separate the driver’s door and walkable rear cabin
 
 The pink van shortens the middle of the body and brings each axle inward by 1.435 units. The height, tires and overhangs stay the same. Steering, seats, entry points, collisions, shadows and sinking use the short dimensions. Elbows bend between shoulder and grip, and a fitted cushion supports each driver.
 
-The rear hatch enters a separate first-person room so the cabin can be bigger than the vehicle. One room per size is built on demand. A cabin ID follows its vehicle when the driving rig switches places with a parked one. The return point is the clear spot where the player boarded. A cube camera captures the surroundings once per entry so windows face the right streets without six extra renders every frame. The view changes as you turn, but activity outside is frozen in that view.
+The rear hatch enters a separate first-person room so the cabin can be bigger than the vehicle. One room per size is built on demand. A cabin ID follows its vehicle when the driving rig switches places with a parked one. The smaller pink van still returns the player to the boarding spot and captures a panorama on entry. Only the shared Supervan updates the view continuously.
 
 ## 2026-12-29 — Let the city keep moving through menus
 
@@ -14,7 +22,7 @@ Parked vans exchange momentum and angular motion at the impact point. They stop 
 
 ## 2026-12-29 — Give each plaza a name and shared seats
 
-Five parks beside van bays became map stops. Each has a different landmark and six benches with two sitting positions apiece. A seated character is inside a solid bench at an exact seat position. Peers use that position to display the sitting pose without a new network message. Seat selection is local, so simultaneous requests for one seat can overlap.
+Five parks beside van bays became map stops. Each has a different landmark and six benches with two sitting positions apiece. A seated character is inside a solid bench at an exact seat position. Peers use that position to display the sitting pose without a new network message. An occupied seat is skipped. If two players sit simultaneously, both clients compare player IDs and one player steps back into a clear spot. The same rule applies to cabin chairs.
 
 ## 2026-12-29 — Keep navigation, hotel rooms and vehicles in the existing Yoyle world
 

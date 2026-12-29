@@ -38,13 +38,31 @@ export function createFleet(group, plan) {
   const visible = new Map();
   function sync(bay) {
     const mesh = visible.get(bay);
-    mesh.position.set(bay.x, .08, bay.z);
+    mesh.position.set(bay.x, bay.submerged ? -2.6 : .08, bay.z);
     mesh.rotation.y = bay.rotation;
   }
   const impacts = createVanImpacts(bays, sync);
-  let current = null;
+  let current = null, centerX, centerZ;
+  let supervan = null;
+  // A client driving a pink van keeps the Supervan in a parked mesh.
+  // It may move into view without the local player changing blocks.
+  function followSupervan(pose) {
+    if (!supervan) return;
+    impacts.stop(supervan);
+    supervan.x = pose.x;
+    supervan.z = pose.z;
+    supervan.rotation = pose.heading;
+    supervan.submerged = pose.sinking;
+    if (visible.has(supervan)) sync(supervan);
+    if (current != null) {
+      const near = Math.abs(centerX - pose.x) < 255 && Math.abs(centerZ - pose.z) < 255;
+      if (near !== visible.has(supervan)) current = null;
+    }
+  }
   function update(x, z, paint, colliders) {
     if (!paint) return;
+    centerX = x;
+    centerZ = z;
     for (const bay of bays) {
       const nearby = Math.abs(x - bay.x) < 255 && Math.abs(z - bay.z) < 255;
       // Local building and pool colliders cover the surrounding 3 x 3 blocks.
@@ -92,6 +110,9 @@ export function createFleet(group, plan) {
     bay.z = van.root.position.z;
     bay.rotation = van.heading;
     bay.pink = !!van.pink;
+    bay.submerged = false;
+    if (!bay.pink) supervan = bay;
+    else if (!pink) supervan = null;
     bay.halfZ = vanHalfLength(bay.pink);
     bay.id = bay.pink ? 'freesmart-van' : 'freesmart-supervan';
     van.root.position.set(x,.08,z);
@@ -107,5 +128,10 @@ export function createFleet(group, plan) {
     current = cell;
     return true;
   }
-  return { bays, atDoor, atRear, board, swap, update, refresh, impact: impacts.impact, step: impacts.step };
+  return {
+    bays, atDoor, atRear, board, swap, update, refresh, followSupervan,
+    get supervan() { return supervan; },
+    meshFor: bay => visible.get(bay),
+    impact: impacts.impact, step: impacts.step,
+  };
 }

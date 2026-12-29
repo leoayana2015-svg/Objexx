@@ -1,5 +1,5 @@
-import { CylinderGeometry, Group, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
-import { LADDER, rungY } from './pool-physics.js';
+import { Box3, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { FLOOR_Y, LADDER, ladderPoint, poolAt, rungY } from './pool-physics.js';
 
 const swimmers = new WeakMap();
 const direction = new Vector3();
@@ -42,6 +42,12 @@ function beginSwim(player, clock) {
   });
   const shoulders = parts.leftArm.position.clone().lerp(parts.rightArm.position, 0.5);
   const state = { parts, limbs, moved, shoulders, phase: clock * 3, flow: 0, dive: 0, blend: 0 };
+  // Only the rig's own meshes count. Gear and wave helpers can be hidden
+  // while still attached to the hands.
+  state.meshes = [parts.body, parts.leftArm, parts.rightArm, parts.leftLeg, parts.rightLeg]
+    .flatMap(part => part.children.filter(child => child.isMesh));
+  for (const mesh of state.meshes) if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  state.contact = new Vector3();
   swimmers.set(player, state);
   return state;
 }
@@ -149,9 +155,51 @@ function animateClimber(player, state, c) {
     );
     reach(foot, leg, pivot, mount, side * .045, .08);
   }
+  // Turning to face the ladder can sweep the head through the wall before
+  // the torso is upright. Move the linked limbs with it until the first grip.
+  state.frame.position.set(0, 0, 0);
+  if (mount < 1) {
+    pivot.updateWorldMatrix(true, true);
+    bounds.setFromObject(state.frame).expandByObject(state.parts.body);
+    basinOffset(c.pool ?? player.swim.pool, direction.set(0, 0, 0));
+    direction.applyQuaternion(inverse.copy(root.quaternion).invert());
+    pivot.position.add(direction);
+    state.frame.position.copy(direction);
+  }
 }
 
-export function animateSwimmer(rigPlayer, dt, clock, speed, diving) {
+const bounds = new Box3(), piece = new Box3();
+
+function basinOffset({ x, z, w, d }, offset) {
+  offset.set(
+    Math.max(x - w * .4 - bounds.min.x, Math.min(x + w * .4 - bounds.max.x, offset.x)),
+    Math.max(0, FLOOR_Y - bounds.min.y),
+    Math.max(z - d * .4 - bounds.min.z, Math.min(z + d * .4 - bounds.max.z, offset.z)),
+  );
+}
+
+// A horizontal dive reaches much farther than the walking collider. Keep the
+// animated body, hands and feet inside the basin without moving the point used
+// for steering, ladder grabs and wall exits. Ladder mounts use the last pose.
+function fitSwimmer({ root, pivot, swim }, { meshes, contact }, dt, pool) {
+  if (!pool) return;
+  if (swim?.climb) {
+    // Release the wall smoothly as the swimmer pulls up onto the deck.
+    direction.copy(contact).multiplyScalar(Math.max(0, 1 - 2 * swim.climb.t));
+  } else {
+    pivot.updateWorldMatrix(true, true);
+    bounds.makeEmpty();
+    for (const mesh of meshes) {
+      bounds.union(piece.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld));
+    }
+    // Let strokes push away from the wall immediately, then glide back.
+    basinOffset(pool, contact.multiplyScalar(Math.exp(-10 * dt)));
+    direction.copy(contact);
+  }
+  pivot.position.add(direction.applyQuaternion(inverse.copy(root.quaternion).invert()));
+}
+
+export function animateSwimmer(rigPlayer, dt, clock, speed, diving, pool = rigPlayer.swim?.pool) {
   if (!rigPlayer.parts) return;
   if (swimmers.get(rigPlayer)?.parts !== rigPlayer.parts) resetSwimPose(rigPlayer);
   const state = swimmers.get(rigPlayer) ?? beginSwim(rigPlayer, clock);
@@ -205,8 +253,56 @@ export function animateSwimmer(rigPlayer, dt, clock, speed, diving) {
     leg.rotation.x = mix(leg.rotation.x, trail + flutter, follow);
     leg.rotation.z = mix(leg.rotation.z, side * (0.2 - 0.09 * flow + 0.095 * reach), follow);
   }
+  fitSwimmer(rigPlayer, state, dt, pool);
   rigPlayer.waveTime = Math.max(0, (rigPlayer.waveTime || 0) - dt);
   if (state.parts.waveHelper) state.parts.waveHelper.visible = false;
+}
+
+// The relay already sends full-precision position, yaw and speed. A ladder
+// locks all three to the rails while the swimmer advances one rung at a time.
+// Require that exact lock underwater before following the climb onto dry land.
+export function animateRemoteSwimmer(remote, dt, clock, plan) {
+  const { root, targetPosition: goal, targetRotationY: yaw, speed } = remote;
+  const wet = goal.y < -.16;
+  const previous = swimmers.get(remote)?.remoteClimb;
+  if (!wet && !previous) return false;
+  const pool = previous?.pool ?? (plan && poolAt(plan, goal));
+  if (pool && remote.parts && !speed) {
+    const ladder = previous?.ladder ?? ladderPoint(pool);
+    const { x, z, inwardX: ix, inwardZ: iz } = ladder;
+    const along = p => (p.x - x) * ix + (p.z - z) * iz;
+    const sideways = (goal.x - x) * iz - (goal.z - z) * ix;
+    // Mirror climbLadder in pool-physics.js. The body is .52 behind
+    // the rungs, then moves two units forward onto the deck.
+    const onRails = LADDER.inset + .52;
+    const overDeck = onRails - along(goal);
+    const aligned = Math.abs(sideways) < .001 && Math.abs(Math.atan2(-ix, -iz) - yaw) < .001;
+    const onPath = previous
+      ? overDeck >= -.001 && overDeck <= 2.001 && goal.y < .95
+      : Math.abs(overDeck) < .001 && goal.y >= rungY(LADDER.count - 1);
+    const onDeck = overDeck > 1.99 && along(root.position) < onRails - 1.92;
+    if (aligned && onPath && !onDeck) {
+      const state = swimmers.get(remote) ?? beginSwim(remote, clock);
+      const c = state.remoteClimb ??= { pool, ladder, mount: 0 };
+      c.mount = Math.min(1, c.mount + dt / .16);
+      // Use the same smoothed position as the observer's model so a late
+      // network packet can't advance a hand before the body gets there.
+      c.exit = overDeck > .001 ? Math.min(1, Math.max(0, (onRails - along(root.position)) / 2)) : 0;
+      c.inset = onRails - 2 * c.exit;
+      c.rung = Math.min(LADDER.count - 1, Math.max(0, (LADDER.top + .095 - root.position.y) / LADDER.pitch));
+      if (c.exit > .001) c.rung = 0;
+      if (c.mount === 1) {
+        root.rotation.y = yaw;
+        root.position.x = x + ix * c.inset;
+        root.position.z = z + iz * c.inset;
+      }
+      animateClimber(remote, state, c);
+      return true;
+    }
+  }
+  if (previous) resetSwimPose(remote);
+  if (wet) animateSwimmer(remote, dt, clock, speed, goal.y < -2.45, plan && poolAt(plan, root.position));
+  return wet;
 }
 
 // Safe to call on any dry frame, including teleporting, changing avatars and
