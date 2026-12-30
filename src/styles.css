@@ -1370,6 +1370,7 @@ body[data-private-preview='true'] .stats-panel {
 }
 
 .comment-reply,
+.comment-delete,
 .comment-author-button {
   padding: 0;
   color: #003da5;
@@ -1379,6 +1380,16 @@ body[data-private-preview='true'] .stats-panel {
   font-weight: 800;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.comment-delete {
+  margin-left: 14px;
+  color: #922323;
+}
+
+.comment-deleted {
+  color: #555;
+  font-size: 13px;
 }
 
 .comments-empty {

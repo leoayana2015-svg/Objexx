@@ -1,6 +1,6 @@
 import './styles.css';
 import { newsDateline, newsPosts } from './news.js';
-import { addComment, commentThreads, recentComments } from './comments.js';
+import { addComment, commentThreads, deleteComment, recentComments } from './comments.js';
 import { createSwordGrip } from './sword-grip.js';
 import { createMuseumMemory } from './museum-memory.js';
 import { fitEdgeSuspension, supportVanAtEdge } from './van-edge.js';
@@ -4847,6 +4847,12 @@ function setProfileStatus(message, type) {
   profileStatus.dataset.type = type;
 }
 
+function setCommentBusy(busy) {
+  for (const control of [commentPostButton, commentTextInput, commentScopeSelect, commentCancel]) {
+    control.disabled = busy;
+  }
+}
+
 async function postComment() {
   if (privatePreview || commentPostButton.disabled) return;
   const text = commentTextInput.value.trim().replace(/\s+/g, ' ').slice(0, 180);
@@ -4862,8 +4868,7 @@ async function postComment() {
   }
 
   const body = { author: localPlayerName || 'Guest', text, scope: commentsScope, parentId: commentTarget?.id ?? null };
-  const controls = [commentPostButton, commentTextInput, commentScopeSelect, commentCancel];
-  for (const control of controls) control.disabled = true;
+  setCommentBusy(true);
   try {
     await waitForPublicData();
     if (apiAvailable) {
@@ -4883,7 +4888,48 @@ async function postComment() {
   } catch (error) {
     setCommentsStatus(error.message || 'Could not post this comment.', 'error');
   } finally {
-    for (const control of controls) control.disabled = false;
+    setCommentBusy(false);
+  }
+}
+
+function canDeleteComment(comment) {
+  if (comment.deleted || getUserKey(comment.author) !== getUserKey(localPlayerName)) return false;
+  return !apiAvailable || publicData.ownCommentIds.has(comment.id);
+}
+
+async function removeComment(comment) {
+  if (privatePreview || commentPostButton.disabled || !canDeleteComment(comment)) return;
+  const kind = comment.parentId ? 'reply' : 'comment';
+  if (!window.confirm('Delete this ' + kind + '? Any replies will stay.')) return;
+
+  const target = { id: comment.id, scope: comment.scope };
+  setCommentBusy(true);
+  try {
+    await waitForPublicData();
+    if (apiAvailable) {
+      adoptPublicState(await requestPublicApi('comments/delete', { method: 'POST', body: target }));
+      // Also remove any pre-migration copy kept for offline use.
+      const local = deleteComment(loadLocalComments(), target, c => c.author === comment.author);
+      if (local.comments) {
+        try {
+          localStorage.setItem(commentsStorageKey, JSON.stringify(local.comments));
+        } catch {
+          renderComments();
+          setCommentsStatus('Deleted on the server. Could not clear the offline copy.', 'error');
+          return;
+        }
+      }
+    } else {
+      const result = deleteComment(loadComments(), target, canDeleteComment);
+      if (result.error) throw new Error(result.error);
+      saveComments(result.comments);
+    }
+    renderComments();
+    setCommentsStatus(kind === 'reply' ? 'Reply deleted.' : 'Comment deleted.', 'success');
+  } catch (error) {
+    setCommentsStatus(error.message || 'Could not delete this ' + kind + '.', 'error');
+  } finally {
+    setCommentBusy(false);
   }
 }
 
@@ -4951,11 +4997,15 @@ function stopCommentJingle(reset = false) {
 
 function renderComments() {
   const comments = loadComments();
+  if (commentTarget && !comments.some(c => c.id === commentTarget.id && !c.deleted)) {
+    selectCommentTarget(null);
+    setCommentsStatus('The comment you were replying to was removed.', 'neutral');
+  }
   const threads = commentThreads(comments, commentsScope);
   const heading = document.querySelector('#comments-heading');
   heading.textContent = commentScopeSelect.selectedOptions[0].textContent + ' Comments';
   commentsList.replaceChildren();
-  debugState.commentsCount = comments.filter(c => c.scope === commentsScope).length;
+  debugState.commentsCount = comments.filter(c => c.scope === commentsScope && !c.deleted).length;
 
   if (!threads.length) {
     const empty = document.createElement('li');
@@ -4979,6 +5029,11 @@ function renderComments() {
 
 function commentItem(comment, parent) {
   const item = document.createElement('li');
+  if (comment.deleted) {
+    item.className = 'comment-deleted';
+    item.textContent = parent ? 'Reply deleted.' : 'Comment deleted.';
+    return item;
+  }
   const meta = document.createElement('div');
   const time = document.createElement('span');
   const body = document.createElement('p');
@@ -5004,7 +5059,9 @@ function commentItem(comment, parent) {
     const reference = document.createElement('div');
     reference.className = 'comment-reply-to';
     const excerpt = parent.text.length > 56 ? parent.text.slice(0, 55) + '…' : parent.text;
-    reference.textContent = 'In reply to ' + parent.author + (parent.parentId ? ' · “' + excerpt + '”' : '');
+    reference.textContent = parent.deleted
+      ? 'In reply to a deleted comment'
+      : 'In reply to ' + parent.author + (parent.parentId ? ' · “' + excerpt + '”' : '');
     item.append(reference);
   }
   reply.type = 'button';
@@ -5015,15 +5072,20 @@ function commentItem(comment, parent) {
     if (!commentPostButton.disabled && commentTarget?.id !== comment.id) selectCommentTarget(comment);
   });
   item.append(body, reply);
+  if (canDeleteComment(comment)) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'comment-delete';
+    remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', comment.parentId ? 'Delete your reply' : 'Delete your comment');
+    remove.addEventListener('click', () => removeComment(comment));
+    item.append(remove);
+  }
   return item;
 }
 
 function loadComments() {
-  if (apiAvailable || publicData.comments.length) {
-    return publicData.comments;
-  }
-
-  return loadLocalComments();
+  return apiAvailable ? publicData.comments : loadLocalComments();
 }
 
 function loadLocalComments() {
@@ -5335,6 +5397,7 @@ function createEmptyPublicData() {
   return {
     people: [],
     comments: [],
+    ownCommentIds: new Set(),
     forumThreads: [],
     follows: {},
   };
@@ -5471,6 +5534,7 @@ function normalizePublicData(state) {
 
   if (Array.isArray(state?.comments)) {
     next.comments = recentComments(state.comments);
+    next.ownCommentIds = new Set(state.ownCommentIds || []);
   }
 
   if (Array.isArray(state?.forumThreads)) {
@@ -5520,6 +5584,7 @@ function collectLocalPublicData() {
 
   return {
     accounts: loadAccounts(),
+    sessionUsername: loadSession()?.username,
     profiles,
     follows: loadLocalFollows(),
     comments: loadLocalComments(),

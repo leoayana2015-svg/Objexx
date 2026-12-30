@@ -23,7 +23,7 @@ Choose **Games** for either city. To switch characters, choose **Menu → Go Hom
 
 **Catch a train** in Objexx City. Follow the yellow Trains signs southwest from the Gear Shop to Central Station. On foot, use **F** / **X** at an open train door. Click a destination or use the arrow keys and **Enter** / D-pad and **A**. **Esc** / **B** cancels before departure. The train goes to Yoyle City or Objexx Test Place. Rejoin Objexx City from Games to return to the platform.
 
-**Meet up** using the Playing Now totals on Home and Games. Each game connection counts once, including players inside buildings. On the local site, choose **Comments** next to any map to post or reply. The original conversation stays in General. In Objexx City, use **F** / **X** beside a bench to sit down or get up. Both the station clock and the tower read your device’s local time.
+**Meet up** using the Playing Now totals on Home and Games. Each game connection counts once, including players inside buildings. On the local site, choose **Comments** next to any map to post or reply. The original conversation stays in General. Use **Delete** beside your own comment or reply and confirm. Other replies stay visible. In Objexx City, use **F** / **X** beside a bench to sit down or get up. Both the station clock and the tower read your device’s local time.
 
 **Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. The Supervan seats ten including the driver. Use **F** / **X** by the front passenger seat or a bench. Each double bench fills from the window towards the aisle. Move, jump or press the same button to stand. The view through the windows follows the trip.
 

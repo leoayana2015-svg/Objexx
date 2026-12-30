@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-29 — Keep replies when a comment is removed
+
+The local server checks a comment cookie issued during login, registration or verified account migration. A shared guest label cannot establish ownership, so new anonymous posts get a browser-specific key. The 30-day cookie changes when switching from guest to an account. Public responses include only the IDs the current viewer can delete. This limited check leaves the rest of the prototype account system unchanged.
+
+A parent with surviving replies keeps its ID and position in the conversation. The server discards its author and text and remembers removed IDs so stale local imports cannot bring back deleted messages.
+
 ## 2026-12-29 — Supervan capacity and recovery
 
 Ten seats include the driver. Four split double benches and a front passenger seat leave a continuous aisle. The window seat and its neighbor share the same boarding spot. The exact cushion coordinates still distinguish passengers over the relay. The recovery panel moved one bay towards the rear to clear the last row. Five batched light groups animate the stars and strips. Reduced motion leaves the lights steady.

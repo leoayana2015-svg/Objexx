@@ -1,6 +1,13 @@
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'delete-comments',
+    title: 'Delete your own comments',
+    date: 'Dec 29, 2026',
+    build: 33,
+    body: 'In General or on any map, choose Delete next to your comment or reply and confirm. If someone replied, their message stays in the thread. Guests can remove new posts from the browser they used to write them.',
+  },
+  {
     id: 'central-station',
     title: 'Trains leave Central Station',
     date: 'Dec 29, 2026',

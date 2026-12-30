@@ -4,7 +4,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { addComment, recentComments } from './src/comments.js';
+import { guestCommentKey, ownsComment, signedInAs, signInCommenter } from './server/comment-ownership.mjs';
+import { addComment, deleteComment, recentComments } from './src/comments.js';
 import { WebSocketServer } from 'ws';
 import appPackage from './package.json' with { type: 'json' };
 import { sendPlayerCounts } from './server/player-count.mjs';
@@ -240,7 +241,7 @@ function objexxPublicDataPlugin() {
 
           if (req.method === 'GET') {
             if (action === 'state') {
-              sendJson(res, 200, publicState(await readDb()));
+              sendJson(res, 200, publicState(await readDb(), res));
               return;
             }
 
@@ -278,6 +279,9 @@ function objexxPublicDataPlugin() {
               return;
             case 'comments':
               await handleComment(body, res);
+              return;
+            case 'comments/delete':
+              await handleDeleteComment(body, res);
               return;
             case 'forum':
               await handleForumThread(body, res);
@@ -347,7 +351,17 @@ async function handleMigrate(body, res) {
       .slice(0, 100);
   }
 
-  db.comments = recentComments([...db.comments, ...comments]);
+  // Existing installations already migrate their local accounts on startup.
+  // Restore comment access only when the saved login matches the server.
+  const activeKey = getUserKey(body?.sessionUsername);
+  const account = db.accounts[activeKey];
+  if (account?.password && account.password === accounts[activeKey]?.password) {
+    signInCommenter(res, account);
+  }
+  // A stale browser copy must not restore the text on the next migration.
+  const removed = new Set(db.deletedCommentIds);
+  const incomingComments = comments.filter(c => !removed.has(String(c?.id)));
+  db.comments = recentComments([...db.comments, ...incomingComments]);
 
   const knownThreadIds = new Set(db.forumThreads.map((thread) => thread.id));
   for (const thread of forumThreads) {
@@ -372,7 +386,7 @@ async function handleMigrate(body, res) {
     .slice(0, messagesLimit);
 
   await writeDb(db);
-  sendJson(res, 200, publicState(db));
+  sendJson(res, 200, publicState(db, res));
 }
 
 async function handleRegister(body, res) {
@@ -399,8 +413,9 @@ async function handleRegister(body, res) {
     createdAt: Date.now(),
   };
   db.profiles[key] = db.profiles[key] || getDefaultProfile(username);
+  signInCommenter(res, db.accounts[key]);
   await writeDb(db);
-  sendJson(res, 200, { username, state: publicState(db) });
+  sendJson(res, 200, { username, state: publicState(db, res) });
 }
 
 async function handleLogin(body, res) {
@@ -419,7 +434,10 @@ async function handleLogin(body, res) {
     return;
   }
 
-  sendJson(res, 200, { username: account.username, state: publicState(db) });
+  const firstSignIn = !account.commentKey;
+  signInCommenter(res, account);
+  if (firstSignIn) await writeDb(db);
+  sendJson(res, 200, { username: account.username, state: publicState(db, res) });
 }
 
 async function handleProfile(body, res) {
@@ -434,7 +452,7 @@ async function handleProfile(body, res) {
 
   db.profiles[key] = sanitizeProfile(body?.profile, db.accounts[key].username);
   await writeDb(db);
-  sendJson(res, 200, { username: db.accounts[key].username, state: publicState(db) });
+  sendJson(res, 200, { username: db.accounts[key].username, state: publicState(db, res) });
 }
 
 async function handleFollow(body, res) {
@@ -468,20 +486,40 @@ async function handleFollow(body, res) {
 
   db.follows[follower] = [...current].filter((targetKey) => db.accounts[targetKey]);
   await writeDb(db);
-  sendJson(res, 200, publicState(db));
+  sendJson(res, 200, publicState(db, res));
 }
 
 async function handleComment(body, res) {
   const db = await readDb();
-  const author = db.accounts[getUserKey(body?.author)]?.username || sanitizeUsername(body?.author) || 'Guest';
+  const name = getUserKey(body?.author);
+  const guest = !name || name === 'you' || name === 'guest';
+  const author = guest ? 'You' : db.accounts[name]?.username;
+  if (!guest && !signedInAs(res, db.accounts[name])) {
+    sendJson(res, 403, { error: 'Log in again before posting a comment.' });
+    return;
+  }
   const result = addComment(db.comments, { ...body, author });
   if (result.error) {
     sendJson(res, 400, { error: result.error });
     return;
   }
   db.comments = result.comments;
+  if (guest) db.guestCommentOwners[result.id] = guestCommentKey(res);
   await writeDb(db);
-  sendJson(res, 200, publicState(db));
+  sendJson(res, 200, publicState(db, res));
+}
+
+async function handleDeleteComment(body, res) {
+  const db = await readDb();
+  const result = deleteComment(db.comments, body ?? {}, comment => ownsComment(db, res, comment));
+  if (result.error) {
+    sendJson(res, 403, { error: result.error });
+    return;
+  }
+  db.comments = result.comments;
+  db.deletedCommentIds.push(body.id);
+  await writeDb(db);
+  sendJson(res, 200, publicState(db, res));
 }
 
 async function handleForumThread(body, res) {
@@ -506,7 +544,7 @@ async function handleForumThread(body, res) {
   });
   db.forumThreads = db.forumThreads.slice(0, forumThreadsLimit);
   await writeDb(db);
-  sendJson(res, 200, publicState(db));
+  sendJson(res, 200, publicState(db, res));
 }
 
 async function handleMessagesList(url, res) {
@@ -591,23 +629,33 @@ function createDb() {
     profiles: {},
     follows: {},
     comments: [],
+    deletedCommentIds: [],
+    guestCommentOwners: {},
     forumThreads: [],
     messages: [],
   };
 }
 
 function normalizeDb(db) {
+  const comments = recentComments(db?.comments);
+  const guestCommentOwners = {};
+  for (const c of comments) {
+    const key = db?.guestCommentOwners?.[c.id];
+    if (!c.deleted && typeof key === 'string') guestCommentOwners[c.id] = key;
+  }
   return {
     accounts: db?.accounts && typeof db.accounts === 'object' ? db.accounts : {},
     profiles: db?.profiles && typeof db.profiles === 'object' ? db.profiles : {},
     follows: db?.follows && typeof db.follows === 'object' ? db.follows : {},
-    comments: recentComments(db?.comments),
+    comments,
+    guestCommentOwners,
+    deletedCommentIds: Array.isArray(db?.deletedCommentIds) ? db.deletedCommentIds : [],
     forumThreads: Array.isArray(db?.forumThreads) ? db.forumThreads.slice(0, forumThreadsLimit) : [],
     messages: Array.isArray(db?.messages) ? db.messages.slice(0, messagesLimit) : [],
   };
 }
 
-function publicState(db) {
+function publicState(db, res) {
   const followers = countFollowers(db.follows);
   const people = Object.entries(db.accounts)
     .map(([key, account]) => ({
@@ -622,6 +670,7 @@ function publicState(db) {
   return {
     people,
     comments: db.comments,
+    ownCommentIds: db.comments.filter(c => ownsComment(db, res, c)).map(c => c.id),
     forumThreads: db.forumThreads.slice(0, forumThreadsLimit),
     follows: db.follows,
     serverTime: Date.now(),

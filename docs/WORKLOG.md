@@ -2,6 +2,12 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Delete your own comments in Build 33
+
+- Added Delete with confirmation to General and map discussions, including replies. Verified ownership on the local server and kept other players’ replies visible. Shared guest names cannot identify the authors of old anonymous posts.
+- Both builds and 247 tests passed with the existing bundle size warning. Isolated Chrome checks covered different accounts and guests, cancellation, deletion, reload, stale imports, browser-only storage and private preview. Checked Home and News at 1152, 390 and 320 pixels.
+- Keep the public preview’s social features disabled until the prototype account system is replaced.
+
 ## 2026-12-29 — Open Central Station and the Yoyle Fountain in Build 32
 
 - Moved Objexx City’s station south of the road grid. Added a railway, two selectable destinations, moving doors and a departure camera. Session return points, music and the multiplayer connection survive the transfer. Yellow signs lead from the Gear Shop to the platform.
