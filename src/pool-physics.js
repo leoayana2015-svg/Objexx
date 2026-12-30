@@ -1,9 +1,10 @@
 import { containOilSwimmer } from './fountain-basin.js';
-import { driftSwimmer } from './river-physics.js';
+import { driftSwimmer, RIVER_FLOOR_Y } from './river-physics.js';
 
 // Pool coordinates are world units. The paved coping occupies the outer 10% on each side.
 export const WATER_Y = -0.28;
 export const FLOOR_Y = -4.2;
+export const floorY = pool => pool?.river ? RIVER_FLOOR_Y : FLOOR_Y;
 export const FLOAT_RADIUS = .134;
 const ROPE_GAP = .7 + FLOAT_RADIUS; // Allow for the swimmer's shoulders.
 const UNDER_ROPE = WATER_Y - 2.72; // Clear the floats in the horizontal diving pose.
@@ -134,7 +135,7 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
   let stayUnder = false;
   if (!state.climb) {
     state.diving = input.dive && !input.rise;
-    if (state.pool.river) driftSwimmer(state, position, dt);
+    if (state.pool.river) driftSwimmer(state, position, dt, input.rise, velocity);
     const { pool } = state;
     if (state.entry) {
       const { x, z, scale } = state.entry;
@@ -205,20 +206,24 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
 
   // A falling character must touch the moving surface before buoyancy takes
   // over. A damped spring models the displaced volume and vertical drag.
+  const bottom = floorY(state.pool);
   if (!state.wet && state.y > surface) {
     state.vy -= 18.5 * dt;
   } else {
     state.wet = true;
     const bob = 0.065 * Math.sin(state.time * 3.3);
     const draft = state.pool.oil ? (input.rise ? 1.02 : 1.14) : (input.rise ? .82 : 1.27);
-    const target = state.diving ? FLOOR_Y + 0.44 : surface - draft + bob;
+    // When the player releases Dive under a span, glide just below it
+    // until clear. The shallower track also clears objects on the bed.
+    const glide = state.underBridge && (!input.dive || input.rise);
+    const target = glide ? -3.5 : state.diving ? bottom + .44 : surface - draft + bob;
     const spring = state.diving ? 14 : 21;
     const drag = state.pool.oil ? 7.35 : state.diving ? 6.2 : 5.45;
     state.vy += ((target - state.y) * spring - state.vy * drag) * dt;
   }
   const ceiling = state.pool.oil ? state.pool.surface + .25 : 0;
-  state.y = clamp(state.y + state.vy * dt, FLOOR_Y + 0.29, ceiling);
-  if (state.y <= FLOOR_Y + 0.29 || state.y >= ceiling) state.vy = 0;
+  state.y = clamp(state.y + state.vy * dt, bottom + 0.29, ceiling);
+  if (state.y <= bottom + 0.29 || state.y >= ceiling) state.vy = 0;
   if (stayUnder && state.y > UNDER_ROPE) {
     state.y = UNDER_ROPE;
     state.vy = 0;

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { dryCabin, waterlineUniforms } from './van-waterline.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FLOOR_Y, WATER_Y } from './pool-physics.js';
+import { RIVER_FLOOR_Y } from './river-physics.js';
+import { WATER_Y } from './pool-physics.js';
 import { createSpray } from './pool-water.js';
 import { ROAD_WIDTH } from './yoyle-plan.js';
 import { art } from './yoyle-surfaces.js';
@@ -46,10 +47,10 @@ function channel(group, plan, random, showDiver) {
   batch('River embankments', outline.map(([x, z], i) => {
     const [u, v] = outline[(i + 1) % outline.length];
     const length = Math.hypot(u - x, v - z);
-    const side = new THREE.PlaneGeometry(length, -FLOOR_Y);
+    const side = new THREE.PlaneGeometry(length, -RIVER_FLOOR_Y);
     const uv = side.attributes.uv;
-    for (let j = 0; j < uv.count; j++) uv.setX(j, uv.getX(j) * length / 8);
-    return side.rotateY(Math.atan2(z - v, u - x)).translate((x + u) / 2, FLOOR_Y / 2, (z + v) / 2);
+    for (let j = 0; j < uv.count; j++) uv.setX(j, uv.getX(j) * length / 16);
+    return side.rotateY(Math.atan2(z - v, u - x)).translate((x + u) / 2, RIVER_FLOOR_Y / 2, (z + v) / 2);
   }), { map: repeat(stone) });
 
   const gravel = art(512, 512, c => {
@@ -64,7 +65,7 @@ function channel(group, plan, random, showDiver) {
     }
   });
   batch('Yoyle riverbed', plan.water.map(({ x, z, w, d }) => {
-    const bed = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, FLOOR_Y, z);
+    const bed = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, RIVER_FLOOR_Y, z);
     const uv = bed.attributes.uv, p = bed.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 19, p.getZ(i) / 19);
     return bed;
@@ -212,7 +213,7 @@ export function createRiverSurface(group, plan, map, random, waterline) {
     const motion = floating ? Math.min(1, Math.abs(state.speed) / 7) : 0;
     bow.value.set(dx, dz);
     hull.value.set(x, z, floating ? .75 : .54,
-      floating ? .28 + motion * .47 : THREE.MathUtils.smoothstep(y, FLOOR_Y, -1));
+      floating ? .28 + motion * .47 : THREE.MathUtils.smoothstep(y, RIVER_FLOOR_Y, -1));
     if (entry) splash.value.set(x, z, 2.25, floating ? .86 : 1.28);
     for (const side of [-2.15, 2.15]) {
       const point = { x: x + dz * side, y, z: z - dx * side };

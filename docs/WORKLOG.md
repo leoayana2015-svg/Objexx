@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Swim clear of the Yoyle River bridges in Build 36
+
+- Fixed a bank lock at all eight spans. The old padded water check also covered the last unit beside each wall, trapping swimmers at the 0.62 wall clearance. The new test uses the actual bridge decks. Hold Space or A to clear a deck and surface. A parked van above no longer blocks a diver.
+- The river has its own bed at Y = −8. Adjusted diving, pose limits, camera tracking, bank walls and the sinking Supervan. Pool and fountain depths and the nine-second recovery are unchanged.
+- The two-bank regression failed on the old code. Both builds and 256 tests passed with the existing bundle-size warning. In isolated Chrome tests, crossed all eight spans below a parked van and climbed both banks with simulated controller inputs. Verified Home and News at 320, 390 and 1152 pixels. Browser checks are in the local .verify/build36 directory.
+- Recheck steering under a deck with a physical controller during the next playtest.
+
 ## 2026-12-29 — Follow a reply to its parent in Build 35
 
 - Made “In reply to” focus and highlight the parent message. Back to reply retraces each step. This works with identical excerpts and keeps the editor open. Deleted posts remain plain labels.

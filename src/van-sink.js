@@ -1,5 +1,5 @@
 import { vanHalfLength } from './supervan.js';
-import { FLOOR_Y } from './pool-physics.js';
+import { floorY } from './pool-physics.js';
 
 export const VAN_EXIT_TIME = 1.15;
 
@@ -58,7 +58,7 @@ export function startVanSink(pool, position, heading, speed, pink = false, edge 
 // forward travel, then the chassis sinks and the wheels settle on the tiles.
 export function vanSinkPose(state, time) {
   const drift = 1 - Math.exp(-(2.3 + state.impact) * time);
-  const flooded = smooth(clamp((time - 0.65) / 3.55, 0, 1));
+  const flooded = smooth(clamp((time - 0.65) / (state.pool.river ? 5.2 : 3.55), 0, 1));
   const rock = Math.sin(time * 4.6) * Math.exp(-1.46 * time) * (1 - flooded);
   // Begin at the actual angle of the unsupported wheels, including a
   // sideways approach, then let the water take the weight from the deck.
@@ -67,7 +67,7 @@ export function vanSinkPose(state, time) {
   return {
     x: state.x + (state.endX - state.x) * drift,
     z: state.z + (state.endZ - state.z) * drift,
-    y: y - (y + .92) * (1 - Math.exp(-3 * time)) + 0.17 * rock + (FLOOR_Y + 0.96) * flooded,
+    y: y - (y + .92) * (1 - Math.exp(-3 * time)) + 0.17 * rock + (floorY(state.pool) + 0.96) * flooded,
     pitch: (state.edge?.pitch ?? 0) * entry + state.leadingEnd * ((0.19 + 0.11 * state.impact) * (1 - entry) * (1 - flooded) + 0.17 * rock),
     roll: (state.edge?.roll ?? 0) * entry + 0.1 * rock,
   };

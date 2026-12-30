@@ -1,3 +1,7 @@
+import { ROAD_WIDTH } from './yoyle-plan.js';
+
+export const RIVER_FLOOR_Y = -8;
+
 // Keep the bridge decks dry. Only a swimmer already below the deck can
 // move from one reach to the next underneath it. All rectangles come
 // directly from the street plan, including the inside corner of the bend.
@@ -44,15 +48,28 @@ export function flowAt(pool, p) {
   return { x: 2.65 * Math.sin(t*Math.PI/2), z: -2.65 * Math.cos(t*Math.PI/2) };
 }
 
-export function driftSwimmer(state, p, dt) {
+export function driftSwimmer(state, p, dt, rise = false, velocity) {
   const { plan } = state.pool;
   const flow = flowAt(state.pool, p);
   p.x += flow.x * dt;
   p.z += flow.z * dt;
-  const surfacing = state.pool.deep && !state.diving;
-  const covered = surfacing && !riverAt(plan, p, false, 1);
-  const deep = covered || (state.y < -2.96 && state.diving);
+  // Only a deck can prevent surfacing. Padding the whole channel trapped a
+  // diver at the bank, where the wall clearance is less than one unit.
+  const deck = state.pool.deep && plan.crossings.find(({ x, z, width, vertical }) =>
+    Math.abs(vertical ? p.x-x : p.z-z) < ROAD_WIDTH / 2 + 1 &&
+    Math.abs(vertical ? p.z-z : p.x-x) < width / 2);
+  state.underBridge = !!deck;
+  if (deck && rise) {
+    // Help a swimmer reach the closer opening, even against the current.
+    // Keep normal steering and drift when they just let go of Dive.
+    const axis = deck.vertical ? 'x' : 'z';
+    const stroke = velocity?.[axis] || 0;
+    const direction = Math.abs(stroke) > .5 ? Math.sign(stroke)
+      : Math.sign(p[axis] - deck[axis]) || Math.sign(flow[axis]);
+    // Movement already applied the stroke. Assist only the missing speed.
+    p[axis] += (direction * Math.max(0, 6 - direction * stroke) - flow[axis]) * dt;
+  }
+  const deep = state.underBridge || (state.y < -2.96 && state.diving);
   state.pool = riverAt(plan, p, deep) ?? state.pool;
-  // Keep a diver under the deck until the current carries them clear.
-  if (covered) state.diving = true;
+  if (state.underBridge) state.diving = true;
 }

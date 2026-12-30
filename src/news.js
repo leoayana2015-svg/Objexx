@@ -1,6 +1,13 @@
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'river-bridges',
+    title: 'Dive deeper in the Yoyle River',
+    date: 'Dec 29, 2026',
+    build: 36,
+    body: 'You can swim deeper under all eight bridges. Release Dive to let the current carry you out, or hold Space or controller A to swim clear and surface. You can climb out along either bank again.',
+  },
+  {
     id: 'follow-replies',
     title: 'Follow a reply back to its post',
     date: 'Dec 29, 2026',

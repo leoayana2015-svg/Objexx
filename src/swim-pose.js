@@ -1,6 +1,7 @@
 import { Box3, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { riverAt } from './river-physics.js';
 import { inFountain } from './fountain-basin.js';
-import { FLOOR_Y, LADDER, ladderPoint, poolAt, rungY } from './pool-physics.js';
+import { floorY, LADDER, ladderPoint, poolAt, rungY } from './pool-physics.js';
 
 const swimmers = new WeakMap();
 const direction = new Vector3();
@@ -239,12 +240,12 @@ function basinOffset(pool, offset) {
     const r = Math.hypot(dx,dz) || 1;
     const half = (Math.abs(dx)*(bounds.max.x-bounds.min.x) + Math.abs(dz)*(bounds.max.z-bounds.min.z)) / (2*r);
     const shift = Math.max(pool.core+half-r, Math.min(pool.radius-half-r,0));
-    offset.set(dx*shift/r, Math.max(0,FLOOR_Y-bounds.min.y), dz*shift/r);
+    offset.set(dx*shift/r, Math.max(0,floorY(pool)-bounds.min.y), dz*shift/r);
     return;
   }
   offset.set(
     Math.max(x - w * .4 - bounds.min.x, Math.min(x + w * .4 - bounds.max.x, offset.x)),
-    Math.max(0, FLOOR_Y - bounds.min.y),
+    Math.max(0, floorY(pool) - bounds.min.y),
     Math.max(z - d * .4 - bounds.min.z, Math.min(z + d * .4 - bounds.max.z, offset.z)),
   );
 }
@@ -373,7 +374,8 @@ export function animateRemoteSwimmer(remote, dt, clock, plan) {
   }
   if (previous) resetSwimPose(remote);
   if (wet) {
-    const basin = inFountain(plan?.fountain, goal) ? plan.fountain : plan && poolAt(plan, root.position);
+    const basin = inFountain(plan?.fountain, goal) ? plan.fountain :
+      plan && (poolAt(plan, root.position) ?? riverAt(plan, root.position, goal.y < -2.45));
     animateSwimmer(remote, dt, clock, speed, goal.y < -2.45, basin);
   }
   return wet;

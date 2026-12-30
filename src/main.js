@@ -8092,6 +8092,7 @@ function swimmingPrompt() {
   if (world.activeVehicle?.floating) return 'Press ' + interact + ' to board the floating van';
   if (swim.climb) return swim.climb.ladder ? 'Climbing ladder' : 'Climbing out';
   if (withinLadderReach(swim, player.root.position)) return 'Press ' + interact + ' to climb ladder';
+  if (swim.underBridge) return pad ? 'Hold A to swim clear of the bridge' : 'Hold Space to swim clear of the bridge';
   if (swim.diving) return pad ? 'Release LT to surface' : 'Release C to surface';
   if (swim.atRope) return pad ? 'Hold LT to swim under the rope' : 'Hold C to swim under the rope';
   if (swim.y < -2.1) return 'Surfacing';
@@ -8513,6 +8514,14 @@ function resolvePlayerCollisions() {
     return;
   }
 
+  // A van parked on a bridge or other street-level scenery cannot
+  // block the channel below it. River banks are handled by stepSwimmer.
+  const riverSwim = player.swim?.pool.river;
+  if (riverSwim && player.swim.y < -2.96) {
+    if (cityVehicle.sinking && Math.abs(cityVehicle.root.position.y - player.swim.y) < 3.7)
+      resolveParkedVehicleCollision(radius);
+    return;
+  }
   if (activePlaceId === 'yoyle' && !player.swim) {
     blockRim(yoyle.plan.fountain, player.root.position, player.jumpY, radius);
   }
@@ -8522,8 +8531,9 @@ function resolvePlayerCollisions() {
     if (!collider.pool && !collider.river && !collider.bush?.flat) resolveHouseCollider(collider, radius);
   }
 
-  // The body still blocks swimmers after the driver escapes.
-  if (hasVan() && cityVehicle.loaded && !cityVehicle.occupied) {
+  // A swimmer at the surface can pass above the roof once the van sinks.
+  const clearAbove = riverSwim && player.swim.y > cityVehicle.root.position.y + 3.7;
+  if (hasVan() && cityVehicle.loaded && !cityVehicle.occupied && !clearAbove) {
     resolveParkedVehicleCollision(radius);
   }
 }
@@ -9677,7 +9687,8 @@ function updateCamera(dt) {
   const distance = (driving ? Math.max(world.cameraDistance, 15) : world.cameraDistance * (1 - .25 * platform)) + overhead * 7;
   const horizontalDistance = Math.max(driving ? 6 * lookingUp : 0, Math.cos(pitch) * distance);
   const normalAim = valley ? (driving ? 4.15 : 4.8) : (driving ? 1.85 : 1.55 + .55 * platform);
-  const targetHeight = swimming ? .24 - depth * 2.4
+  // Keep the lens aimed at the diver even below the depth of a lane pool.
+  const targetHeight = swimming ? Math.min(.24 - depth * 2.4, player.root.position.y + 1.6)
     : THREE.MathUtils.lerp(normalAim, driving ? 6 : 4.8, lookingUp);
   const cameraHeight = swimming ? 4.8 : valley ? (driving ? 5 : 1.15)
     : driving ? 5.2 : THREE.MathUtils.lerp(world.cameraHeight, .9, platform);

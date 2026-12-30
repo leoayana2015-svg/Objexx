@@ -61,7 +61,7 @@ Walk or jump into the **Yoyle River** or a pool, or use **F** / **X** at a ladde
 
 Look up **Yoyle Fountain** on the map. Jump into the oil or press **F** / **X** at the rim. Swim around the stone column and dive with **C** / **LT**. Surface and press **F** / **X** near the edge, or keep swimming outward to climb out.
 
-Dive below the pool lane ropes to change lanes. You can also dive under all eight river bridges. The current carries you downstream.
+Dive below the pool lane ropes to change lanes. You can dive beneath all eight river bridges. Release Dive to drift out with the current. Hold **Space** / **A** to swim clear of the deck and surface. Steer toward either opening or let the game pick the closer one.
 
 The pink FreeSmart Van floats in pools and the river. Both vans keep water and lane ropes outside their cabins. Steer toward a bank and accelerate to drive out. Use **F** / **X** to swim, then approach the floating van at the surface to reboard. The Supervan sinks and releases its occupants into the water. After nine seconds it returns to a clear street or bank when possible.
 
