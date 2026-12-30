@@ -26,6 +26,8 @@ Add a dated entry to `docs/WORKLOG.md` containing the change, validation, learni
 
 ## 5. Commit the verified slice
 
+Before each GitHub push, check the outgoing changes against the in-game News posts. Include `src/news.js` in the same push as every player-facing update. Related changes can share one dated post as long as it covers each addition.
+
 Make a small commit with an imperative summary, for example:
 
 ```bash

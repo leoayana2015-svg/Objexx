@@ -2,6 +2,11 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Keep News current with every game update
+
+- Recorded the owner’s standing request in `AGENTS.md` and the pre-push checklist. Check every player-facing change against `src/news.js` and include the matching posts in the same GitHub push.
+- Verified that Home and News share the same source and the previous gameplay commit included its News update. This change only updates contributor instructions.
+
 ## 2026-12-29 — Catch up News, add ten-seat Supervan rides and push vans upright
 
 - Added 13 dated News posts, including Yoyle City and the pink FreeSmart Van, and kept the four June posts. Home takes four headlines from the same list. Added the News step to the development workflow.
