@@ -2,7 +2,7 @@ import { forumReplyKey } from './forum.js';
 
 // A single reply box moves between topics. Keep the drafts independent of
 // both the new-thread form and the refresh of the public board.
-export function createForumView({ formatTime, replyItem, save, status, authorLabel }) {
+export function createForumView({ formatTime, replyItem, save, status, authorLabel, authorNode, canPost }) {
   const list = document.querySelector('#forum-list');
   const form = document.querySelector('#forum-reply-form');
   const label = document.querySelector('#forum-reply-label');
@@ -24,7 +24,7 @@ export function createForumView({ formatTime, replyItem, save, status, authorLab
   }
 
   function choose(thread, parent = null) {
-    if (busy) return;
+    if (busy || !canPost()) return;
     expanded = thread.id;
     const key = forumReplyKey(thread.id, parent?.id ?? null);
     target = { threadId: thread.id, parentId: parent?.id ?? null, key };
@@ -53,6 +53,7 @@ export function createForumView({ formatTime, replyItem, save, status, authorLab
 
   function render(threads) {
     records = threads;
+    if (!canPost()) target = null;
     const focused = document.activeElement === input;
     form.remove();
     list.replaceChildren();
@@ -75,7 +76,7 @@ export function createForumView({ formatTime, replyItem, save, status, authorLab
       meta.className = 'comment-meta';
       const time = document.createElement('span');
       time.textContent = formatTime(thread.createdAt);
-      meta.append(thread.author === 'You' ? 'Guest' : thread.author, time);
+      meta.append(authorNode(thread.author === 'You' ? 'Guest' : thread.author), time);
 
       const title = document.createElement('h2');
       const toggleButton = document.createElement('button');
@@ -87,12 +88,16 @@ export function createForumView({ formatTime, replyItem, save, status, authorLab
       title.append(toggleButton);
       const body = document.createElement('p');
       body.textContent = thread.body;
-      const reply = document.createElement('button');
-      reply.type = 'button';
-      reply.className = 'forum-reply';
-      reply.textContent = 'Reply';
-      reply.setAttribute('aria-label', 'Reply to ' + thread.title);
-      reply.addEventListener('click', () => choose(thread));
+      item.append(meta, title, body);
+      if (canPost()) {
+        const reply = document.createElement('button');
+        reply.type = 'button';
+        reply.className = 'forum-reply';
+        reply.textContent = 'Reply';
+        reply.setAttribute('aria-label', 'Reply to ' + thread.title);
+        reply.addEventListener('click', () => choose(thread));
+        item.append(reply);
+      }
       const count = thread.replies.filter(r => !r.deleted).length;
       const summary = document.createElement('button');
       summary.type = 'button';
@@ -101,7 +106,7 @@ export function createForumView({ formatTime, replyItem, save, status, authorLab
         (open ? 'Hide ' : '') + (count === 1 ? '1 reply' : count + ' replies');
       summary.setAttribute('aria-expanded', String(open));
       summary.addEventListener('click', () => toggle(thread.id));
-      item.append(meta, title, body, reply, summary);
+      item.append(summary);
 
       if (open) {
         const replies = document.createElement('ol');
@@ -162,7 +167,7 @@ export function createForumView({ formatTime, replyItem, save, status, authorLab
 
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (!target || busy) return;
+    if (!target || busy || !canPost()) return;
     const text = input.value.trim();
     if (!text) {
       errorBox.textContent = 'Type a reply first.';

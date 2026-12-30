@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-12-29 — Local recordings and verified discussion authors
+
+The local Vite server streams recordings from an ignored directory under `.objexx-data`. Each upload has its own directory and becomes visible only after the file and metadata are complete. A separate browser cookie lets a guest remove their own video without changing the account session. Optional installed videos use a local manifest in `public/local-scenes`. The normal development build can include that folder, so keep it local.
+
+The server verifies the author of each new discussion post and each restored browser post. A saved name alone cannot grant posting access. Archived accounts have a public profile and cannot sign in. Guests can still read discussions and remove their previously owned messages.
+
+The site calendar applies a 2016 ceiling when displaying dates. Changing `siteYear` in `src/site-dates.js` changes the ceiling in one place. Keep real dates in the News source and real timestamps in the database. Ordering, game clocks, rewards and cookie expiration use real time.
+
 ## 2026-12-29 — Replies in the Forum
 
 Each topic stores its own reply list. The shared comment rules preserve a reply’s exact parent and discard deleted text without losing later responses. The Forum uses a thread and reply ID pair to avoid giving a guest control of a different message with the same imported ID. A missing reply list means an existing topic has no responses yet.

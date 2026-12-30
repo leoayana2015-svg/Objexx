@@ -20,6 +20,10 @@ The suite verifies access gating, cookie behavior, login limits, security header
 
 ## Browser checks
 
+Use a disposable local server with a fresh data directory and a separate Chrome profile. Confirm guests can read posts and open author pages. Sign in with a test account and check comments, Forum posts and replies before and after reloading. Confirm new posts display 2016 and earlier posts retain their years.
+
+In Videos, preview a short disposable WebM or MP4, post it, filter by place, refresh, seek and close the player. Confirm the menu music resumes only when enabled. Check a different browser cannot delete the upload, then cancel and confirm deletion as the owner.
+
 For discussion navigation, try these checks with disposable posts in both a Forum thread and a map discussion.
 
 1. Post replies several levels deep. Add unrelated replies between them. Leave a reply draft open.

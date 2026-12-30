@@ -23,7 +23,11 @@ Choose **Games** for either city. To switch characters, choose **Menu → Go Hom
 
 **Catch a train** in Objexx City. Follow the yellow Trains signs southwest from the Gear Shop to Central Station. On foot, use **F** / **X** at an open train door. Click a destination or use the arrow keys and **Enter** / D-pad and **A**. **Esc** / **B** cancels before departure. The train goes to Yoyle City or Objexx Test Place. Rejoin Objexx City from Games to return to the platform.
 
-**Meet up** using the Playing Now totals on Home and Games. Each game connection counts once, including players inside buildings. On the local site, choose **Comments** next to any map to post or reply. The original conversation stays in General. Use **Delete** beside your own comment or reply and confirm. Other replies stay visible. In Objexx City, use **F** / **X** beside a bench to sit down or get up. Both the station clock and the tower read your device’s local time.
+**Meet up** using the Playing Now totals on Home and Games. Each game connection counts once, including players inside buildings. On the local site, choose **Comments** next to any map. Guests can read discussions. Sign in to post, start a Forum thread or reply. Select an author’s name to open their page. The original conversation stays in General. Use **Delete** beside your own comment or reply and confirm. Other replies stay visible. In Objexx City, use **F** / **X** beside a bench to sit down or get up. Both the station clock and the tower read your device’s local time.
+
+**Videos** lets you watch recordings by place. On the local development server, choose a WebM or MP4 file up to 100 MB, check the title and place, then choose **Preview** or **Post Video**. Use **Delete** to remove your uploads. If you posted as a guest, use the same browser while it still has its upload cookie. Local recordings stay on this computer.
+
+The site currently displays new activity in 2016. Earlier posts keep their original years. Sorting uses the actual time of posting.
 
 **Forum** lets you open any thread by its title or reply count. Choose **Reply** under the topic or an individual message. Use **Post Reply** or **Ctrl/Command + Enter** to send. Cancel or press **Esc** to put a reply aside. Forum and map drafts stay separate until you reload the page or switch accounts. Choose **Refresh** to check for new responses.
 

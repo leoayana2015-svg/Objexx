@@ -1,5 +1,14 @@
+import { siteYear } from './site-dates.js';
+
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
+  {
+    id: 'player-videos',
+    title: 'Share your recordings in Videos',
+    date: 'Dec 29, 2026',
+    build: 37,
+    body: 'Open Videos to watch player recordings or share your own on the local server. Choose a WebM or MP4 up to 100 MB, preview it and select Post Video. Filter by place or delete your own posts. Anyone can read Comments and Forum threads. Sign in to post or reply, and select an author to see their page. Posts now show the year.',
+  },
   {
     id: 'river-bridges',
     title: 'Dive deeper in the Yoyle River',
@@ -198,5 +207,6 @@ export const newsPosts = [
 // The June posts predate the first Git snapshot. Keep release numbers
 // fixed so archived posts never inherit the current build from the header.
 export function newsDateline({ date, build }) {
-  return date + ' · ' + (build === null ? 'Before Build 1' : 'Build ' + build);
+  const label = date.replace(/\d{4}$/, year => String(siteYear(Number(year))));
+  return label + ' · ' + (build === null ? 'Before Build 1' : 'Build ' + build);
 }

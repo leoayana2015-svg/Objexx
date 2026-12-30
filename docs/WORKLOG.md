@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Local Videos and discussion accounts in Build 37
+
+- Added video previews, uploads, streaming, place filters and owner deletion. Local recordings and account data stay out of Git and the invite-only build.
+- Required verified accounts for new comments, topics and replies. Linked authors to their profiles and restored the active account from the server session. Site dates now display 2016 for recent activity and preserve earlier years.
+- Passed both build targets and 266 tests. Chrome checks covered account switching, reloads, nested replies, guest reading, upload ownership, playback, and Home and News at 320, 390 and 1152 pixels. The existing bundle size warning remains.
+- The development server has a 100 MB per-file limit. Check available disk space before testing a large recording collection.
+
 ## 2026-12-29 — Swim clear of the Yoyle River bridges in Build 36
 
 - Fixed a bank lock at all eight spans. The old padded water check also covered the last unit beside each wall, trapping swimmers at the 0.62 wall clearance. The new test uses the actual bridge decks. Hold Space or A to clear a deck and surface. A parked van above no longer blocks a diver.

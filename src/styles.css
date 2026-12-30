@@ -184,7 +184,8 @@ body:not(.home-active) #home-page {
 }
 
 .home-tabs a {
-  min-width: 92px;
+  flex: 1 0 auto;
+  min-width: 0;
   padding: 5px 10px;
   color: #ffffff;
   background: linear-gradient(180deg, #5d9cff 0%, #1057bd 100%);
@@ -1364,6 +1365,11 @@ h1.discussion-heading {
 }
 
 .comments-page[hidden] {
+  display: none;
+}
+
+.forum-compose-panel label[hidden],
+.comments-composer-panel label[hidden] {
   display: none;
 }
 

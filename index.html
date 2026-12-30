@@ -37,6 +37,7 @@
           <a id="catalog-tab-link" href="#">Catalog</a>
           <a id="shop-tab-link" href="#">Shop</a>
           <a id="browse-tab-link" href="#">Browse</a>
+          <a id="videos-tab-link" href="#">Videos</a>
           <a id="people-tab-link" href="#">People</a>
           <a id="forum-tab-link" href="#">Forum</a>
           <a id="comments-tab-link" href="#">Comments</a>
@@ -349,6 +350,47 @@
           </section>
         </main>
 
+        <main id="videos-page" hidden>
+          <section class="home-panel">
+            <h1>Post a Video</h1>
+            <form id="video-form">
+              <label>Recording <small>(WebM or MP4, up to 100 MB)</small>
+                <input id="video-file" type="file" accept=".webm,.mp4,video/webm,video/mp4" required />
+              </label>
+              <label>Title
+                <input id="video-title" type="text" maxlength="80" placeholder="Choose a recording first" required />
+              </label>
+              <label>Place
+                <select id="video-scope">
+                  <option value="general">General</option>
+                  <option value="neighborhood">Objexx Test Place</option>
+                  <option value="city">Objexx City</option>
+                  <option value="yoyle">Yoyle City</option>
+                </select>
+              </label>
+              <div class="comments-button-row">
+                <button class="menu-small-button" id="video-preview" type="button" disabled>Preview</button>
+                <button class="menu-small-button" id="video-post" type="submit" disabled>Post Video</button>
+              </div>
+              <p id="video-status" role="status">Visible to players on this local server.</p>
+            </form>
+          </section>
+          <section class="home-panel video-library">
+            <h1 class="discussion-heading">Player Videos <button type="button" id="video-refresh">Refresh</button></h1>
+            <label>Show
+              <select id="video-filter">
+                <option value="">All places</option>
+                <option value="general">General</option>
+                <option value="neighborhood">Objexx Test Place</option>
+                <option value="city">Objexx City</option>
+                <option value="yoyle">Yoyle City</option>
+              </select>
+            </label>
+            <ol id="video-list"></ol>
+            <p id="video-empty" hidden></p>
+          </section>
+        </main>
+
         <main id="news-page" class="news-page" hidden>
           <section class="home-panel news-index-panel">
             <h1>News</h1>
@@ -649,6 +691,29 @@
         </main>
       </div>
     </div>
+
+    <template id="recording-row">
+      <li class="recording">
+        <button type="button" class="recording-play" aria-haspopup="dialog" aria-controls="attachment-player">
+          <span class="recording-cover"><span class="recording-time"></span></span>
+          <span class="recording-title"></span>
+        </button>
+        <div class="recording-info">
+          By <button type="button" class="recording-author"></button>
+          <time></time>
+          <div class="recording-details"></div>
+          <button type="button" class="recording-remove">Delete</button>
+        </div>
+      </li>
+    </template>
+    <dialog id="attachment-player" class="game-menu-window" aria-labelledby="attachment-name">
+      <header class="game-menu-header">
+        <h2 id="attachment-name">Recording</h2>
+        <button class="menu-small-button" type="button">Close</button>
+      </header>
+      <video controls playsinline preload="none" aria-labelledby="attachment-name"></video>
+      <p role="status" hidden>Couldn’t play the recording. <a download>Save the video</a></p>
+    </dialog>
 
     <canvas id="game"></canvas>
     <div id="speech-stack" aria-live="polite"></div>

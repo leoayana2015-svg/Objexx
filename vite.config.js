@@ -4,11 +4,12 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { guestCommentKey, ownsComment, signedInAs, signInCommenter } from './server/comment-ownership.mjs';
+import { ownsComment, signedInAs, signInCommenter } from './server/comment-ownership.mjs';
 import { addComment, deleteComment, recentComments } from './src/comments.js';
 import { forumReplyKey, normalizeForumThreads } from './src/forum.js';
 import { WebSocketServer } from 'ws';
 import appPackage from './package.json' with { type: 'json' };
+import { createRecordingMiddleware } from './server/recordings.mjs';
 import { sendPlayerCounts } from './server/player-count.mjs';
 import { createSupervanRelay } from './server/supervan-relay.mjs';
 import { clampNumber, sanitizePlayerPosition } from './server/player-position.mjs';
@@ -21,9 +22,16 @@ const playableCharacterIds = new Set(['pen', 'marker', 'liy']);
 const favoriteObjects = ['Pen', 'Marker', 'Liy'];
 
 export default defineConfig(({ mode }) => ({
+  server: {
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.objexx-data/**'] },
+    watch: { ignored: ['**/.objexx-data/**'] },
+  },
   define: {
     'import.meta.env.OBJEXX_VERSION': JSON.stringify(appPackage.version),
     'import.meta.env.OBJEXX_BUILD': JSON.stringify(getBuildNumber()),
+    'import.meta.env.OBJEXX_LOCAL_VIDEOS': JSON.stringify(
+      mode !== 'private-preview' && existsSync(join(rootDir, 'public/local-scenes/videos.json')),
+    ),
     'import.meta.env.OBJEXX_VASE_FILMS': JSON.stringify(
       mode !== 'private-preview' && [...playableCharacterIds].every(id =>
         existsSync(join(rootDir, 'public/local-scenes', id + '.mp4'))) ? '/local-scenes/' : '',
@@ -224,6 +232,9 @@ function objexxPublicDataPlugin() {
   return {
     name: 'objexx-public-data',
     configureServer(server) {
+      server.middlewares.use(createRecordingMiddleware({
+        directory: join(rootDir, '.objexx-data', 'videos'), readDb, verifiedAuthor: videoAuthor,
+      }));
       let lastWrite = Promise.resolve();
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith('/api/objexx')) {
@@ -328,7 +339,7 @@ async function handleMigrate(body, res) {
     const password = String(account?.password ?? '');
     const key = getUserKey(username);
 
-    if (!username || !password || db.accounts[key]) continue;
+    if (db.accounts[key] || validateAccount(username, password)) continue;
 
     db.accounts[key] = {
       username,
@@ -340,7 +351,7 @@ async function handleMigrate(body, res) {
 
   for (const [profileKey, profile] of Object.entries(profiles)) {
     const key = getUserKey(profile?.username || profileKey);
-    if (!db.accounts[key]) continue;
+    if (!db.accounts[key] || isArchived(db.accounts[key])) continue;
 
     const incoming = sanitizeProfile(profile, db.accounts[key].username);
     const current = db.profiles[key];
@@ -357,7 +368,7 @@ async function handleMigrate(body, res) {
 
   for (const [follower, targets] of Object.entries(follows)) {
     const followerKey = getUserKey(follower);
-    if (!db.accounts[followerKey] || !Array.isArray(targets)) continue;
+    if (!db.accounts[followerKey] || isArchived(db.accounts[followerKey]) || !Array.isArray(targets)) continue;
 
     db.follows[followerKey] = [...new Set(targets.map(getUserKey))]
       .filter((targetKey) => db.accounts[targetKey] && targetKey !== followerKey)
@@ -368,32 +379,10 @@ async function handleMigrate(body, res) {
   // Restore comment access only when the saved login matches the server.
   const activeKey = getUserKey(body?.sessionUsername);
   const account = db.accounts[activeKey];
-  if (account?.password && account.password === accounts[activeKey]?.password) {
+  if (account?.password && !isArchived(account) && account.password === accounts[activeKey]?.password) {
     signInCommenter(res, account);
   }
-  // A stale browser copy must not restore the text on the next migration.
-  const removed = new Set(db.deletedCommentIds);
-  const incomingComments = comments.filter(c => !removed.has(String(c?.id)));
-  db.comments = recentComments([...db.comments, ...incomingComments]);
-
-  // An offline copy can contribute missing posts but cannot claim another
-  // registered player's name. Existing server authors always take priority.
-  function forumAuthor(author) {
-    if (typeof author !== 'string') return 'Guest';
-    const key = getUserKey(author);
-    const owner = db.accounts[key];
-    if (!owner?.password) return author;
-    return signedInAs(res, owner) || accounts[key]?.password === owner.password ? owner.username : 'Guest';
-  }
-  for (const thread of forumThreads) {
-    if (!thread || typeof thread !== 'object') continue;
-    thread.author = forumAuthor(thread.author);
-    if (!Array.isArray(thread.replies)) continue;
-    for (const reply of thread.replies) {
-      if (reply && typeof reply === 'object') reply.author = forumAuthor(reply.author);
-    }
-  }
-  db.forumThreads = normalizeForumThreads([...db.forumThreads, ...forumThreads], new Set(db.deletedForumReplyIds));
+  mergeVerifiedDiscussions(db, res, comments, forumThreads);
 
   const knownMessageIds = new Set(db.messages.map((message) => message.id));
   for (const message of messages) {
@@ -450,7 +439,7 @@ async function handleLogin(body, res) {
     return;
   }
 
-  if (!account || account.password !== password) {
+  if (!account || isArchived(account) || account.password !== password) {
     sendJson(res, 401, { error: 'Username or password is wrong.' });
     return;
   }
@@ -466,7 +455,7 @@ async function handleProfile(body, res) {
   const db = await readDb();
   const key = getUserKey(username);
 
-  if (!db.accounts[key]) {
+  if (!db.accounts[key] || isArchived(db.accounts[key])) {
     sendJson(res, 404, { error: 'Register or login before saving a public page.' });
     return;
   }
@@ -481,7 +470,7 @@ async function handleFollow(body, res) {
   const target = getUserKey(body?.target);
   const db = await readDb();
 
-  if (!db.accounts[follower]) {
+  if (!db.accounts[follower] || isArchived(db.accounts[follower])) {
     sendJson(res, 404, { error: 'Login before following people.' });
     return;
   }
@@ -510,12 +499,63 @@ async function handleFollow(body, res) {
   sendJson(res, 200, publicState(db, res));
 }
 
+function isArchived(account) {
+  return account?.archived === true || getUserKey(account?.username) === 'objexx';
+}
+
 function verifiedAuthor(db, res, author) {
-  if (author != null && typeof author !== 'string') return null;
-  const name = getUserKey(author);
-  if (!name || name === 'you' || name === 'guest') return 'You';
-  const account = db.accounts[name];
-  return signedInAs(res, account) ? account.username : null;
+  if (typeof author !== 'string') return null;
+  const key = getUserKey(author);
+  const account = db.accounts[key];
+  return !isArchived(account) && signedInAs(res, account) ? account.username : null;
+}
+
+// The gallery supports browser-owned guest uploads. Text discussions require
+// the author to be signed in, even when restoring an old offline copy.
+function videoAuthor(db, res, author) {
+  if (!author || ['guest', 'you'].includes(getUserKey(author))) return 'You';
+  return verifiedAuthor(db, res, author);
+}
+
+function mergeVerifiedDiscussions(db, res, comments, threads) {
+  const user = sessionUsername(db, res);
+  if (!user) return;
+  const ownPost = row => {
+    if (!row || row.deleted || !['string', 'number'].includes(typeof row.id) || !String(row.id)) return null;
+    if (verifiedAuthor(db, res, row.author) !== user) return null;
+    return { ...row, id: String(row.id), author: user };
+  };
+
+  // Normal posting has a rolling limit, but restoring browser data should
+  // never evict an existing server post just because the copy is newer.
+  function retainsAll(before, after) {
+    const ids = new Set(after.map(post => post.id));
+    return before.every(post => ids.has(post.id));
+  }
+
+  const removed = new Set(db.deletedCommentIds);
+  const incoming = comments.map(ownPost).filter(post => post && !removed.has(post.id));
+  const merged = recentComments([...db.comments, ...incoming]);
+  if (retainsAll(db.comments, merged)) db.comments = merged;
+
+  // A player may restore a reply to another author's existing topic, but
+  // cannot create the other author's topic, change its title or act for them.
+  const known = new Map(db.forumThreads.map(thread => [thread.id, thread]));
+  const copies = [];
+  for (const thread of threads) {
+    const original = known.get(String(thread?.id)) || ownPost(thread);
+    if (!original) continue;
+    const replies = Array.isArray(thread?.replies) ? thread.replies.map(ownPost).filter(Boolean) : [];
+    copies.push({ ...original, replies });
+  }
+  const combined = normalizeForumThreads([...db.forumThreads, ...copies], new Set(db.deletedForumReplyIds));
+  if (retainsAll(db.forumThreads, combined)) {
+    for (const thread of combined) {
+      const old = known.get(thread.id);
+      if (old && !retainsAll(old.replies, thread.replies)) thread.replies = old.replies;
+    }
+    db.forumThreads = combined;
+  }
 }
 
 async function handleComment(body, res) {
@@ -531,7 +571,6 @@ async function handleComment(body, res) {
     return;
   }
   db.comments = result.comments;
-  if (author === 'You') db.guestCommentOwners[result.id] = guestCommentKey(res);
   await writeDb(db);
   sendJson(res, 200, publicState(db, res));
 }
@@ -613,7 +652,6 @@ async function handleForumReply(body, res, remove) {
       return;
     }
     thread.replies = result.comments;
-    if (author === 'You') db.guestForumReplyOwners[forumReplyKey(thread.id, result.id)] = guestCommentKey(res);
   }
   await writeDb(db);
   sendJson(res, 200, publicState(db, res));
@@ -740,11 +778,16 @@ function normalizeDb(db) {
   };
 }
 
+function sessionUsername(db, res) {
+  return Object.values(db.accounts).find(account => !isArchived(account) && signedInAs(res, account))?.username ?? null;
+}
+
 function publicState(db, res) {
   const followers = countFollowers(db.follows);
   const people = Object.entries(db.accounts)
     .map(([key, account]) => ({
       username: account.username,
+      ...(isArchived(account) ? { archived: true } : {}),
       createdAt: account.createdAt || Date.now(),
       profile: db.profiles[key] || getDefaultProfile(account.username),
       followersCount: followers[key] || 0,
@@ -753,6 +796,7 @@ function publicState(db, res) {
     .sort((a, b) => a.username.localeCompare(b.username));
 
   return {
+    sessionUsername: sessionUsername(db, res),
     people,
     comments: db.comments,
     ownCommentIds: db.comments.filter(c => ownsComment(db, res, c)).map(c => c.id),
@@ -858,6 +902,7 @@ function messagesForUser(db, userKey) {
 
 function validateAccount(username, password) {
   if (!username || !password) return 'Type a username and password first.';
+  if (['objexx', 'guest', 'you'].includes(getUserKey(username))) return 'That username is reserved.';
   if (username.length < 3 || username.length > 16) return 'Username must be 3-16 characters.';
   if (!/^[a-z0-9_]+$/i.test(username)) return 'Use letters, numbers, or underscores.';
   if (password.length < 4) return 'Password must be at least 4 characters.';

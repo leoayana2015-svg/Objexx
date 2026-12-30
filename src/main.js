@@ -1,9 +1,11 @@
 import './styles.css';
+import { formatCommentTime, siteDay } from './site-dates.js';
+import { createVideos } from './videos.js';
 import { createForumView } from './forum-view.js';
 import { enableParentJump } from './discussion-links.js';
 import { forumReplyKey, normalizeForumThreads } from './forum.js';
 import { newsDateline, newsPosts } from './news.js';
-import { addComment, commentThreads, deleteComment, recentComments } from './comments.js';
+import { commentThreads, deleteComment, recentComments } from './comments.js';
 import { createSwordGrip } from './sword-grip.js';
 import { createMuseumMemory } from './museum-memory.js';
 import { fitEdgeSuspension, supportVanAtEdge } from './van-edge.js';
@@ -81,6 +83,9 @@ const messagesLink = document.querySelector('#messages-link');
 const friendsLink = document.querySelector('#friends-link');
 const helpLink = document.querySelector('#help-link');
 const homeTabLink = document.querySelector('#home-tab-link');
+const videosTabLink = document.querySelector('#videos-tab-link');
+const videosPage = document.querySelector('#videos-page');
+let videos;
 const gamesTabLink = document.querySelector('#games-tab-link');
 const catalogTabLink = document.querySelector('#catalog-tab-link');
 const shopTabLink = document.querySelector('#shop-tab-link');
@@ -128,6 +133,7 @@ const commentCancel = document.querySelector('#comment-cancel');
 const commentPostButton = document.querySelector('#comment-post');
 const commentsBackHomeButton = document.querySelector('#comments-back-home');
 const commentsStatus = document.querySelector('#comments-status');
+const attachmentPlayer = document.querySelector('#attachment-player');
 const commentsList = document.querySelector('#comments-list');
 const peopleSearchInput = document.querySelector('#people-search');
 const peopleRefreshButton = document.querySelector('#people-refresh');
@@ -189,7 +195,11 @@ const forumBodyInput = document.querySelector('#forum-body');
 const forumPostButton = document.querySelector('#forum-post');
 const forumClearButton = document.querySelector('#forum-clear');
 const forumStatus = document.querySelector('#forum-status');
+const updateCommentComposer = setupDiscussionComposer(commentPostButton, commentTextInput);
+const updateForumComposer = setupDiscussionComposer(forumPostButton, forumTitleInput, forumBodyInput);
 const forumView = createForumView({
+  canPost: canPostDiscussion,
+  authorNode: discussionAuthorNode,
   formatTime: formatCommentTime,
   replyItem: commentItem,
   authorLabel: discussionAuthor,
@@ -2919,6 +2929,22 @@ function bindInput() {
     event.preventDefault();
     showHomeMain();
   });
+  videos = createVideos({
+    author: () => localPlayerName,
+    openProfile: name => getPerson(name) ? () => showPublicProfile(name) : null,
+    pauseMusic() {
+      stopCommentJingle(true);
+      stopPageMusic();
+    },
+    resumeMusic: playPageMusic,
+  });
+  videosTabLink.addEventListener('click', event => {
+    event.preventDefault();
+    if (privatePreview) return;
+    showHomeView('videos');
+    setHomeTabActive(videosTabLink);
+    waitForPublicData().then(videos.load);
+  });
   gamesTabLink?.addEventListener('click', (event) => {
     event.preventDefault();
     showGamesPage();
@@ -3241,7 +3267,7 @@ function bindInput() {
 }
 
 function initializeAuth() {
-  const session = loadSession();
+  const session = apiAvailable ? { username: publicData.sessionUsername } : loadSession();
 
   if (session?.username) {
     setLocalPlayerName(session.username);
@@ -3274,6 +3300,7 @@ function initializePrivatePreview() {
     myObjexxLink,
     messagesLink,
     friendsLink,
+    videosTabLink,
     peopleTabLink,
     forumTabLink,
     commentsTabLink,
@@ -3434,6 +3461,7 @@ function sanitizeUsername(value) {
 function setLocalPlayerName(username) {
   if (localPlayerName !== (username || 'You')) {
     returnPoints.clear();
+    videos?.clearSelection();
     forumView.reset();
     commentDrafts.clear();
     selectCommentTarget(null);
@@ -3569,13 +3597,36 @@ function showBrowsePage() {
   renderBrowseResults();
 }
 
+function canPostDiscussion() {
+  return !privatePreview && apiAvailable && isRealPlayer(localPlayerName)
+    && publicData.sessionUsername === localPlayerName;
+}
+
+// Leave the map selector, older posts and their delete controls available to readers.
+function setupDiscussionComposer(post, ...fields) {
+  const login = document.createElement('button');
+  login.type = 'button';
+  login.textContent = 'Log in or register';
+  login.addEventListener('click', () => {
+    showHomeMain();
+    loginUsernameInput.select();
+  });
+  post.before(login);
+  return () => {
+    const allowed = canPostDiscussion();
+    login.hidden = allowed;
+    post.hidden = !allowed;
+    for (const field of fields) field.closest('label').hidden = !allowed;
+  };
+}
+
 async function showForumPage() {
   if (privatePreview) return;
   showHomeView('forum');
   setHomeTabActive(forumTabLink);
   renderForumThreads();
   setForumStatus(
-    apiAvailable ? 'Choose a thread to read replies or post your own.' : 'Threads and replies are saved in this browser.',
+    canPostDiscussion() ? 'Choose a thread to read replies or post your own.' : discussionReadOnlyMessage(),
     'neutral',
   );
   await syncPublicDataIntoVisibleViews();
@@ -3593,11 +3644,15 @@ function commentDraftKey(scope, parentId = null) {
   return JSON.stringify([scope, parentId]);
 }
 
+function discussionReadOnlyMessage() {
+  return apiAvailable ? 'Log in to post or reply.' : 'Offline. Reconnect to post or reply.';
+}
+
 function selectCommentsScope(scope) {
   commentsScope = commentScopeSelect.value = scope;
   selectCommentTarget(null);
   renderComments();
-  setCommentsStatus(apiAvailable ? 'Comments are public.' : 'Comments are saved in this browser.', 'neutral');
+  setCommentsStatus(canPostDiscussion() ? 'Comments are public.' : discussionReadOnlyMessage(), 'neutral');
 }
 
 function selectCommentTarget(comment) {
@@ -3691,6 +3746,7 @@ function showHomeView(view) {
   debugState.homeView = activeHomeView;
   homeMain.hidden = view !== 'home';
   gamesPage.hidden = view !== 'games';
+  videosPage.hidden = view !== 'videos';
   catalogPage.hidden = view !== 'catalog';
   shopPage.hidden = view !== 'shop';
   browsePage.hidden = view !== 'browse';
@@ -3716,6 +3772,7 @@ function setHomeTabActive(activeLink) {
     catalogTabLink,
     shopTabLink,
     browseTabLink,
+    videosTabLink,
     peopleTabLink,
     forumTabLink,
     commentsTabLink,
@@ -4503,6 +4560,7 @@ function openBrowseEntry(action) {
 }
 
 function renderForumThreads() {
+  updateForumComposer();
   forumClearButton.hidden = apiAvailable;
   forumView.render(loadForumThreads());
 }
@@ -4520,6 +4578,7 @@ async function saveForumReply(change) {
   forumPostButton.disabled = forumClearButton.disabled = true;
   try {
     await waitForPublicData();
+    if (!change.id && !canPostDiscussion()) throw new Error(discussionReadOnlyMessage());
     if (apiAvailable) {
       const action = change.id ? 'forum/delete-reply' : 'forum/reply';
       adoptPublicState(await requestPublicApi(action, { method: 'POST', body }));
@@ -4542,9 +4601,7 @@ async function saveForumReply(change) {
       const threads = loadForumThreads();
       const thread = threads.find(t => t.id === change.threadId);
       if (!thread) throw new Error('This thread is no longer available.');
-      const result = change.id
-        ? deleteComment(thread.replies, change, c => canDeleteForumReply(thread.id, c))
-        : addComment(thread.replies, body);
+      const result = deleteComment(thread.replies, change, c => canDeleteForumReply(thread.id, c));
       if (result.error) throw new Error(result.error);
       thread.replies = result.comments;
       saveForumThreads(threads);
@@ -4556,7 +4613,7 @@ async function saveForumReply(change) {
 }
 
 async function postForumThread() {
-  if (privatePreview || forumPostButton.disabled) return;
+  if (!canPostDiscussion() || forumPostButton.disabled) return;
   const title = forumTitleInput.value.trim().replace(/\s+/g, ' ').slice(0, 48);
   const body = forumBodyInput.value.trim().replace(/\s+/g, ' ').slice(0, 220);
   if (!title || !body) {
@@ -4567,18 +4624,12 @@ async function postForumThread() {
   const controls = [forumPostButton, forumClearButton, forumTitleInput, forumBodyInput];
   for (const control of controls) control.disabled = true;
   try {
-    await waitForPublicData();
     const post = { author: localPlayerName, title, body };
-    if (apiAvailable) {
-      adoptPublicState(await requestPublicApi('forum', { method: 'POST', body: post }));
-    } else {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      saveForumThreads([{ ...post, id, createdAt: Date.now(), replies: [] }, ...loadForumThreads()]);
-    }
+    adoptPublicState(await requestPublicApi('forum', { method: 'POST', body: post }));
     forumTitleInput.value = '';
     forumBodyInput.value = '';
     renderForumThreads();
-    setForumStatus(apiAvailable ? 'Thread posted publicly.' : 'Thread saved in this browser.', 'success');
+    setForumStatus('Thread posted publicly.', 'success');
   } catch (error) {
     setForumStatus(error.message || 'Could not post this thread.', 'error');
   } finally {
@@ -4632,14 +4683,14 @@ function getDefaultForumThreads() {
       title: 'House doors are working',
       body: 'Try walking up to a door and pressing F, or X Button on controller.',
       author: 'Objexx',
-      createdAt: Date.now() - 1000 * 60 * 45,
+      createdAt: Date.parse('2013-06-11T00:59:40.847Z'),
     },
     {
       id: 'marker',
       title: 'Marker sightings thread',
       body: 'Post here if Marker looks strange in the test place.',
       author: 'Objexx',
-      createdAt: Date.now() - 1000 * 60 * 90,
+      createdAt: Date.parse('2013-06-11T00:14:40.847Z'),
     },
   ];
 }
@@ -4895,7 +4946,7 @@ function setCommentBusy(busy) {
 }
 
 async function postComment() {
-  if (privatePreview || commentPostButton.disabled) return;
+  if (!canPostDiscussion() || commentPostButton.disabled) return;
   const text = commentTextInput.value.trim().replace(/\s+/g, ' ').slice(0, 180);
   if (!text) {
     setCommentsStatus(commentTarget ? 'Type a reply first.' : 'Type a comment first.', 'error');
@@ -4909,22 +4960,15 @@ async function postComment() {
     return;
   }
 
-  const body = { author: localPlayerName || 'Guest', text, scope: commentsScope, parentId: commentTarget?.id ?? null };
+  const body = { author: localPlayerName, text, scope: commentsScope, parentId: commentTarget?.id ?? null };
   setCommentBusy(true);
   try {
-    await waitForPublicData();
-    if (apiAvailable) {
-      adoptPublicState(await requestPublicApi('comments', { method: 'POST', body }));
-    } else {
-      const result = addComment(loadComments(), body);
-      if (result.error) throw new Error(result.error);
-      saveComments(result.comments);
-    }
+    adoptPublicState(await requestPublicApi('comments', { method: 'POST', body }));
     commentDrafts.delete(commentDraftKey(body.scope, body.parentId));
     if (body.scope === commentsScope && (commentTarget?.id ?? null) === body.parentId) {
       selectCommentTarget(null);
       const item = body.parentId ? 'Reply' : 'Comment';
-      setCommentsStatus(item + (apiAvailable ? ' posted publicly.' : ' saved in this browser.'), 'success');
+      setCommentsStatus(item + ' posted publicly.', 'success');
     }
     renderComments();
     if (!commentsPage.hidden && body.scope === commentsScope) {
@@ -5051,6 +5095,8 @@ function stopCommentJingle(reset = false) {
 }
 
 function renderComments() {
+  updateCommentComposer();
+  if (commentTarget && !canPostDiscussion()) selectCommentTarget(null);
   const comments = loadComments();
   if (commentTarget && !comments.some(c => c.id === commentTarget.id && !c.deleted)) {
     selectCommentTarget(null);
@@ -5082,6 +5128,16 @@ function renderComments() {
   }
 }
 
+function discussionAuthorNode(author) {
+  if (!isRealPlayer(author) || !getPerson(author)) return document.createTextNode(author);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'comment-author-button';
+  button.textContent = author;
+  button.addEventListener('click', () => showPublicProfile(author));
+  return button;
+}
+
 function commentItem(comment, parent, forum = null) {
   const item = document.createElement('li');
   if (comment.deleted) {
@@ -5092,7 +5148,6 @@ function commentItem(comment, parent, forum = null) {
   const meta = document.createElement('div');
   const time = document.createElement('span');
   const body = document.createElement('p');
-  const reply = document.createElement('button');
 
   meta.className = 'comment-meta';
   time.textContent = formatCommentTime(comment.createdAt);
@@ -5100,17 +5155,7 @@ function commentItem(comment, parent, forum = null) {
   body.textContent = comment.text;
   item.dataset.commentId = comment.id;
   const author = discussionAuthor(comment, forum?.threadId);
-  if (isRealPlayer(author) && getPerson(author)) {
-    const authorButton = document.createElement('button');
-    authorButton.type = 'button';
-    authorButton.className = 'comment-author-button';
-    authorButton.textContent = comment.author;
-    authorButton.addEventListener('click', () => showPublicProfile(comment.author));
-    meta.append(authorButton);
-  } else {
-    meta.append(author);
-  }
-  meta.append(time);
+  meta.append(discussionAuthorNode(author), time);
   item.append(meta);
   if (parent) {
     const reference = document.createElement(parent.deleted ? 'div' : 'button');
@@ -5122,15 +5167,19 @@ function commentItem(comment, parent, forum = null) {
     if (!parent.deleted) enableParentJump(reference, parent.id);
     item.append(reference);
   }
-  reply.type = 'button';
-  reply.className = forum ? 'forum-reply' : 'comment-reply';
-  reply.textContent = 'Reply';
-  reply.setAttribute('aria-label', 'Reply to ' + author);
-  reply.addEventListener('click', () => {
-    if (forum) return forum.reply();
-    if (!commentPostButton.disabled && commentTarget?.id !== comment.id) selectCommentTarget(comment);
-  });
-  item.append(body, reply);
+  item.append(body);
+  if (canPostDiscussion()) {
+    const reply = document.createElement('button');
+    reply.type = 'button';
+    reply.className = forum ? 'forum-reply' : 'comment-reply';
+    reply.textContent = 'Reply';
+    reply.setAttribute('aria-label', 'Reply to ' + author);
+    reply.addEventListener('click', () => {
+      if (forum) return forum.reply();
+      if (!commentPostButton.disabled && commentTarget?.id !== comment.id) selectCommentTarget(comment);
+    });
+    item.append(reply);
+  }
   if (forum ? canDeleteForumReply(forum.threadId, comment) : canDeleteComment(comment)) {
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -5162,19 +5211,6 @@ function saveComments(comments) {
     throw new Error('Could not save comments in this browser.');
   }
   publicData.comments = comments;
-}
-
-function formatCommentTime(timestamp) {
-  if (!timestamp) {
-    return 'Just now';
-  }
-
-  return new Date(timestamp).toLocaleString([], {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
 }
 
 function setCommentsStatus(message, type) {
@@ -5454,6 +5490,7 @@ function setMessagesStatus(message, type) {
 
 function createEmptyPublicData() {
   return {
+    sessionUsername: null,
     people: [],
     comments: [],
     ownCommentIds: new Set(),
@@ -5499,7 +5536,10 @@ async function refreshPublicData() {
   try {
     const state = await requestPublicApi('state');
     // A successful post or login during the request already gave us fresh data.
-    if (before === publicData) adoptPublicState(state);
+    if (before === publicData) {
+      adoptPublicState(state);
+      if ((publicData.sessionUsername || 'You') !== localPlayerName) initializeAuth();
+    }
     return true;
   } catch (error) {
     if (before !== publicData) return true;
@@ -5593,6 +5633,11 @@ function normalizePublicData(state) {
       .sort((a, b) => a.username.localeCompare(b.username));
   }
 
+  // Never grant posting access from the browser's saved name or offline accounts.
+  if (isRealPlayer(state?.sessionUsername) && next.people.some(
+    person => !person.archived && person.username === state.sessionUsername,
+  )) next.sessionUsername = state.sessionUsername;
+
   if (Array.isArray(state?.comments)) {
     next.comments = recentComments(state.comments);
     next.ownCommentIds = new Set(state.ownCommentIds || []);
@@ -5621,6 +5666,7 @@ function normalizePerson(person) {
 
   return {
     username,
+    archived: person.archived === true,
     createdAt: Number(person.createdAt) || Date.now(),
     profile: { ...getDefaultProfile(username), ...(person.profile || {}), username },
     followersCount: Number(person.followersCount) || 0,
@@ -5876,7 +5922,7 @@ function renderPublicProfile(username) {
   setAvatarImage(publicProfileAvatarImage, profile.object, profile.displayName || person.username);
   publicProfileFollowers.textContent = stats.followers;
   publicProfileFollowing.textContent = stats.following;
-  publicProfileCreated.textContent = formatMemberSince(person.createdAt);
+  publicProfileCreated.textContent = formatMemberSince(person);
   publicProfileAboutText.textContent = profile.about || 'This Objexx page has not been edited yet.';
   publicProfilePage.dataset.color = getProfileColorSlug(profile.color || 'Classic Blue');
   updateFollowButton(publicFollowButton, person.username);
@@ -6100,14 +6146,18 @@ function updateHomeStats() {
   debugState.publicAccountsCount = getPeople().length;
 }
 
-function formatMemberSince(timestamp) {
-  if (!timestamp) return 'Today';
-
-  return new Date(timestamp).toLocaleDateString([], {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+function formatMemberSince(person) {
+  // An archived post can predate the local account that now owns it.
+  let first = person.createdAt;
+  function include(post) {
+    if (post.author === person.username && post.createdAt < first) first = post.createdAt;
+  }
+  loadComments().forEach(include);
+  for (const thread of loadForumThreads()) {
+    include(thread);
+    thread.replies.forEach(include);
+  }
+  return first ? siteDay(first).label : 'Today';
 }
 
 function isRealPlayer(username) {
@@ -6261,7 +6311,7 @@ function setWorldMusicTrack(track) {
 
 function playPageMusic(reset = false) {
   if (!settings.musicEnabled) return;
-  if (commentJingleActive) return;
+  if (commentJingleActive || attachmentPlayer.open) return;
   if (!document.body.classList.contains('home-active')) return;
 
   const trackChanged = setPageMusicTrack(getDesiredPageMusicTrack());
