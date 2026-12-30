@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Follow a reply to its parent in Build 35
+
+- Made “In reply to” focus and highlight the parent message. Back to reply retraces each step. This works with identical excerpts and keeps the editor open. Deleted posts remain plain labels.
+- Scoped each lookup to the visible discussion. No changes to stored comments, Forum records, ownership or the account API.
+- Both builds and 253 tests passed with the existing bundle warning. Isolated Chrome checks included 150 jumps across 18 combinations of discussion, screen width and storage mode. Checked keyboard focus, deletion, drafts, private preview, and the dated News entry on Home and in the archive. A busy fixture port required a rerun on an unused loopback port.
+- For future layout changes, repeat the checks in `docs/TESTING.md`.
+
 ## 2026-12-29 — Make Forum topics into conversations in Build 34
 
 - Added expandable Forum topics with response counts, replies to posts or other replies, and removal of your own replies. Existing threads work without re-posting. Server writes now run in sequence so simultaneous replies survive.

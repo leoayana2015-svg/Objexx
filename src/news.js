@@ -1,6 +1,13 @@
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'follow-replies',
+    title: 'Follow a reply back to its post',
+    date: 'Dec 29, 2026',
+    build: 35,
+    body: 'In the Forum or Comments, select “In reply to” to jump to the exact post someone answered. Choose Back to reply to return. You can follow several replies in a row and retrace them without losing your draft.',
+  },
+  {
     id: 'discussion-drafts',
     title: 'Keep your place in a discussion',
     date: 'Dec 29, 2026',

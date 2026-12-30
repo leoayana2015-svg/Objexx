@@ -1,5 +1,6 @@
 import './styles.css';
 import { createForumView } from './forum-view.js';
+import { enableParentJump } from './discussion-links.js';
 import { forumReplyKey, normalizeForumThreads } from './forum.js';
 import { newsDateline, newsPosts } from './news.js';
 import { addComment, commentThreads, deleteComment, recentComments } from './comments.js';
@@ -5112,12 +5113,13 @@ function commentItem(comment, parent, forum = null) {
   meta.append(time);
   item.append(meta);
   if (parent) {
-    const reference = document.createElement('div');
+    const reference = document.createElement(parent.deleted ? 'div' : 'button');
     reference.className = 'comment-reply-to';
     const excerpt = parent.text.length > 56 ? parent.text.slice(0, 55) + '…' : parent.text;
     reference.textContent = parent.deleted
       ? 'In reply to a deleted comment'
       : 'In reply to ' + discussionAuthor(parent, forum?.threadId) + (forum || parent.parentId ? ' · “' + excerpt + '”' : '');
+    if (!parent.deleted) enableParentJump(reference, parent.id);
     item.append(reference);
   }
   reply.type = 'button';

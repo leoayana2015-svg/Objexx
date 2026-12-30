@@ -1472,6 +1472,40 @@ h1.discussion-heading {
   font-size: 12px;
 }
 
+#forum-list button.comment-reply-to,
+#comments-list button.comment-reply-to,
+#forum-list .discussion-back,
+#comments-list .discussion-back {
+  max-width: 100%;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #244f81;
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.comment-body:focus,
+button.comment-reply-to:focus,
+.discussion-back:focus {
+  outline: 2px solid #285591;
+  outline-offset: 1px;
+}
+
+.comment-body:has(+ .discussion-back) {
+  background: #fffbc4;
+}
+
+.discussion-back {
+  margin-right: 14px;
+}
+
 .comment-reply {
   margin-top: 4px;
 }

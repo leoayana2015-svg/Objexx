@@ -20,6 +20,13 @@ The suite verifies access gating, cookie behavior, login limits, security header
 
 ## Browser checks
 
+For discussion navigation, try these checks with disposable posts in both a Forum thread and a map discussion.
+
+1. Post replies several levels deep. Add unrelated replies between them. Leave a reply draft open.
+2. Follow **In reply to** twice. Check the highlighted post each time. Use **Back to reply** twice. Focus should return to each exact reference, and the draft should remain intact.
+3. Try the same path with Tab and Enter at phone width. Confirm that two posts with the same author and text lead to the right parents.
+4. Delete an intermediate reply and refresh. Its descendants should remain readable with a plain deleted-parent label.
+
 Use the development server for user-visible work:
 
 ```bash
