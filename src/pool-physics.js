@@ -18,7 +18,7 @@ export function laneRopes(pool) {
 
 // Rung zero is the highest step. Basin geometry and climbing share these dimensions.
 // Leave room for Liy’s wide body and the side-to-side shift on the last step.
-export const LADDER = { inset: .55, halfWidth: 1.07, top: .57, pitch: .49, count: 9, thickness: .09 };
+export const LADDER = { inset: .55, halfWidth: 1.07, top: .57, pitch: .49, count: 9, thickness: .09, travel: 2.2 };
 export const rungY = index => LADDER.top - index * LADDER.pitch;
 const WALL_GAP = 0.62;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -83,7 +83,7 @@ function climbLadder(c, position, dt) {
   const steps = Math.max(0, (c.time - .26) / stepTime);
   c.rung = Math.max(0, c.start - steps);
   c.exit = smooth(clamp((steps - c.start) * stepTime / .62, 0, 1));
-  c.inset = LADDER.inset + .52 - 2 * c.exit;
+  c.inset = LADDER.inset + .52 - LADDER.travel * c.exit;
   position.x = c.x + (x + inwardX * c.inset - c.x) * c.mount;
   position.z = c.z + (z + inwardZ * c.inset - c.z) * c.mount;
   const height = rungY(c.rung) + .095 - .028 * Math.sin(c.rung * Math.PI * 2);

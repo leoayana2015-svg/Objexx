@@ -7,6 +7,11 @@ const inverse = new Quaternion();
 const rotation = new Quaternion();
 const mix = (a, b, t) => a + (b - a) * t;
 
+// Use the same neutral pose when loading, walking and releasing the ladder.
+export function restArmSpread(id) {
+  return id === 'pen' ? -1.35 : id === 'liy' ? .245 : 0;
+}
+
 // Marker’s imported hands and arms are low enough that the walking rig groups
 // them with its legs. For swimming or sitting, pivot the two outer pieces at the
 // actual shoulder. Leave shared geometry, equipment and wave helpers intact.
@@ -58,10 +63,11 @@ const bone = new CylinderGeometry(.037, .037, 1, 8);
 const joint = new SphereGeometry(.038, 8, 6);
 const ink = new MeshLambertMaterial({ color: 0x101018 });
 const up = new Vector3(0, 1, 0);
+const axis = new Vector3();
 const anchor = new Vector3();
 const target = new Vector3();
 
-function bindClimber(root, pivot, state) {
+function bindClimber({ root, pivot, characterId }, state) {
   const frame = new Group();
   frame.name = 'Ladder pose';
   root.add(frame);
@@ -75,7 +81,8 @@ function bindClimber(root, pivot, state) {
     };
     const tip = group.children.filter(m => m.isMesh).reduce((a, b) => score(a) > score(b) ? a : b);
     const center = tip.geometry.boundingBox.getCenter(new Vector3());
-    const from = center.clone().add(tip.position).applyQuaternion(group.quaternion).add(group.position)
+    const rest = center.clone().add(tip.position);
+    const from = rest.clone().applyQuaternion(group.quaternion).add(group.position)
       .applyQuaternion(pivot.quaternion).add(pivot.position);
     // Attach the shin at the ankle, leaving the toes over the rung.
     const toe = hand ? 0 : Math.max(0, center.z);
@@ -89,7 +96,7 @@ function bindClimber(root, pivot, state) {
     frame.add(socket, a, b, bend);
     group.visible = false;
     return {
-      a, b, bend, socket, from, hand, toe,
+      a, b, bend, socket, from, hand, toe, rest,
       x: group.position.x + center.x,
       sole: center.y - tip.geometry.boundingBox.min.y,
       clearance: tip.geometry.boundingBox.max.z - center.z + .12,
@@ -97,6 +104,7 @@ function bindClimber(root, pivot, state) {
   }
   for (const limb of state.limbs) {
     limb.hand = chain(limb.arm, true);
+    limb.hand.rest.applyAxisAngle(axis.set(0, 0, 1), limb.side * restArmSpread(characterId));
     limb.foot = chain(limb.leg, false);
   }
 }
@@ -112,11 +120,18 @@ function reach(link, part, pivot, mount, side) {
   const { a, b, socket, from } = link;
   anchor.copy(part.position).applyQuaternion(pivot.quaternion).add(pivot.position);
   socket.position.lerpVectors(from, target, mount);
-  const middle = link.bend.position.lerpVectors(anchor, socket.position, .5);
+  const middle = link.bend.position;
   if (link.hand) {
-    middle.x += side * .13;
-    middle.z -= .09;
+    // Keep both halves of the arm the same length. Project the elbow
+    // outwards so the forearm folds beside the body as the grip comes in.
+    const length = link.rest.length();
+    axis.subVectors(socket.position, anchor).clampLength(0, length);
+    socket.position.copy(anchor).add(axis);
+    const bend = Math.sqrt(Math.max(0, length ** 2 - axis.lengthSq())) / 2;
+    direction.set(side, -.35, -.25).projectOnPlane(axis).normalize();
+    middle.lerpVectors(anchor, socket.position, .5).addScaledVector(direction, bend);
   } else {
+    middle.lerpVectors(anchor, socket.position, .5);
     // Fold the knee as the foot comes up instead of shrinking the shin.
     const length = part.position.y - link.sole;
     const slack = Math.sqrt(Math.max(0, length * length - anchor.distanceToSquared(socket.position))) / 2;
@@ -129,14 +144,15 @@ function reach(link, part, pivot, mount, side) {
 
 function animateClimber(player, state, c) {
   const { root, pivot } = player;
-  if (!state.frame) bindClimber(root, pivot, state);
+  if (!state.frame) bindClimber(player, state);
+  const wide = player.characterId === 'liy';
   const { mount, rung, inset, exit } = c;
   const k = Math.ceil(rung);
   const progress = k - rung;
   const swing = progress * progress * (3 - 2 * progress);
   const lift = Math.sin(Math.PI * swing);
   const weight = Math.sin(Math.PI * rung);
-  rotation.setFromAxisAngle(direction.set(1, 0, 0), .06 + .12 * Math.sin(Math.PI * exit));
+  rotation.setFromAxisAngle(direction.set(1, 0, 0), .06 * (1 - exit) + .12 * Math.sin(Math.PI * exit));
   pivot.quaternion.slerpQuaternions(state.entryRotation, rotation, mount);
   pivot.position.copy(state.entryOffset).multiplyScalar(1 - mount);
   pivot.position.x += .048 * weight * mount;
@@ -144,22 +160,39 @@ function animateClimber(player, state, c) {
   // shoes until the hips move onto the deck, keeping the lower leg in reach.
   const crouch = (.4 - .1 * lift) * (1 - exit);
   pivot.position.y -= mount * crouch;
+  // Lean the shoulders in to reach the rungs without stretching the arms.
+  pivot.position.z += (wide ? .06 : .14) * mount * (1 - exit);
   const y = root.position.y;
   for (const { side, arm, leg, hand, foot } of state.limbs) {
     // The supporting shoe and the opposite hand stay on fixed rungs.
-    // Alternate on each step, finishing with a grip on the two curved rails.
     const planted = side === (k % 2 ? -1 : 1);
     const next = Math.min(k + 1, LADDER.count - 1);
     const step = planted ? k : mix(next, k - 1, swing);
-    const grip = Math.max(-2, planted ? k - 2 - 2 * swing : k - 3);
-    const rail = Math.min(1, Math.max(0, -grip));
-    const letGo = Math.min(1, Math.max(0, (exit - .25) * 1.65));
+    // Liy can grasp the uprights. Narrower characters pull on the
+    // horizontal rungs and release each hand as it clears the top step.
+    const grip = (planted ? k - 1 - 2 * swing : k - 2) - (wide ? .5 : 0);
+    const release = wide ? (exit - .24) / .56 : -grip;
+    const letGo = Math.min(1, Math.max(0, release));
     target.set(
-      side * mix(.415, LADDER.halfWidth, rail),
-      Math.min(1.38, rungY(grip)) - y,
-      inset - LADDER.inset - (planted ? .16 * lift : 0) + .22 * Math.max(0, -grip - 1),
+      side * (wide ? LADDER.halfWidth + .08 : .37),
+      Math.min(wide ? 1.38 : LADDER.top, rungY(grip)) - y,
+      inset - LADDER.inset - (planted ? .12 * lift : 0) +
+        (wide ? .22 * Math.max(0, Math.min(1, -grip - 1)) : 0),
     );
-    target.lerp(direction.copy(arm.position).addScaledVector(up, -.48), letGo);
+    direction.copy(hand.rest).add(arm.position).applyQuaternion(pivot.quaternion).add(pivot.position);
+    if (!wide) {
+      // Balance with bent arms while stepping onto the deck.
+      direction.y += .19 * (1 - exit);
+      direction.z += .26 * (1 - exit);
+    }
+    target.lerp(direction, letGo * letGo * (3 - 2 * letGo));
+    if (wide) {
+      // Lift the forearms out over the curved handles before lowering them.
+      const arc = Math.sin(Math.PI * Math.max(0, (exit - .25) / .75));
+      target.x += side * .35 * arc;
+      target.y += .4 * arc;
+      target.z += .24 * arc;
+    }
     reach(hand, arm, pivot, mount, side);
 
     // Draw the toes back on the upswing. Lift the lower shoe to the top
@@ -169,9 +202,9 @@ function animateClimber(player, state, c) {
       ? Math.min(1, Math.max(0, (exit - .19) / .72))
       : Math.max(0, (exit - .33) / .67);
     const rungZ = inset - LADDER.inset - foot.toe - .04;
-    // The root travels two units during the dismount. Plant each foot
+    // The root moves beyond the curved handrails. Plant each foot
     // under its own hip at the end of that path, without sliding on deck.
-    const deckZ = leg.position.z + 2 * (1 - exit);
+    const deckZ = leg.position.z + LADDER.travel * (1 - exit);
     const stance = Math.max(-.4, Math.min(.4, foot.x));
     target.set(
       mix(stance, foot.x, forward),
@@ -299,22 +332,22 @@ export function animateRemoteSwimmer(remote, dt, clock, plan) {
     const along = p => (p.x - x) * ix + (p.z - z) * iz;
     const sideways = (goal.x - x) * iz - (goal.z - z) * ix;
     // Mirror climbLadder in pool-physics.js. The body is .52 behind
-    // the rungs, then moves two units forward onto the deck.
+    // the rungs, then moves past both handles onto the deck.
     const onRails = LADDER.inset + .52;
     const overDeck = onRails - along(goal);
     const aligned = Math.abs(sideways) < .001 && Math.abs(Math.atan2(-ix, -iz) - yaw) < .001;
     const onPath = previous
-      ? overDeck >= -.001 && overDeck <= 2.001 && goal.y < .95
+      ? overDeck >= -.001 && overDeck <= LADDER.travel + .001 && goal.y < .95
       : Math.abs(overDeck) < .001 && goal.y >= rungY(LADDER.count - 1);
-    const onDeck = overDeck > 1.99 && along(root.position) < onRails - 1.92;
+    const onDeck = overDeck > LADDER.travel - .01 && along(root.position) < onRails - LADDER.travel + .08;
     if (aligned && onPath && !onDeck) {
       const state = swimmers.get(remote) ?? beginSwim(remote, clock);
       const c = state.remoteClimb ??= { pool, ladder, mount: 0 };
       c.mount = Math.min(1, c.mount + dt / .16);
       // Use the same smoothed position as the observer's model so a late
       // network packet can't advance a hand before the body gets there.
-      c.exit = overDeck > .001 ? Math.min(1, Math.max(0, (onRails - along(root.position)) / 2)) : 0;
-      c.inset = onRails - 2 * c.exit;
+      c.exit = overDeck > .001 ? Math.min(1, Math.max(0, (onRails - along(root.position)) / LADDER.travel)) : 0;
+      c.inset = onRails - LADDER.travel * c.exit;
       c.rung = Math.min(LADDER.count - 1, Math.max(0, (LADDER.top + .095 - root.position.y) / LADDER.pitch));
       if (c.exit > .001) c.rung = 0;
       if (c.mount === 1) {
@@ -341,10 +374,10 @@ export function resetSwimPose(rigPlayer) {
     leg.add(mesh);
     mesh.position.copy(position);
   }
-  for (const { arm, leg } of state.limbs) {
+  for (const { arm, leg, side } of state.limbs) {
     if (state.frame) arm.visible = leg.visible = true;
     arm.position.copy(arm.userData.basePosition);
-    arm.rotation.set(0, 0, 0);
+    arm.rotation.set(0, 0, side * restArmSpread(rigPlayer.characterId));
     leg.rotation.set(0, 0, 0);
   }
   rigPlayer.pivot.rotation.set(0, 0, 0);

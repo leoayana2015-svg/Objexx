@@ -32,7 +32,7 @@ export function vanPassengerExit(pool, { x, z, heading }) {
   return inWater(x > pool.x ? -4.4 : 4.4, z > pool.z ? -4.4 : 4.4);
 }
 
-export function startVanSink(pool, position, heading, speed, pink = false) {
+export function startVanSink(pool, position, heading, speed, pink = false, edge = null) {
   const dx = Math.sin(heading),
     dz = Math.cos(heading);
   const distance = Math.sign(speed || 1) * (vanHalfLength(pink) + .05 + Math.abs(speed) * 0.15);
@@ -40,7 +40,7 @@ export function startVanSink(pool, position, heading, speed, pink = false) {
   const clearance = 5.45;
   const inward = (v, size) => clamp(v, clearance - size * 0.4, size * 0.4 - clearance);
   return {
-    pool,
+    pool, edge,
     dx,
     dz,
     time: 0,
@@ -60,12 +60,16 @@ export function vanSinkPose(state, time) {
   const drift = 1 - Math.exp(-(2.3 + state.impact) * time);
   const flooded = smooth(clamp((time - 0.65) / 3.55, 0, 1));
   const rock = Math.sin(time * 4.6) * Math.exp(-1.46 * time) * (1 - flooded);
+  // Begin at the actual angle of the unsupported wheels, including a
+  // sideways approach, then let the water take the weight from the deck.
+  const entry = Math.exp(-5 * time);
+  const y = state.edge?.height ?? .08;
   return {
     x: state.x + (state.endX - state.x) * drift,
     z: state.z + (state.endZ - state.z) * drift,
-    y: 0.08 - (1 - Math.exp(-3 * time)) + 0.17 * rock + (FLOOR_Y + 0.96) * flooded,
-    pitch: state.leadingEnd * ((0.19 + 0.11 * state.impact) * (1 - Math.exp(-5 * time)) * (1 - flooded) + 0.17 * rock),
-    roll: 0.1 * rock,
+    y: y - (y + .92) * (1 - Math.exp(-3 * time)) + 0.17 * rock + (FLOOR_Y + 0.96) * flooded,
+    pitch: (state.edge?.pitch ?? 0) * entry + state.leadingEnd * ((0.19 + 0.11 * state.impact) * (1 - entry) * (1 - flooded) + 0.17 * rock),
+    roll: (state.edge?.roll ?? 0) * entry + 0.1 * rock,
   };
 }
 

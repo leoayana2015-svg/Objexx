@@ -1,11 +1,13 @@
+import { pinkWheelReach, vanEdgePose } from './van-edge.js';
 import { flowAt, riverAt } from './river-physics.js';
 import { poolEdge, WATER_Y } from './pool-physics.js';
 
-export function floatVan(pool, heading, speed) {
+export function floatVan(pool, heading, speed, edge = null) {
   const dx = Math.sin(heading), dz = Math.cos(heading);
   const impact = Math.min(1, Math.abs(speed)/32);
   return { pool, dx, dz, impact, heading, time: 0, vx: dx*speed, vz: dz*speed,
-    height: .08, vy: -1.3 - impact*2, pitch: 0, roll: 0, pitchRate: speed*.042, rollRate: 0,
+    height: edge?.height ?? .08, vy: -1.3 - impact*2, pitch: edge?.pitch ?? 0, roll: edge?.roll ?? 0,
+    pitchRate: speed*.042, rollRate: 0,
     yawRate: 0, wake: 0, speed };
 }
 
@@ -60,5 +62,17 @@ export function stepFloat(f, p, throttle, steering, dt, surface = WATER_Y) {
   const heel = .039*Math.sin(f.time*2.1) + .014*f.yawRate*f.speed;
   f.rollRate += ((heel-f.roll)*17 - 4*f.rollRate)*dt;
   f.roll += f.rollRate*dt;
+  if (edge.distance < 3) {
+    // The deck keeps supporting a tire until the last axle is clear.
+    // Ease back into buoyancy over the remaining distance to open water.
+    // Use the same support in either direction, even if the driver stops.
+    const contact = vanEdgePose(p, f.heading, true, at =>
+      f.pool.river ? riverAt(f.pool.plan, at) : f.pool);
+    const grip = edge.distance <= pinkWheelReach ? 1 :
+      1 - Math.exp(-12 * dt * (3 - edge.distance) / (edge.distance - pinkWheelReach));
+    f.height += ((contact?.height ?? .08) - f.height) * grip;
+    f.pitch += ((contact?.pitch ?? 0) - f.pitch) * grip;
+    f.roll += ((contact?.roll ?? 0) - f.roll) * grip;
+  }
   return leaving && edge.distance <= 0;
 }

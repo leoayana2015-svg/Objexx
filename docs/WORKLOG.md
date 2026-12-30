@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Fix Pen’s arms and pool edges
+
+- Pen’s left arm and hand were inside out. Reversed those two pieces during rig assembly and moved both shoulder pivots out to the shell. The source model is unchanged.
+- Ladder arms now bend within their measured reach. Pen and Marker release the upper rungs one hand at a time. Liy lifts her arms around the rails. The last step clears both handles and restores the standing pose for local and remote swimmers.
+- Both vans check support at each tire on pool and river edges. Uneven support tilts the chassis, submerged tires slow it down and the water simulation inherits the starting angle. This approximates suspension under load. Extreme speed and unusual corners are useful follow-up checks.
+- Passed both builds and 184 tests. Isolated Chrome with software WebGL covered all three ladder climbs, 180 walking frames for Pen, diagonal and side overhangs, backing away, and driving both vans into a pool in both gears. The existing bundle size warning remains.
+
 ## 2026-12-29 — Show turbo speed and keep the Supervan cabin dry
 
 - Added up to 22 degrees of extra field of view and animated edge streaks to the Supervan. Both ease out after a burst and respect reduced motion. The orbit distance, 60-unit speed limit and driving physics are unchanged.

@@ -1,3 +1,6 @@
+import { poolAt } from './pool-physics.js';
+import { riverAt } from './river-physics.js';
+import { supportVanAtEdge } from './van-edge.js';
 import { atRearHatch } from './van-doors.js';
 import { BLOCK } from './yoyle-plan.js';
 import { vanContact, vanDoorZ, vanHalfLength } from './supervan.js';
@@ -36,10 +39,12 @@ export function parkingBays(plan) {
 export function createFleet(group, plan) {
   const bays = parkingBays(plan);
   const visible = new Map();
+  const waterAt = p => poolAt(plan, p) || riverAt(plan, p);
   function sync(bay) {
     const mesh = visible.get(bay);
     mesh.position.set(bay.x, bay.floating?.height ?? (bay.submerged ? -2.6 : .08), bay.z);
-    mesh.rotation.y = bay.rotation;
+    if (!bay.floating && !bay.submerged) supportVanAtEdge(mesh, bay.rotation, bay.pink, waterAt);
+    else mesh.rotation.set(bay.floating?.pitch ?? 0, bay.rotation, bay.floating?.roll ?? 0, 'YXZ');
   }
   const impacts = createVanImpacts(bays, sync);
   let current = null, centerX, centerZ;
@@ -117,7 +122,8 @@ export function createFleet(group, plan) {
     bay.halfZ = vanHalfLength(bay.pink);
     bay.id = bay.pink ? 'freesmart-van' : 'freesmart-supervan';
     van.root.position.set(x,van.floating?.height ?? .08,z);
-    van.root.rotation.set(0, rotation, 0);
+    if (!van.floating) supportVanAtEdge(van.root, rotation, pink, waterAt);
+    else van.root.rotation.set(van.floating.pitch, rotation, van.floating.roll, 'YXZ');
     van.heading = rotation;
     van.pink = pink;
     van.paint.setPink(pink);

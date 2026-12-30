@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { edgeSupport } from './van-edge.js';
 import { FLOOR_Y } from './pool-physics.js';
 import { axleInset } from './supervan.js';
 
@@ -9,7 +10,7 @@ export function createVanWaterline() {
   const vanInset = { value: 0 };
   const worldToCabin = { value: new THREE.Matrix4() };
   function update(van, remoteSinking = false) {
-    cabinInWater.value = !!(van.pink ? van.floating : van.sinking || remoteSinking);
+    cabinInWater.value = !!(edgeSupport(van) || (van.pink ? van.floating : van.sinking || remoteSinking));
     if (!cabinInWater.value) return;
     vanInset.value = axleInset(van.pink);
     van.visualRoot.updateWorldMatrix(true, false);

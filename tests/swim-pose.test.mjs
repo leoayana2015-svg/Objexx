@@ -141,6 +141,64 @@ test('ladder shoes stay under the hips, reach each rung and finish in walking st
   }
 });
 
+test('climbing preserves arm length and drops directly into the walking pose', () => {
+  for (const id of ['pen', 'liy']) {
+    const swimmer = rig(), wide = id === 'liy';
+    swimmer.characterId = id;
+    const { root, pivot, parts } = swimmer;
+    // Shoulder pivots and palm centers from the loaded models. Pen's
+    // unposed arms point along X, while Liy's point down along Y.
+    const hands = [];
+    for (const side of [-1, 1]) {
+      const left = side < 0;
+      const arm = left ? parts.leftArm : parts.rightArm;
+      if (wide) arm.position.set(left ? -.94 : .96, left ? 1.2 : 1.22, -.21);
+      else arm.position.set(side * .24, 1.072, -.016);
+      arm.userData.basePosition.copy(arm.position);
+      const palm = wide ? new Vector3(left ? -.042 : .023, left ? -.755 : -.747, .002)
+        : new Vector3(side * .455, -.002, -.002);
+      const hand = new Mesh(new BoxGeometry(.16, .16, .16).translate(...palm.toArray()));
+      arm.add(hand);
+      hands.push({ side, arm, palm, index: left ? 0 : 8 });
+    }
+
+    const state = swimmer.swim = enterPool(pool, 0);
+    const { x, z } = state.ladder;
+    root.position.set(x, 0, z - 1);
+    const velocity = { x: 0, z: 0 };
+    let landed = false, grips = 0;
+    for (let i = 0; i < 300 && !landed; i++) {
+      landed = stepSwimmer(state, root.position, velocity, { climb: i === 90 }, WATER_Y, 1 / 60);
+      animateSwimmer(swimmer, 1 / 60, i / 60, 0, false);
+      const c = state.climb;
+      if (!c) continue;
+      const frame = root.getObjectByName('Ladder pose');
+      for (const hand of hands) {
+        const { index, side, palm } = hand;
+        const [wrist, upper, lower, elbow] = frame.children.slice(index, index + 4);
+        assert.ok(Math.abs(upper.scale.y + lower.scale.y - palm.length()) < 1e-6, id + ' stretches');
+        if (c.mount < 1) continue;
+        const outside = point => side * (point.x - pivot.position.x);
+        assert.ok(outside(elbow.position) > (wide ? .98 : .26), id + ' elbow overlaps body');
+        assert.ok(outside(wrist.position) > (wide ? 1.09 : .31), id + ' palm overlaps body');
+        if (c.rung > 1 && Math.abs(wrist.position.z - c.inset + LADDER.inset) < .08) {
+          const gap = wide ? Math.abs(wrist.position.x) - LADDER.halfWidth
+            : (LADDER.top - root.position.y - wrist.position.y) / LADDER.pitch;
+          if (Math.abs(gap - Math.round(gap)) < .1) grips++;
+        }
+        if (landed) hand.last = wrist.position.clone();
+      }
+    }
+    assert.ok(landed && grips > 20, id + ' needs a grip on the climb');
+    resetSwimPose(swimmer);
+    for (const { arm, palm, last } of hands) {
+      const standing = palm.applyQuaternion(arm.quaternion).add(arm.position);
+      assert.ok(standing.distanceTo(last) < 1e-6, id + ' snaps on the first dry frame');
+      assert.ok(standing.y < arm.position.y - .4);
+    }
+  }
+});
+
 function observer(pool) {
   const remote = rig();
   const plan = { block: 1000, tiles: new Map([[0, { pools: [pool] }]]) };

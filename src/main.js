@@ -1,6 +1,7 @@
 import './styles.css';
 import { createSwordGrip } from './sword-grip.js';
 import { createMuseumMemory } from './museum-memory.js';
+import { fitEdgeSuspension, supportVanAtEdge } from './van-edge.js';
 import { floatVan, stepFloat } from './van-float.js';
 import { riverAt } from './river-physics.js';
 import { sideSupport, stepCornerRoll } from './van-corner.js';
@@ -30,7 +31,7 @@ import { FORWARD_LIMIT, REVERSE_LIMIT, stepVanSpeed, stepSteering, stepVanTurn, 
 import { CITY_BOUNDS, createObjexxDistricts } from './objexx-districts.js';
 
 import { enterPool, ladderPoint, poolAt, poolEdge, stepSwimmer, withinLadderReach } from './pool-physics.js';
-import { animateRemoteSwimmer, animateSwimmer, resetSwimPose } from './swim-pose.js';
+import { animateRemoteSwimmer, animateSwimmer, resetSwimPose, restArmSpread } from './swim-pose.js';
 import { benchAction, isSeated, remainSeated, seatedPeer, standUp, yieldContestedSeat } from './plaza-seats.js';
 import { createYoyleGuide } from './yoyle-guide.js';
 import { createYoyleCity } from './yoyle-city.js';
@@ -497,8 +498,8 @@ const characters = {
     previewAlt: 'Objexx pen character',
     targetHeight: 3.2,
     pivots: {
-      leftArm: [-0.18, 1.08, -0.02],
-      rightArm: [0.18, 1.08, -0.02],
+      leftArm: [-0.24, 1.072, -0.016],
+      rightArm: [0.24, 1.072, -0.016],
       leftLeg: [-0.1, 0.54, -0.01],
       rightLeg: [0.1, 0.54, -0.01],
     },
@@ -2369,6 +2370,14 @@ function buildAnimatedRig(source, character = characters.pen) {
       const pivot = pivots[partName];
       const geometry = piece.mesh.geometry;
       geometry.translate(-pivot.x, -pivot.y, -pivot.z);
+      // Pen's left arm and palm are closed meshes with inward-facing
+      // triangles. Reverse the draw order on these two local pieces only.
+      if (character.id === 'pen' && partName === 'leftArm') {
+        const indices = [];
+        for (let i = 0; i < geometry.attributes.position.count; i += 3) indices.push(i, i + 2, i + 1);
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+      }
       // Both imported Liy shoes point to her left, at different angles.
       // Align each heel-to-toe axis with +Z around its ankle, keeping the
       // original knee swing, material and foot height.
@@ -2381,10 +2390,9 @@ function buildAnimatedRig(source, character = characters.pen) {
     }
   });
 
-  if (character.id === 'pen') {
-    parts.leftArm.rotation.z = 1.35;
-    parts.rightArm.rotation.z = -1.35;
-  }
+  const spread = restArmSpread(character.id);
+  parts.leftArm.rotation.z = -spread;
+  parts.rightArm.rotation.z = spread;
   parts.rightArm.userData.gearGrip = getPartGripPoint(parts.rightArm, 'rightArm');
   parts.leftArm.userData.gearGrip = getPartGripPoint(parts.leftArm, 'leftArm');
   rig.userData.parts = parts;
@@ -6222,6 +6230,10 @@ function moveVanToPlace(placeId) {
   cityVehicle.root.rotation.set(0, parking.heading, 0);
   cityVehicle.paint?.setPink(cityVehicle.pink);
   cityVehicle.heading = cityVehicle.root.rotation.y = parking.heading;
+  cityVehicle.root.userData.edge = null;
+  if (placeId === 'yoyle' && !cityVehicle.floating) {
+    supportVanAtEdge(cityVehicle.root, parking.heading, cityVehicle.pink, waterAt);
+  }
   resetCityVehicleVisualState();
 }
 
@@ -7577,6 +7589,11 @@ function followSupervan() {
     root.position.set(sample.x, sample.sinking ? -2.6 : .08, sample.z);
     root.rotation.set(0, sample.heading, 0);
     cityVehicle.heading = sample.heading;
+    if (activePlaceId === 'yoyle' && !sample.sinking) {
+      supportVanAtEdge(root, sample.heading, false, waterAt);
+    } else {
+      root.userData.edge = null;
+    }
   }
   if (riding() && sample.sinking) {
     // A passenger in the back escapes on the opposite side of the driver.
@@ -8612,6 +8629,7 @@ function updateFloatingVan(dt, throttle, steering) {
     p.y = .08;
     resetCityVehicleVisualState();
     resolveCityVehicleCollisions();
+    supportVanAtEdge(van.root, van.heading, true, waterAt);
   } else if (f.time >= f.wake) {
     f.wake = f.time + .18;
     water.vanSplash(f, p, false);
@@ -8638,7 +8656,7 @@ function advanceCityVehicle(dt, throttle, steering, boost) {
   if (!corner && cityVehicle.rollover) {
     stepLandingSprings(cityVehicle.springs, cityVehicle.rollover, dt);
     advanceRollover(cityVehicle.rollover, dt, steering);
-    checkVanPool();
+    checkVanPool(dt);
     updateTireMarks(dt, cityVehicle);
     return;
   }
@@ -8691,7 +8709,7 @@ function advanceCityVehicle(dt, throttle, steering, boost) {
     cityVehicle.root.rotation.y = cityVehicle.heading;
     resolveStreetContact(cityVehicle.collisionHalfLength);
   }
-  checkVanPool();
+  checkVanPool(dt);
   updateTireMarks(dt, cityVehicle);
   spinWheels(dt);
 }
@@ -8714,22 +8732,33 @@ function resolveStreetContact(halfLength) {
   if (cityVehicle.speed < 5) cityVehicle.slip = 0;
 }
 
-function checkVanPool() {
-  // Crossing the rim with the centre of the van commits it to the water.
-  const pool = activePlaceId === 'yoyle' && waterAt(cityVehicle.root.position);
-  if (pool) {
-    const { root, heading, speed } = cityVehicle;
-    if (cityVehicle.rollover) rightVan();
-    if (cityVehicle.pink) {
-      cityVehicle.floating = floatVan(pool, heading, speed);
-    } else {
-      cityVehicle.sinking = startVanSink(pool, root.position, heading, speed);
-      cityVehicle.speed = 0;
-    }
-    resetHandbrake();
-    waterSurface(pool).vanSplash(cityVehicle.sinking || cityVehicle.floating, root.position, true);
-    effects.play('splash', .72, .72);
+function checkVanPool(dt) {
+  if (activePlaceId !== 'yoyle') return;
+  // The tires lose support before the center crosses into the water.
+  // Carry the last wheel-supported pose into the float or sink motion.
+  const { root, heading, speed, pink } = cityVehicle;
+  const pool = waterAt(root.position);
+  if (cityVehicle.rollover) {
+    if (!pool) return;
+    rightVan();
   }
+  const edge = supportVanAtEdge(root, heading, pink, waterAt);
+  if (!pool) {
+    // Drag only submerged tires. Reversing can still pull the van out.
+    if (edge) cityVehicle.speed *= Math.exp(-edge.drag * dt);
+    return;
+  }
+
+  root.userData.edge = null;
+  if (pink) {
+    cityVehicle.floating = floatVan(pool, heading, speed, edge);
+  } else {
+    cityVehicle.sinking = startVanSink(pool, root.position, heading, speed, false, edge);
+    cityVehicle.speed = 0;
+  }
+  resetHandbrake();
+  waterSurface(pool).vanSplash(cityVehicle.sinking || cityVehicle.floating, root.position, true);
+  effects.play('splash', .72, .72);
 }
 
 function spinWheels(dt) {
@@ -8836,6 +8865,7 @@ function updateCityVehicleVisuals(dt, acceleration = 0, lateralAcceleration = 0)
   visualRoot.position.y = (cityVehicle.bodyHeave + springs.heave) * weight;
   cityVehicle.driverRig?.steer(cityVehicle.steeringVisual);
 
+  fitEdgeSuspension(cityVehicle);
   for (const wheel of cityVehicle.wheelRigs) {
     wheel.steeringPivot.rotation.y = getCityVehicleAckermannAngle(wheel);
     wheel.rollPivot.rotation.x = cityVehicle.wheelSpin;
@@ -9040,7 +9070,7 @@ function animateRig(phase, blend, speedRatio, idleTime, dt, rigPlayer = player) 
   // shoulders before swinging them forward and back, opposite each leg.
   const pen = rigPlayer.characterId === 'pen';
   const armsDown = pen || rigPlayer.characterId === 'liy';
-  const spread = pen ? -1.35 : .245;
+  const spread = restArmSpread(rigPlayer.characterId);
   const armAmount = (pen ? .34 : armsDown ? .64 : .42) * walkBlend;
   const legAmount = 0.34 * walkBlend;
   const sideAmount = 0.08 * walkBlend;
