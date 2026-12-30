@@ -26,7 +26,7 @@ test('the dry area follows the floating pink cabin, including the parent pose an
   for (const state of [{ pink: true, floating: false }, { pink: false, floating: true }]) {
     water.update(state);
     assert.equal(water.blocksSpray(drop(1, 1, -2)), false);
-    assert.equal(water.uniforms.floating.value, false);
+    assert.equal(water.uniforms.cabinInWater.value, false);
   }
 });
 
@@ -41,8 +41,42 @@ test('the lane lines and wave shaders keep the same live transform across boardi
   const visualRoot = new THREE.Group();
   visualRoot.position.set(14, -.6, 5);
   water.update({ visualRoot, pink: true, floating: true });
-  assert.equal(shader.uniforms.floating.value, true);
+  assert.equal(shader.uniforms.cabinInWater.value, true);
   assert.equal(shader.uniforms.worldToCabin.value.elements[12], -14);
   water.update({ pink: true, floating: false });
-  assert.equal(shader.uniforms.floating.value, false);
+  assert.equal(shader.uniforms.cabinInWater.value, false);
+});
+
+test('the long Supervan excludes spray at both ends throughout a tilted sink and restores the water on recovery', () => {
+  const water = createVanWaterline();
+  const visualRoot = new THREE.Group();
+  visualRoot.position.set(-87, -1, -92);
+  visualRoot.rotation.set(-.21, 1.36, .06, 'YXZ');
+  const van = { visualRoot, pink: false, sinking: {}, occupied: true };
+  const drop = z => visualRoot.localToWorld(new THREE.Vector3(.7, 1.5, z));
+  for (const occupied of [true, false]) {
+    water.update({ ...van, occupied });
+    assert.equal(water.uniforms.cabinInWater.value, true);
+    assert.equal(water.uniforms.vanInset.value, 0);
+    assert.equal(water.blocksSpray(drop(-4.23)), true);
+    assert.equal(water.blocksSpray(drop(3.1)), true);
+    assert.equal(water.blocksSpray(drop(4.7)), false);
+  }
+  water.update({ ...van, sinking: null });
+  assert.equal(water.blocksSpray(drop(-4.23)), false);
+});
+
+test('remote sinking updates protect the shared cabin without stretching a local pink van', () => {
+  const water = createVanWaterline();
+  const visualRoot = new THREE.Group();
+  visualRoot.position.set(0, -2.6, 0);
+  const van = { visualRoot, pink: false, sinking: null };
+  const rear = new THREE.Vector3(0, -1.2, -4);
+  water.update(van, true);
+  assert.equal(water.blocksSpray(rear), true);
+  water.update({ ...van, pink: true }, true);
+  assert.equal(water.uniforms.cabinInWater.value, false);
+  water.update({ ...van, pink: true, floating: {} }, true);
+  assert.equal(water.blocksSpray(rear), false);
+  assert.equal(water.blocksSpray(new THREE.Vector3(0, -1.2, -2.9)), true);
 });

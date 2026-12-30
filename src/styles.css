@@ -1546,6 +1546,15 @@ body[data-private-preview='true'] .stats-panel {
   cursor: grab;
 }
 
+#turbo-wind {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 #game:active {
   cursor: grabbing;
 }

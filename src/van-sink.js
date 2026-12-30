@@ -55,7 +55,7 @@ export function startVanSink(pool, position, heading, speed, pink = false) {
 }
 
 // Motion is measured from the first water contact. Drag quickly bleeds off
-// forward travel, then the cabin floods and the wheels settle on the tiles.
+// forward travel, then the chassis sinks and the wheels settle on the tiles.
 export function vanSinkPose(state, time) {
   const drift = 1 - Math.exp(-(2.3 + state.impact) * time);
   const flooded = smooth(clamp((time - 0.65) / 3.55, 0, 1));

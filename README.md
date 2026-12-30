@@ -29,8 +29,8 @@ Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. 
 
 In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Honk with **H** or press the **left stick**.
 
-- In the Supervan, hold **W + Shift** or **RT + RB** on a straight road for up to three seconds of turbo. Watch the charge meter under the radio. After an empty tank, release the boost button and let it refill to at least 25% before boosting again.
-- The short pink van can tip forward under hard braking or onto its side in a sharp turn at high speed. Ease off the brake or straighten the wheels early to bring it back down. You can steer throughout a tumble. If the van settles on its roof or side, press **F** / **X** to right it.
+- In the Supervan, hold **W + Shift** or **RT + RB** on a straight road for up to three seconds of turbo. The view widens and wind streaks sweep past the edges of the screen as you accelerate. The system’s reduced motion setting disables both effects. Watch the charge meter under the radio. After an empty tank, release the boost button and let it refill to at least 25% before boosting again.
+- The short pink van can tip forward under hard braking or onto its side in a sharp turn at high speed. Ease off the brake or straighten the wheels early to bring it back down. You can steer throughout a tumble. If the van settles on its roof or side, press **F** / **X** to flip the van upright.
 - Hold **Space** / **A** in a fast, sharp turn to drift. Release to regain traction. At low speed the same control stops the van.
 - Change songs with **[** and **]**, **D-pad left/right** or the radio arrows. Stepping out resumes the city song. Getting back in resumes the selected radio song. Each track keeps its position while the page stays open.
 - Opening a menu, map or chat releases the controls while the world keeps moving. A moving van coasts. Stop before looking away.
@@ -52,7 +52,7 @@ Walk or jump into the **Yoyle River** or a pool, or use **F** / **X** at a ladde
 
 Dive below the pool lane ropes to change lanes. You can also dive under all eight river bridges. The current carries you downstream.
 
-The pink FreeSmart Van floats in pools and the river. Its cabin stays dry and lane ropes dip under the hull. Steer toward a bank and accelerate to drive out. Use **F** / **X** to swim, then approach the floating van at the surface to reboard. The Supervan sinks and releases its occupants into the water. After nine seconds it returns to a clear street or bank when possible.
+The pink FreeSmart Van floats in pools and the river. Both vans keep water and lane ropes outside their cabins. Steer toward a bank and accelerate to drive out. Use **F** / **X** to swim, then approach the floating van at the surface to reboard. The Supervan sinks and releases its occupants into the water. After nine seconds it returns to a clear street or bank when possible.
 
 Yoyleberry bushes block you on foot. Drive over them to flatten them.
 

@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Show turbo speed and keep the Supervan cabin dry
+
+- Added up to 22 degrees of extra field of view and animated edge streaks to the Supervan. Both ease out after a burst and respect reduced motion. The orbit distance, 60-unit speed limit and driving physics are unchanged.
+- Reproduced water and a lane rope crossing the front seats before driver ejection. The pool and river now use the length of the active model, the windshield slope and the local or remote sink state. The ropes dip under the body without dropping below the tiles.
+- Replaced the old recovery wording with “Press X to flip the van upright” on controller and the F equivalent on keyboard. Updated both local PNGs and captured a transparent wind overlay.
+- Both builds and 177 tests passed. Chrome with software WebGL covered keyboard and simulated controller, both cities, reduced motion, menus, boost depletion, left and right rollovers, pool entry, forward and reverse river entry and a simulated passenger exit. The next useful check is a physical controller run on a lower-powered machine.
+
 ## 2026-12-29 — Improve vehicle control, directions and character changes
 
 - The pink van can tip sideways, recover from an incomplete flip and land on sprung axles. The camera stays level and steering remains live. Pool and river shaders keep the cabin clear. The Supervan has a rechargeable boost with a meter on the larger radio. See the driving controls in the README.

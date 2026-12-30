@@ -5,6 +5,7 @@ import { floatVan, stepFloat } from './van-float.js';
 import { riverAt } from './river-physics.js';
 import { sideSupport, stepCornerRoll } from './van-corner.js';
 import { createTurbo, restTurbo, stepTurbo, TURBO_LIMIT } from './van-turbo.js';
+import { createTurboView } from './turbo-view.js';
 import { stepVanRollover } from './van-rollover.js';
 import { createLandingSprings, stepLandingSprings } from './van-suspension.js';
 import { createTreeBonk, createTreeField, resolveTreeWalker } from './loose-trees.js';
@@ -224,6 +225,7 @@ scene.fog = new THREE.Fog(0x8fc7e8, 36, 86);
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 120);
 
+const turboView = createTurboView(camera);
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
@@ -6328,6 +6330,7 @@ function enterGame(placeId = 'neighborhood') {
 }
 
 function returnHome() {
+  turboView.reset();
   rememberReturnPoint();
   yoyle?.tower.lift.reset();
   effects.stop();
@@ -7085,7 +7088,7 @@ function animate() {
   effects.update(cityVehicle, player, riding() ? rides.latest(activePlaceId) : null);
   if (activePlaceId === 'yoyle') {
     const outdoors = !world.insideHouseId;
-    yoyle.waterline.update(cityVehicle);
+    yoyle.waterline.update(cityVehicle, rides.latest(activePlaceId)?.sinking);
     yoyle.guide.setVisible(outdoors && !inLift() && !menuState.open && !personalMenuState.open, gamepadState.connected);
     if (world.insideHouseId === yoyle.hotel.lobbyId) {
       yoyle.hotel.update(dt, player.root.position);
@@ -7108,6 +7111,7 @@ function animate() {
   }
   updateRemotePlayers(dt);
   updateBlueberryNpc(dt);
+  turboView.update(cityVehicle, dt, controlsActive && !world.insideHouseId);
   updateCamera(dt);
   if (hasVan() && !world.insideHouseId) {
     cityVehicle.paint?.updateDetail(camera.position.distanceTo(cityVehicle.root.position));
@@ -7510,7 +7514,7 @@ function updateWorldVisibility() {
   scene.fog = valley ? goldenFog : downtown ? cityFog : originalFog;
   camera.far = valley ? 1700 : downtown ? 240 : 120;
   camera.near = valley && !inside ? 0.25 : 0.1;
-  camera.fov = vanInteriors?.active ? 76 : valley && !inside ? 68 : 58;
+  turboView.reset(vanInteriors?.active ? 76 : valley && !inside ? 68 : 58);
   camera.updateProjectionMatrix();
   const visiblePlaceGroups = [];
 
@@ -7835,7 +7839,7 @@ function updateDoorPrompt() {
 function getVehiclePromptLabel() {
   if (cityVehicle.rollover) {
     if (!cityVehicle.rollover.settled) return '';
-    return 'Press ' + (settings.controlMode === 'controller' ? 'X' : 'F') + ' to right the van';
+    return 'Press ' + (settings.controlMode === 'controller' ? 'X' : 'F') + ' to flip the van upright';
   }
   if (cityVehicle.floating && cityVehicle.occupied) {
     return 'Steer toward shore to drive out  ·  ' + (settings.controlMode === 'controller' ? 'X' : 'F') + ' to swim';
