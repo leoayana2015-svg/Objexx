@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-30 — Video comments and votes
+
+Keep each video's discussion in the local server's ignored video storage. An upload owns its discussion file and deleting it removes both. For installed recordings, validate the exact filename against the local manifest and files, then derive a storage key from that ID. Keep the filename stable when updating a title or poster. Renaming the file gives it a new discussion.
+
+Reuse the map comment rules for each recording, with a 180-character limit and up to 40 entries including retained parents. The server serializes edits, checks the session account and stores one choice per voter. Only totals and the current viewer's own choice reach the browser. Refreshing comments updates the player panel and gallery totals in place.
+
 ## 2026-12-30 — Teleport to the selected map destination
 
 Normal navigation stays available until the player explicitly chooses Teleport. Use the exact pin shared with navigation, including water. The controller can also teleport directly to a highlighted stop. Load collision data for the destination before moving anyone. Look up to 16 world units around a blocked point, then keep the route and player in place if the area is full.

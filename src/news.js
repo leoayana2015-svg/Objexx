@@ -3,6 +3,13 @@ import { siteYear } from './site-dates.js';
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'video-comments',
+    title: 'Comment on videos and rate them',
+    date: 'Dec 30, 2026',
+    build: 39,
+    body: 'Open a recording in Videos to read the comments. Sign in to post, reply or delete your own comments. Choose Like or Dislike to rate the video. Click your choice again to undo it, or choose the other button to switch. The Videos page shows the totals for each recording.',
+  },
+  {
     id: 'map-teleport',
     title: 'Teleport from the Yoyle City map',
     date: 'Dec 30, 2026',

@@ -4,7 +4,7 @@ export function enableParentJump(reference, parentId) {
   reference.type = 'button';
   reference.title = 'Go to the original message';
   reference.addEventListener('click', () => {
-    const list = reference.closest('.forum-replies, #comments-list');
+    const list = reference.closest('.forum-replies, #comments-list, .video-comments-list');
     const parent = Array.from(list.querySelectorAll('[data-comment-id]'))
       .find(item => item.dataset.commentId === parentId);
     const body = parent?.querySelector(':scope > .comment-body');

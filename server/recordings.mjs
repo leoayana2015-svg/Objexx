@@ -1,19 +1,13 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { signedInAs } from './comment-ownership.mjs';
+import { RecordingError, readDiscussionBody, videoDiscussion, videoStats } from './video-discussions.mjs';
 
 const endpoint = '/api/objexx/videos';
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const scopes = new Set(['general', 'neighborhood', 'city', 'yoyle']);
-
-class RecordingError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
 
 function json(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -141,7 +135,76 @@ async function sendClip(req, res, folder, { type, bytes }) {
   await pipeline(file.createReadStream({ start, end }), res);
 }
 
-export function createRecordingMiddleware({ directory, readDb, verifiedAuthor, maxBytes = 100 * 1024 * 1024 }) {
+async function regularFile(path) {
+  try {
+    return (await lstat(path)).isFile();
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
+  }
+}
+
+// Installed videos have no upload folder. Match a single file in the
+// local manifest and keep its discussion under the private data directory.
+async function installedIds(installedDir) {
+  if (!installedDir) return [];
+  const manifest = join(installedDir, 'videos.json');
+  if (!await regularFile(manifest)) return [];
+  let entries;
+  try {
+    entries = JSON.parse(await readFile(manifest, 'utf8'));
+  } catch (error) {
+    // Even a malformed local manifest must leave uploaded videos usable.
+    if (error instanceof SyntaxError || error.code === 'ENOENT') return [];
+    throw error;
+  }
+  if (!Array.isArray(entries)) return [];
+  const names = new Set(entries.map(entry => entry?.file));
+  const files = await readdir(installedDir, { withFileTypes: true });
+  return files.filter(file => file.isFile() && names.has(file.name) && /\.(webm|mp4)$/i.test(file.name))
+    .map(file => 'local-' + file.name);
+}
+
+function discussionPath(directory, id) {
+  if (uuid.test(id)) return join(directory, id, 'discussion.json');
+  // Never use an installed filename or its URL as a writable path.
+  const key = createHash('sha256').update(id).digest('hex');
+  return join(directory, 'installed-' + key + '.json');
+}
+
+export function createRecordingMiddleware({
+  directory, installedDir, readDb, verifiedAuthor, sessionUsername, maxBytes = 100 * 1024 * 1024,
+}) {
+  // Serialize small discussion edits with deletions. Playback, request
+  // bodies and the much larger clip uploads do not hold this queue.
+  let lastWrite = Promise.resolve();
+  function serialize(edit) {
+    const task = lastWrite.then(edit);
+    lastWrite = task.catch(() => {});
+    return task;
+  }
+
+  async function discussion(res, encoded, body) {
+    let id;
+    try {
+      id = decodeURIComponent(encoded);
+    } catch {
+      throw new RecordingError(400, 'Invalid recording ID.');
+    }
+    if (uuid.test(id)) {
+      const dir = join(directory, id);
+      if (!await readPost(dir) || !await regularFile(join(dir, 'clip'))) {
+        throw new RecordingError(404, 'Video not found.');
+      }
+    } else {
+      if (!(await installedIds(installedDir)).includes(id)) throw new RecordingError(404, 'Video not found.');
+      if (body) await mkdir(directory, { recursive: true, mode: 0o700 });
+    }
+    const user = sessionUsername(await readDb(), res);
+    const data = await videoDiscussion(discussionPath(directory, id), user, body);
+    json(res, 200, data);
+  }
+
   return async (req, res, next) => {
     if (!/^\/api\/objexx\/videos(?:[/?]|$)/.test(req.url)) return next();
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -173,7 +236,19 @@ export function createRecordingMiddleware({ directory, readDb, verifiedAuthor, m
           if (post) videos.push(visiblePost(post, db, req, res));
         }
         videos.sort((a, b) => b.createdAt - a.createdAt);
-        return json(res, 200, { videos });
+        const stats = {};
+        for (const id of [...videos.map(post => post.id), ...await installedIds(installedDir)]) {
+          stats[id] = await videoStats(discussionPath(directory, id));
+        }
+        return json(res, 200, { videos, stats });
+      }
+
+      const thread = url.pathname.match(/^\/api\/objexx\/videos\/([^/]+)\/discussion$/);
+      if (thread) {
+        if (req.method === 'GET') return await discussion(res, thread[1]);
+        if (req.method !== 'POST') throw new RecordingError(405, 'Method not allowed.');
+        const body = await readDiscussionBody(req);
+        return await serialize(() => discussion(res, thread[1], body));
       }
 
       const id = url.pathname.slice(endpoint.length + 1);
@@ -186,7 +261,7 @@ export function createRecordingMiddleware({ directory, readDb, verifiedAuthor, m
       if (!visiblePost(post, await readDb(), req, res).canDelete) {
         throw new RecordingError(403, 'You can only delete your own videos.');
       }
-      await rm(folder, { recursive: true });
+      await serialize(() => rm(folder, { recursive: true }));
       return json(res, 200, { ok: true });
     } catch (error) {
       if (res.destroyed || res.headersSent) return;

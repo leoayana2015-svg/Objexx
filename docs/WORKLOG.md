@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-30 — Video comments and voting in Build 39
+
+- Added per-video comments, threaded replies, author deletion and Like/Dislike controls. The player preserves playback and drafts. The gallery shows totals and the player has a Refresh button for new activity.
+- Added local video discussion storage and tests for sessions, concurrent edits, deletion, vote privacy and clip isolation. Both build targets and all 274 tests passed with the existing bundle size warning.
+- Chrome checks with disposable accounts, an upload and an installed clip covered guest access, vote changes, nested replies, draft retention, uninterrupted playback and opening a newly registered author's profile. Checked the map and Forum views and verified Home and News at 320, 390 and 1152 pixels. Local scripts and screenshots are under `.verify/build39`.
+- For a larger library, measure the cost of reading discussion totals on gallery refresh before adding a cache.
+
 ## 2026-12-30 — Optional Yoyle City teleport in Build 38
 
 - Added an explicit Teleport action to the street map. Landmarks, custom pins and vehicle markers share the selected route target. The player can swim at water pins and leave a vehicle behind. Resizing the map keeps a selected route in view.

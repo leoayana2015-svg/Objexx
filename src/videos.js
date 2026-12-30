@@ -1,5 +1,6 @@
 import './videos.css';
 import { siteDay } from './site-dates.js';
+import { createVideoDiscussion } from './video-discussion.js';
 import { createRecordingPlayer } from './recording-player.js';
 
 const endpoint = '/api/objexx/videos';
@@ -32,9 +33,10 @@ async function installedClips() {
   }));
 }
 
-export function createVideos({ author, openProfile, pauseMusic, resumeMusic }) {
+export function createVideos({ author, openProfile, login, renderThreads, pauseMusic, resumeMusic }) {
   const dialog = document.querySelector('#attachment-player');
-  const play = createRecordingPlayer(dialog, pauseMusic, resumeMusic);
+  const discussion = createVideoDiscussion(dialog, { request, author, openProfile, login, renderThreads, updateStats });
+  const play = createRecordingPlayer(dialog, pauseMusic, resumeMusic, discussion);
   const form = document.querySelector('#video-form');
   const file = document.querySelector('#video-file');
   const title = document.querySelector('#video-title');
@@ -68,11 +70,33 @@ export function createVideos({ author, openProfile, pauseMusic, resumeMusic }) {
     lock(busy);
   }
 
+  // Update counts in place. Replacing the list while a dialog is open
+  // destroys the button that should regain focus when the player closes.
+  let stats = {};
+  const visibleRows = new Map();
+  function updateStats(id, totals) {
+    stats[id] = totals;
+    const row = visibleRows.get(id);
+    if (!row) return;
+    const labels = { likes: 'like', dislikes: 'dislike', commentCount: 'comment' };
+    for (const counter of row.querySelectorAll('[data-count]')) {
+      const key = counter.dataset.count;
+      const count = totals?.[key] ?? 0;
+      const label = labels[key] + (count === 1 ? '' : 's');
+      counter.textContent = count;
+      counter.parentElement.title = count + ' ' + label;
+      counter.parentElement.setAttribute('aria-label', count + ' ' + label);
+    }
+  }
+
   function render() {
+    visibleRows.clear();
     const fragment = document.createDocumentFragment();
     for (const record of records) {
       if (filter.value && filter.value !== record.scope) continue;
       const row = template.content.firstElementChild.cloneNode(true);
+      visibleRows.set(record.id, row);
+      updateStats(record.id, stats[record.id]);
       const player = row.querySelector('.recording-play');
       const cover = row.querySelector('.recording-cover');
       const clock = row.querySelector('.recording-time');
@@ -122,6 +146,7 @@ export function createVideos({ author, openProfile, pauseMusic, resumeMusic }) {
     refresh.disabled = true;
     const [clips, uploaded] = await Promise.allSettled([local ??= installedClips(), request()]);
     if (current !== version) return;
+    stats = uploaded.value?.stats ?? {};
     if (clips.status === 'rejected') local = undefined;
     records = [...(uploaded.value?.videos || []), ...(clips.value || [])].sort((a,b) => b.createdAt - a.createdAt);
     refresh.disabled = false;
@@ -198,5 +223,10 @@ export function createVideos({ author, openProfile, pauseMusic, resumeMusic }) {
   });
   refresh.addEventListener('click', load);
   filter.addEventListener('change', render);
-  return { load, play, clearSelection };
+  function resetAccount() {
+    if (dialog.open) dialog.close();
+    discussion.reset();
+    clearSelection();
+  }
+  return { load, play, resetAccount };
 }

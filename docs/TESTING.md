@@ -24,7 +24,9 @@ Use a disposable local server with a fresh data directory and a separate Chrome 
 
 In Videos, preview a short disposable WebM or MP4, post it, filter by place, refresh, seek and close the player. Confirm the menu music resumes only when enabled. Check a different browser cannot delete the upload, then cancel and confirm deletion as the owner.
 
-For discussion navigation, try these checks with disposable posts in both a Forum thread and a map discussion.
+With two signed-in browsers, play an installed clip and an upload. Leave a draft, switch a Like to a Dislike and click again to clear it. Confirm the draft and playback position survive. Reply from the other account, use **Refresh** and check that the author link opens the right profile. Verify totals on the Videos page and after reopening the clip. Check a guest can read comments and totals but cannot post or vote.
+
+For discussion navigation, try these checks with disposable posts in a Forum thread, a map discussion and a video discussion.
 
 1. Post replies several levels deep. Add unrelated replies between them. Leave a reply draft open.
 2. Follow **In reply to** twice. Check the highlighted post each time. Use **Back to reply** twice. Focus should return to each exact reference, and the draft should remain intact.

@@ -14,7 +14,7 @@ Objexx City now has 36 blocks and 14 through roads. The four original buildings 
 
 Playing Now uses the count-only `/objexx-players` endpoint in both relays. Browsing Home or Games never joins the server. Active game connections count once each, across all rooms. Private preview requires its session before serving counts and still disables comments. General and each map retain 40 comments and replies separately on the local site. The local API and browser fallback let authors delete comments and replies. Deleted parents lose their name and text. Their place in the thread disappears with the last reply. Anyone can read discussions. New comments, topics and replies require a verified account. Previously owned guest posts can still be removed with the original browser cookie. Author names open profiles when available.
 
-Videos lists locally installed recordings and uploads by place. Guests can upload and delete their own recordings on the local server. The invite-only preview disables Videos and omits the recordings. New site activity displays the year 2016 while the server keeps real timestamps.
+Videos lists locally installed recordings and uploads by place. Guests can upload and delete their own recordings on the local server. Each recording has its own comments, replies and vote totals. Guests can read along. The server verifies the signed-in account for comments, votes and removing your own messages. The invite-only preview disables Videos and omits the recordings. New site activity displays the year 2016 while the server keeps real timestamps.
 
 The local Forum keeps the 40 newest threads with up to 40 responses each. The thread title or reply count opens the discussion. Replies reference the post they answer. Deleting your own reply leaves any later responses in place. The Forum and map comments have separate drafts and manual refresh controls. Changing accounts or reloading clears drafts. Private preview still disables these pages.
 
@@ -44,7 +44,7 @@ The home header shows the package version and Git commit count at server startup
 | Client/game logic | `src/main.js` | UI state, Three.js world, character loading, gameplay, client storage, and API calls. |
 | Objexx City | `src/objexx-districts.js`, `src/objexx-clock.js`, `src/objexx-props.js` | Streets, architecture, clocks, fairground, signals and benches. |
 | Central Station | `src/objexx-rail.js`, `src/train-menu.js`, `src/main.js` | Railway, camera, destination cards, map loading and transfers. |
-| Local recordings and dates | `server/recordings.mjs`, `src/videos.js`, `src/recording-player.js`, `src/site-dates.js` | Video uploads, playback, ownership and site calendar. |
+| Local recordings and dates | `server/recordings.mjs`, `server/video-discussions.mjs`, `src/videos.js`, `src/recording-player.js`, `src/video-discussion.js`, `src/site-dates.js` | Uploads, playback, video comments and votes, ownership and site calendar. |
 | Player totals and comments | `server/player-count.mjs`, `src/comments.js`, `src/main.js`, `vite.config.js` | Live totals, map discussions, replies and legacy comments. |
 | Yoyle Fountain | `src/fountain-basin.js`, `src/yoyle-fountain.js`, `src/pool-physics.js` | Circular movement, oil and splash simulation. |
 | Yoyle City | `scripts/import-yoyle.mjs`, `src/yoyle-*.js`, `src/yoyle-guide.css` | JDK 17 import, rendering, interiors, visitor map and routing. |

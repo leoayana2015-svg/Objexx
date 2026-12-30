@@ -2938,7 +2938,9 @@ function bindInput() {
   });
   videos = createVideos({
     author: () => localPlayerName,
-    openProfile: name => getPerson(name) ? () => showPublicProfile(name) : null,
+    renderThreads: renderCommentThreads,
+    login: focusLogin,
+    openProfile: videoProfile,
     pauseMusic() {
       stopCommentJingle(true);
       stopPageMusic();
@@ -3468,7 +3470,7 @@ function sanitizeUsername(value) {
 function setLocalPlayerName(username) {
   if (localPlayerName !== (username || 'You')) {
     returnPoints.clear();
-    videos?.clearSelection();
+    videos?.resetAccount();
     forumView.reset();
     commentDrafts.clear();
     selectCommentTarget(null);
@@ -3609,15 +3611,17 @@ function canPostDiscussion() {
     && publicData.sessionUsername === localPlayerName;
 }
 
+function focusLogin() {
+  showHomeMain();
+  loginUsernameInput.select();
+}
+
 // Leave the map selector, older posts and their delete controls available to readers.
 function setupDiscussionComposer(post, ...fields) {
   const login = document.createElement('button');
   login.type = 'button';
   login.textContent = 'Log in or register';
-  login.addEventListener('click', () => {
-    showHomeMain();
-    loginUsernameInput.select();
-  });
+  login.addEventListener('click', focusLogin);
   post.before(login);
   return () => {
     const allowed = canPostDiscussion();
@@ -5109,43 +5113,57 @@ function renderComments() {
     selectCommentTarget(null);
     setCommentsStatus('The comment you were replying to was removed.', 'neutral');
   }
-  const threads = commentThreads(comments, commentsScope);
   const heading = document.querySelector('#comments-heading');
   heading.textContent = commentScopeSelect.selectedOptions[0].textContent + ' Comments';
-  commentsList.replaceChildren();
   debugState.commentsCount = comments.filter(c => c.scope === commentsScope && !c.deleted).length;
+  renderCommentThreads(commentsList, comments, commentsScope);
+}
 
+function renderCommentThreads(container, comments, scope, actions) {
+  const threads = commentThreads(comments, scope);
+  container.replaceChildren();
   if (!threads.length) {
     const empty = document.createElement('li');
     empty.className = 'comments-empty';
     empty.textContent = 'No comments yet.';
-    commentsList.append(empty);
+    container.append(empty);
     return;
   }
 
   for (const { root, replies } of threads) {
-    const item = commentItem(root);
+    const item = commentItem(root, null, actions?.(root));
     if (replies.length) {
       const list = document.createElement('ol');
       list.className = 'comment-replies';
-      for (const { comment, parent } of replies) list.append(commentItem(comment, parent));
+      for (const { comment, parent } of replies) list.append(commentItem(comment, parent, actions?.(comment)));
       item.append(list);
     }
-    commentsList.append(item);
+    container.append(item);
   }
 }
 
-function discussionAuthorNode(author) {
-  if (!isRealPlayer(author) || !getPerson(author)) return document.createTextNode(author);
+// A new video commenter may have registered since we last loaded People.
+function videoProfile(author) {
+  if (!isRealPlayer(author)) return null;
+  return async () => {
+    if (attachmentPlayer.open) attachmentPlayer.close();
+    if (!getPerson(author)) await refreshPublicData();
+    showPublicProfile(author);
+  };
+}
+
+function discussionAuthorNode(author, profile) {
+  if (!isRealPlayer(author) || (!profile && !getPerson(author))) return document.createTextNode(author);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'comment-author-button';
   button.textContent = author;
-  button.addEventListener('click', () => showPublicProfile(author));
+  button.addEventListener('click', profile ?? (() => showPublicProfile(author)));
   return button;
 }
 
-function commentItem(comment, parent, forum = null) {
+function commentItem(comment, parent, actions = null) {
+  const forum = actions?.threadId ? actions : null;
   const item = document.createElement('li');
   if (comment.deleted) {
     item.className = 'comment-deleted';
@@ -5162,7 +5180,7 @@ function commentItem(comment, parent, forum = null) {
   body.textContent = comment.text;
   item.dataset.commentId = comment.id;
   const author = discussionAuthor(comment, forum?.threadId);
-  meta.append(discussionAuthorNode(author), time);
+  meta.append(discussionAuthorNode(author, actions?.profile), time);
   item.append(meta);
   if (parent) {
     const reference = document.createElement(parent.deleted ? 'div' : 'button');
@@ -5175,25 +5193,25 @@ function commentItem(comment, parent, forum = null) {
     item.append(reference);
   }
   item.append(body);
-  if (canPostDiscussion()) {
+  if (actions?.canReply ?? canPostDiscussion()) {
     const reply = document.createElement('button');
     reply.type = 'button';
     reply.className = forum ? 'forum-reply' : 'comment-reply';
     reply.textContent = 'Reply';
     reply.setAttribute('aria-label', 'Reply to ' + author);
     reply.addEventListener('click', () => {
-      if (forum) return forum.reply();
+      if (actions) return actions.reply();
       if (!commentPostButton.disabled && commentTarget?.id !== comment.id) selectCommentTarget(comment);
     });
     item.append(reply);
   }
-  if (forum ? canDeleteForumReply(forum.threadId, comment) : canDeleteComment(comment)) {
+  if (actions?.canDelete ?? (forum ? canDeleteForumReply(forum.threadId, comment) : canDeleteComment(comment))) {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'comment-delete';
     remove.textContent = 'Delete';
     remove.setAttribute('aria-label', forum || comment.parentId ? 'Delete your reply' : 'Delete your comment');
-    remove.addEventListener('click', forum ? forum.remove : () => removeComment(comment));
+    remove.addEventListener('click', actions?.remove ?? (() => removeComment(comment)));
     item.append(remove);
   }
   return item;

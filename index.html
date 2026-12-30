@@ -692,6 +692,14 @@
       </div>
     </div>
 
+    <svg class="video-symbols" aria-hidden="true" width="0" height="0">
+      <symbol id="video-thumb" viewBox="0 0 20 20">
+        <path d="M1 8h4v10H1zM7 8l3-4 1-3c2 0 3 1 3 3l-1 3h4c1 0 2 1 2 2l-2 7c0 1-1 2-2 2H9l-2-1z"/>
+      </symbol>
+      <symbol id="video-bubble" viewBox="0 0 20 20">
+        <path d="M2 2h16v12H9l-5 4v-4H2z"/>
+      </symbol>
+    </svg>
     <template id="recording-row">
       <li class="recording">
         <button type="button" class="recording-play" aria-haspopup="dialog" aria-controls="attachment-player">
@@ -702,6 +710,11 @@
           By <button type="button" class="recording-author"></button>
           <time></time>
           <div class="recording-details"></div>
+          <div class="recording-stats">
+            <span><svg aria-hidden="true"><use href="#video-thumb"/></svg><b data-count="likes"></b></span>
+            <span><svg class="thumb-down" aria-hidden="true"><use href="#video-thumb"/></svg><b data-count="dislikes"></b></span>
+            <span><svg aria-hidden="true"><use href="#video-bubble"/></svg><b data-count="commentCount"></b></span>
+          </div>
           <button type="button" class="recording-remove">Delete</button>
         </div>
       </li>
@@ -711,8 +724,44 @@
         <h2 id="attachment-name">Recording</h2>
         <button class="menu-small-button" type="button">Close</button>
       </header>
-      <video controls playsinline preload="none" aria-labelledby="attachment-name"></video>
-      <p role="status" hidden>Couldn’t play the recording. <a download>Save the video</a></p>
+      <div class="recording-view">
+        <div class="recording-screen">
+          <video controls playsinline preload="none" aria-labelledby="attachment-name"></video>
+          <p class="video-failure" role="status" hidden>Couldn’t play the recording. <a download>Save the video</a></p>
+          <div class="video-reactions" hidden>
+            <div class="video-byline"></div>
+            <div class="video-votes" role="group" aria-label="Rate this video">
+              <button class="menu-small-button video-like" type="button" aria-pressed="false" disabled>
+                <svg aria-hidden="true"><use href="#video-thumb"/></svg> Like <b>0</b>
+              </button>
+              <button class="menu-small-button video-dislike" type="button" aria-pressed="false" disabled>
+                <svg class="thumb-down" aria-hidden="true"><use href="#video-thumb"/></svg> Dislike <b>0</b>
+              </button>
+            </div>
+          </div>
+        </div>
+        <section class="video-discussion home-panel" aria-labelledby="video-comments-heading" hidden>
+          <header class="game-menu-header">
+            <h2 id="video-comments-heading">Comments</h2>
+            <button class="video-comments-refresh" type="button">Refresh</button>
+          </header>
+          <form class="video-comment-form" hidden>
+            <div class="video-reply-target" hidden>
+              <button type="button" class="video-reply-cancel">Cancel</button>
+              <strong></strong>
+              <div></div>
+            </div>
+            <textarea class="video-comment-input" aria-label="Add a comment" placeholder="Add a comment…" rows="2" maxlength="180" required></textarea>
+            <div class="video-comment-actions">
+              <span class="video-remaining"></span>
+              <button class="menu-small-button video-comment-post" type="submit">Post Comment</button>
+            </div>
+          </form>
+          <p class="video-guest" hidden><button type="button">Log in or register</button> to comment and vote.</p>
+          <p class="video-feedback" role="status"></p>
+          <ol class="video-comments-list" aria-label="Video comments"></ol>
+        </section>
+      </div>
     </dialog>
 
     <canvas id="game"></canvas>

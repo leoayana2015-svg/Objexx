@@ -1423,7 +1423,7 @@ h1.discussion-heading {
   color: #741000;
 }
 
-#comments-list {
+#comments-list, .video-comments-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1432,7 +1432,7 @@ h1.discussion-heading {
   list-style: none;
 }
 
-#comments-list li {
+#comments-list li, .video-comments-list li {
   padding: 6px;
   background: #eeeeee;
   border-color: #ffffff #8a8a8a #8a8a8a #ffffff;
@@ -1466,7 +1466,7 @@ h1.discussion-heading {
   list-style: none;
 }
 
-#comments-list .comment-replies li {
+#comments-list .comment-replies li, .video-comments-list .comment-replies li {
   margin-top: 4px;
   background: #f8fbff;
   border-left: 3px solid #5984bd;
@@ -1478,6 +1478,8 @@ h1.discussion-heading {
   font-size: 12px;
 }
 
+.video-comments-list button.comment-reply-to,
+.video-comments-list .discussion-back,
 #forum-list button.comment-reply-to,
 #comments-list button.comment-reply-to,
 #forum-list .discussion-back,

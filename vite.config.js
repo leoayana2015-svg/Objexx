@@ -233,7 +233,9 @@ function objexxPublicDataPlugin() {
     name: 'objexx-public-data',
     configureServer(server) {
       server.middlewares.use(createRecordingMiddleware({
-        directory: join(rootDir, '.objexx-data', 'videos'), readDb, verifiedAuthor: videoAuthor,
+        directory: join(rootDir, '.objexx-data', 'videos'),
+        installedDir: join(rootDir, 'public', 'local-scenes'),
+        readDb, verifiedAuthor: videoAuthor, sessionUsername,
       }));
       let lastWrite = Promise.resolve();
       server.middlewares.use(async (req, res, next) => {

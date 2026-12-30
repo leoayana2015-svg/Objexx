@@ -27,6 +27,8 @@ Choose **Games** for either city. To switch characters, choose **Menu → Go Hom
 
 **Videos** lets you watch recordings by place. On the local development server, choose a WebM or MP4 file up to 100 MB, check the title and place, then choose **Preview** or **Post Video**. Use **Delete** to remove your uploads. If you posted as a guest, use the same browser while it still has its upload cookie. Local recordings stay on this computer.
 
+Open a recording to read its comments. Sign in to leave a comment, **Reply** to any post or reply, or **Delete** your own messages. Deleting a message keeps the replies. Choose **Like** or **Dislike** to rate the video. Choose the same button again to remove your vote. Use **Refresh** above the comments to see new posts and totals while the video keeps playing.
+
 The site currently displays new activity in 2016. Earlier posts keep their original years. Sorting uses the actual time of posting.
 
 **Forum** lets you open any thread by its title or reply count. Choose **Reply** under the topic or an individual message. Use **Post Reply** or **Ctrl/Command + Enter** to send. Cancel or press **Esc** to put a reply aside. Forum and map drafts stay separate until you reload the page or switch accounts. Choose **Refresh** to check for new responses.
