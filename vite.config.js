@@ -4,15 +4,16 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { addComment, recentComments } from './src/comments.js';
 import { WebSocketServer } from 'ws';
 import appPackage from './package.json' with { type: 'json' };
+import { sendPlayerCounts } from './server/player-count.mjs';
 import { createSupervanRelay } from './server/supervan-relay.mjs';
 import { clampNumber, sanitizePlayerPosition } from './server/player-position.mjs';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 const yoyleMusic = '/local-audio/mj.mp3';
 const dbFile = join(rootDir, '.objexx-data', 'objexx-db.json');
-const commentsLimit = 40;
 const forumThreadsLimit = 40;
 const messagesLimit = 80;
 const playableCharacterIds = new Set(['pen', 'marker', 'liy']);
@@ -86,6 +87,10 @@ function objexxMultiplayerPlugin() {
       const players = new Map();
       const rides = createSupervanRelay(players, sendSocket);
 
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== '/objexx-players') return next();
+        sendPlayerCounts(req, res, players);
+      });
       server.httpServer.__objexxMultiplayer = wss;
       server.httpServer.on('upgrade', (req, socket, head) => {
         const url = new URL(req.url || '/', 'http://objexx.local');
@@ -342,16 +347,7 @@ async function handleMigrate(body, res) {
       .slice(0, 100);
   }
 
-  const knownCommentIds = new Set(db.comments.map((comment) => comment.id));
-  for (const comment of comments) {
-    const cleaned = sanitizeComment(comment);
-    if (!cleaned || knownCommentIds.has(cleaned.id)) continue;
-    knownCommentIds.add(cleaned.id);
-    db.comments.push(cleaned);
-  }
-  db.comments = db.comments
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, commentsLimit);
+  db.comments = recentComments([...db.comments, ...comments]);
 
   const knownThreadIds = new Set(db.forumThreads.map((thread) => thread.id));
   for (const thread of forumThreads) {
@@ -476,24 +472,14 @@ async function handleFollow(body, res) {
 }
 
 async function handleComment(body, res) {
-  const text = String(body?.text ?? '').trim().replace(/\s+/g, ' ').slice(0, 180);
-
-  if (!text) {
-    sendJson(res, 400, { error: 'Type a comment first.' });
+  const db = await readDb();
+  const author = db.accounts[getUserKey(body?.author)]?.username || sanitizeUsername(body?.author) || 'Guest';
+  const result = addComment(db.comments, { ...body, author });
+  if (result.error) {
+    sendJson(res, 400, { error: result.error });
     return;
   }
-
-  const db = await readDb();
-  const authorKey = getUserKey(body?.author);
-  const author = db.accounts[authorKey]?.username || sanitizeUsername(body?.author) || 'Guest';
-
-  db.comments.unshift({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    author,
-    text,
-    createdAt: Date.now(),
-  });
-  db.comments = db.comments.slice(0, commentsLimit);
+  db.comments = result.comments;
   await writeDb(db);
   sendJson(res, 200, publicState(db));
 }
@@ -615,7 +601,7 @@ function normalizeDb(db) {
     accounts: db?.accounts && typeof db.accounts === 'object' ? db.accounts : {},
     profiles: db?.profiles && typeof db.profiles === 'object' ? db.profiles : {},
     follows: db?.follows && typeof db.follows === 'object' ? db.follows : {},
-    comments: Array.isArray(db?.comments) ? db.comments.slice(0, commentsLimit) : [],
+    comments: recentComments(db?.comments),
     forumThreads: Array.isArray(db?.forumThreads) ? db.forumThreads.slice(0, forumThreadsLimit) : [],
     messages: Array.isArray(db?.messages) ? db.messages.slice(0, messagesLimit) : [],
   };
@@ -635,7 +621,7 @@ function publicState(db) {
 
   return {
     people,
-    comments: db.comments.slice(0, commentsLimit),
+    comments: db.comments,
     forumThreads: db.forumThreads.slice(0, forumThreadsLimit),
     follows: db.follows,
     serverTime: Date.now(),
@@ -704,18 +690,6 @@ function isDefaultProfile(profile, username) {
     String(profile?.object || '') === defaults.object &&
     String(profile?.color || '') === defaults.color
   );
-}
-
-function sanitizeComment(comment) {
-  const text = String(comment?.text ?? '').trim().replace(/\s+/g, ' ').slice(0, 180);
-  if (!text) return null;
-
-  return {
-    id: String(comment?.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
-    author: sanitizeUsername(comment?.author) || 'Guest',
-    text,
-    createdAt: Number(comment?.createdAt) || Date.now(),
-  };
 }
 
 function sanitizeForumThread(thread) {

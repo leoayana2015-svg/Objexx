@@ -83,11 +83,11 @@ function waterMaterial(waterline) {
 
 // Entry and stroke spray use a bounded set of ballistic droplets. Submerged
 // strokes release small rising bubbles instead of disturbing the whole surface.
-export function createSpray(group, waterline, name = 'Pool spray') {
+export function createSpray(group, waterline, name = 'Pool spray', level = WATER_Y, tint = 0xd7faff) {
   const count = 96;
   const drops = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
-    new THREE.MeshBasicMaterial({ color: 0xd7faff }),
+    new THREE.MeshBasicMaterial({ color: tint }),
     count,
   );
   drops.name = name;
@@ -105,7 +105,7 @@ export function createSpray(group, waterline, name = 'Pool spray') {
       const speed = (0.65 + Math.random() * 2.6) * scale;
       particles.push({
         x: position.x + 0.54 * x,
-        y: submerged ? position.y + 1.2 : WATER_Y + 0.04,
+        y: submerged ? position.y + 1.2 : level + 0.04,
         z: position.z + 0.54 * z,
         vx: x * speed,
         vz: z * speed,
@@ -123,7 +123,7 @@ export function createSpray(group, waterline, name = 'Pool spray') {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      if ((p.submerged ? p.y >= WATER_Y : p.y <= WATER_Y) || waterline.blocksSpray(p)) {
+      if ((p.submerged ? p.y >= level : p.y <= level) || waterline.blocksSpray(p)) {
         particles.splice(i, 1);
         continue;
       }

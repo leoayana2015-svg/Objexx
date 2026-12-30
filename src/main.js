@@ -1,5 +1,6 @@
 import './styles.css';
 import { newsDateline, newsPosts } from './news.js';
+import { addComment, commentThreads, recentComments } from './comments.js';
 import { createSwordGrip } from './sword-grip.js';
 import { createMuseumMemory } from './museum-memory.js';
 import { fitEdgeSuspension, supportVanAtEdge } from './van-edge.js';
@@ -32,8 +33,12 @@ import { nearbyParking, startVanSink, VAN_EXIT_TIME, vanDriverExit, vanPassenger
 import { createTireMarks } from './tire-marks.js';
 import { FORWARD_LIMIT, REVERSE_LIMIT, stepVanSpeed, stepSteering, stepVanTurn, vanContact,
   vanDoorZ, vanHalfLength, vanRearAxle, vanWheelBase } from './supervan.js';
+import { createObjexxProps } from './objexx-props.js';
+import { createTrainMenu } from './train-menu.js';
+import { createObjexxRail } from './objexx-rail.js';
 import { CITY_BOUNDS, createObjexxDistricts } from './objexx-districts.js';
 
+import { atRim, blockRim, inFountain, stepOverRim } from './fountain-basin.js';
 import { enterPool, ladderPoint, poolAt, poolEdge, stepSwimmer, withinLadderReach } from './pool-physics.js';
 import { animateRemoteSwimmer, animateSwimmer, resetSwimPose, restArmSpread } from './swim-pose.js';
 import { benchAction, isSeated, remainSeated, seatedPeer, standUp, yieldContestedSeat } from './plaza-seats.js';
@@ -114,6 +119,9 @@ const profilePreviewFollowing = document.querySelector('#profile-preview-followi
 const profilePreviewAbout = document.querySelector('#profile-preview-about');
 const profileAvatarImage = document.querySelector('#profile-avatar-image');
 const commentTextInput = document.querySelector('#comment-text');
+const commentScopeSelect = document.querySelector('#comments-scope');
+const commentTargetBox = document.querySelector('#comment-target');
+const commentCancel = document.querySelector('#comment-cancel');
 const commentPostButton = document.querySelector('#comment-post');
 const commentsBackHomeButton = document.querySelector('#comments-back-home');
 const commentsStatus = document.querySelector('#comments-status');
@@ -250,6 +258,18 @@ const chatMessages = [];
 let accountMessages = [];
 const worldColliders = [];
 const cityTrees = createTreeField(worldColliders, 'city');
+let cityDistricts, cityProps, rail;
+let trainDestination = null;
+let cityDownload = null;
+const trainDoor = { action: 'train', exitLabel: 'Board Train' };
+const trainMenu = createTrainMenu(preparePlace, destination => {
+  if (!rail.depart(destination, player.root.position)) return false;
+  rememberReturnPoint();
+  trainDestination = destination;
+  player.root.visible = false;
+  document.body.classList.add('on-train');
+  return true;
+});
 const doorZones = [];
 const shopZones = [];
 const interiorRooms = new Map();
@@ -299,7 +319,9 @@ const speechLifetime = 5200;
 const chatHistoryLimit = 40;
 const waveDuration = 0.68;
 const gearSwingDuration = 0.56;
-const commentsLimit = 40;
+let commentsScope = 'general';
+let commentTarget = null;
+const commentDrafts = new Map();
 const forumThreadsLimit = 40;
 const messagesLimit = 80;
 const favoriteObjects = ['Pen', 'Marker', 'Liy'];
@@ -565,6 +587,7 @@ const characters = {
     },
   },
 };
+// Blueberry model by Pokych Adams (https://sketchfab.com/Pokych_Adams).
 const blueberryNpc = {
   houseId: 'house-3',
   name: 'Blueberry',
@@ -926,6 +949,9 @@ scene.add(player.root);
 player.root.add(player.pivot);
 player.root.add(gearState.root);
 renderOnlineList();
+refreshPlayerCounts();
+setInterval(refreshPlayerCounts, 5000);
+document.addEventListener('visibilitychange', refreshPlayerCounts);
 
 if (privatePreview) {
   initializePrivatePreview();
@@ -1462,7 +1488,7 @@ function createCityMap(cityGroup, interiorsGroup) {
       height: 7,
       color: 0xcf7b43,
       roofColor: 0x81411f,
-      sign: 'SHOP',
+      sign: 'GEAR SHOP',
       isShop: true,
       interiorCenter: new THREE.Vector3(-58, 0, -148),
     }),
@@ -1477,7 +1503,7 @@ function createCityMap(cityGroup, interiorsGroup) {
       height: 6.4,
       color: 0x79a85d,
       roofColor: 0x335c2e,
-      sign: 'MART',
+      sign: 'MARKET',
       isShop: true,
       interiorCenter: new THREE.Vector3(-36, 0, -148),
     }),
@@ -1532,15 +1558,21 @@ function createCityMap(cityGroup, interiorsGroup) {
     [-50, -151, 0.6],
     [50, -151, -0.5],
   ]) {
-    const model = createLowPolyTree(...tree);
+    const model = createLowPolyTree(...tree, true);
     cityGroup.add(model);
-    cityTrees.plant(tree[0], tree[1], .46, 3.45, 1.7, () => model);
+    const base = model.quaternion.clone();
+    cityTrees.plant(tree[0], tree[1], .46, 3.45, 1.7, () => model,
+      () => (axis, angle) => model.quaternion.setFromAxisAngle(axis, angle).multiply(base));
   }
 
-  for (const collider of createObjexxDistricts(cityGroup, buildings, plazaMaterial, cityTrees)) {
+  cityProps = createObjexxProps(cityGroup, worldColliders, (id, volume) => effects.play(id, volume));
+  cityDistricts = createObjexxDistricts(cityGroup, buildings, plazaMaterial, cityTrees, cityProps);
+  rail = createObjexxRail(cityGroup);
+  for (const collider of [...cityDistricts.colliders, ...rail.colliders]) {
     worldColliders.push({ mode: 'outside', placeId: 'city', type: 'building', ...collider });
   }
 
+  cityProps.finish();
   createCityVehicle(cityGroup);
 }
 
@@ -2148,7 +2180,7 @@ function createGrassPatch(x, z, rotation = 0) {
   return patch;
 }
 
-function createLowPolyTree(x, z, rotation = 0) {
+function createLowPolyTree(x, z, rotation = 0, layered = false) {
   const tree = new THREE.Group();
   tree.name = 'Low Poly Tree';
   tree.position.set(x, 0, z);
@@ -2161,17 +2193,20 @@ function createLowPolyTree(x, z, rotation = 0) {
   });
   const leafMaterial = createSoftLowPolyMaterial(['#26722e', '#398c37', '#1f5f28', '#4d9d45']);
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.5, 2.5, 5), trunkMaterial);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.5, 2.5, layered ? 12 : 5), trunkMaterial);
   trunk.position.y = 1.25;
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   tree.add(trunk);
 
-  const leaves = new THREE.Mesh(new THREE.ConeGeometry(1.7, 3.1, 6), leafMaterial);
-  leaves.position.y = 3.45;
-  leaves.castShadow = true;
-  leaves.receiveShadow = true;
-  tree.add(leaves);
+  const tiers = layered ? [[1.7, 2.22, 2.93], [1.43, 2.16, 3.62], [1.03, 1.92, 4.31]] : [[1.7, 3.1, 3.45]];
+  for (const [radius, height, y] of tiers) {
+    const leaves = new THREE.Mesh(new THREE.ConeGeometry(radius, height, layered ? 14 : 6), leafMaterial);
+    leaves.position.y = y;
+    leaves.castShadow = true;
+    leaves.receiveShadow = true;
+    tree.add(leaves);
+  }
 
   return tree;
 }
@@ -2705,7 +2740,7 @@ function getNamedCharacterPart(character, sourceName) {
 }
 
 function uiHasInput() {
-  return menuState.open || personalMenuState.open || cityShopMenuState.open ||
+  return trainMenu.active || rail.active || menuState.open || personalMenuState.open || cityShopMenuState.open ||
     yoyle?.guide.isOpen() || document.activeElement === chatInput;
 }
 
@@ -2726,6 +2761,11 @@ function bindInput() {
       return;
     }
 
+    if (trainMenu.active) return trainMenu.keyboard(event);
+    if (rail.active) {
+      event.preventDefault();
+      return;
+    }
     if (isChatTarget(event.target)) {
       if (event.code === 'Escape') {
         chatInput.blur();
@@ -2921,6 +2961,18 @@ function bindInput() {
     event.preventDefault();
     showHomeMain();
   });
+  if (!privatePreview) {
+    for (const button of document.querySelectorAll('[data-comments-place]')) {
+      button.hidden = false;
+      button.addEventListener('click', () => showCommentsPage(button.dataset.commentsPlace));
+    }
+  }
+  commentScopeSelect.addEventListener('change', () => selectCommentsScope(commentScopeSelect.value));
+  commentCancel.addEventListener('click', () => {
+    selectCommentTarget(null);
+    setCommentsStatus('Reply canceled.', 'neutral');
+    commentTextInput.focus();
+  });
   commentPostButton?.addEventListener('click', postComment);
   commentsBackHomeButton?.addEventListener('click', showHomeMain);
   peopleRefreshButton?.addEventListener('click', async () => {
@@ -2947,7 +2999,7 @@ function bindInput() {
   helpPeopleButton?.addEventListener('click', showPeoplePage);
   helpMessagesButton?.addEventListener('click', showMessagesPage);
   helpForumButton?.addEventListener('click', showForumPage);
-  helpCommentsButton?.addEventListener('click', showCommentsPage);
+  helpCommentsButton?.addEventListener('click', () => showCommentsPage());
   helpBackHomeButton?.addEventListener('click', showHomeMain);
   for (const button of gamesPlayButtons) {
     button.addEventListener('click', async () => {
@@ -2956,14 +3008,7 @@ function bindInput() {
         button.disabled = true;
         button.textContent = 'Loading city…';
         try {
-          const [data, images] = await Promise.all([
-            fetch('/assets/yoyle/city.bin').then(response => {
-              if (!response.ok) throw new Error('Map download failed');
-              return response.arrayBuffer();
-            }),
-            loadYoyleImages(),
-          ]);
-          loadYoyleCity(data, images);
+          await preparePlace(place);
           button.textContent = 'Play';
         } catch (error) {
           button.textContent = 'Retry map';
@@ -3370,6 +3415,26 @@ function setLocalPlayerName(username) {
   sendMultiplayerState();
 }
 
+// Browsing Home shouldn't add another player to the relay. During play,
+// the Online list below already receives joins and leaves by WebSocket.
+async function refreshPlayerCounts() {
+  if (!debugState.homeActive || document.hidden) return;
+  let counts;
+  try {
+    const response = await fetch('/objexx-players', { cache: 'no-store', signal: AbortSignal.timeout(4500) });
+    if (response.ok) counts = await response.json();
+  } catch {
+    // An offline or static build has no live count.
+  }
+  let total = 0;
+  for (const element of document.querySelectorAll('[data-players-in]')) {
+    const count = counts?.[element.dataset.playersIn];
+    element.textContent = Number.isInteger(count) ? count : '—';
+    total += count;
+  }
+  document.querySelector('#stats-playing').textContent = Number.isInteger(total) ? total : '—';
+}
+
 function renderOnlineList() {
   if (!onlineList) return;
 
@@ -3399,6 +3464,7 @@ function renderOnlineList() {
     onlineSection.dataset.playerCount = String(players.length);
   }
 
+  document.querySelector('#online-count').textContent = players.length;
   debugState.onlinePlayersCount = players.length;
 }
 
@@ -3435,6 +3501,7 @@ function showHomeMain() {
 
 function showGamesPage() {
   showHomeView('games');
+  refreshPlayerCounts();
   setHomeTabActive(gamesTabLink);
 }
 
@@ -3477,12 +3544,36 @@ async function showForumPage() {
   await syncPublicDataIntoVisibleViews();
 }
 
-function showCommentsPage() {
+function showCommentsPage(scope = 'general') {
   if (privatePreview) return;
   showHomeView('comments');
   setHomeTabActive(commentsTabLink);
+  selectCommentsScope(scope);
+  syncPublicDataIntoVisibleViews();
+}
+
+function selectCommentsScope(scope) {
+  if (!commentTarget) commentDrafts.set(commentsScope, commentTextInput.value);
+  commentsScope = commentScopeSelect.value = scope;
+  selectCommentTarget(null);
   renderComments();
-  setCommentsStatus('Read and post Objexx comments.', 'neutral');
+  setCommentsStatus(apiAvailable ? 'Comments are public.' : 'Comments are saved in this browser.', 'neutral');
+}
+
+function selectCommentTarget(comment) {
+  if (comment && !commentTarget) commentDrafts.set(commentsScope, commentTextInput.value);
+  commentTarget = comment;
+  commentTargetBox.hidden = !comment;
+  document.querySelector('#comment-target-author').textContent = comment ? 'Replying to ' + comment.author : '';
+  document.querySelector('#comment-target-text').textContent = comment?.text || '';
+  document.querySelector('#comment-label').textContent = comment ? 'Your Reply' : 'Leave a Comment';
+  commentPostButton.textContent = comment ? 'Post Reply' : 'Post Comment';
+  commentTextInput.value = comment ? '' : commentDrafts.get(commentsScope) || '';
+  if (comment) {
+    commentTextInput.focus();
+    commentTargetBox.scrollIntoView({ block: 'nearest' });
+    setCommentsStatus('Your reply will appear under this comment.', 'neutral');
+  }
 }
 
 async function showMessagesPage() {
@@ -4757,10 +4848,10 @@ function setProfileStatus(message, type) {
 }
 
 async function postComment() {
+  if (privatePreview || commentPostButton.disabled) return;
   const text = commentTextInput.value.trim().replace(/\s+/g, ' ').slice(0, 180);
-
   if (!text) {
-    setCommentsStatus('Type a comment first.', 'error');
+    setCommentsStatus(commentTarget ? 'Type a reply first.' : 'Type a comment first.', 'error');
     return;
   }
 
@@ -4770,37 +4861,30 @@ async function postComment() {
     return;
   }
 
-  await waitForPublicData();
-
-  if (apiAvailable) {
-    try {
-      const payload = await requestPublicApi('comments', {
-        method: 'POST',
-        body: { author: localPlayerName || 'Guest', text },
-      });
-      adoptPublicState(payload);
-      commentTextInput.value = '';
-      renderComments();
-      setCommentsStatus('Comment posted publicly.', 'success');
-      return;
-    } catch (error) {
-      setCommentsStatus(error.message || 'Could not post this comment publicly.', 'error');
-      return;
+  const body = { author: localPlayerName || 'Guest', text, scope: commentsScope, parentId: commentTarget?.id ?? null };
+  const controls = [commentPostButton, commentTextInput, commentScopeSelect, commentCancel];
+  for (const control of controls) control.disabled = true;
+  try {
+    await waitForPublicData();
+    if (apiAvailable) {
+      adoptPublicState(await requestPublicApi('comments', { method: 'POST', body }));
+    } else {
+      const result = addComment(loadComments(), body);
+      if (result.error) throw new Error(result.error);
+      saveComments(result.comments);
     }
+    if (!body.parentId) commentDrafts.delete(body.scope);
+    if (body.scope === commentsScope) {
+      selectCommentTarget(null);
+      const item = body.parentId ? 'Reply' : 'Comment';
+      setCommentsStatus(item + (apiAvailable ? ' posted publicly.' : ' saved in this browser.'), 'success');
+    }
+    renderComments();
+  } catch (error) {
+    setCommentsStatus(error.message || 'Could not post this comment.', 'error');
+  } finally {
+    for (const control of controls) control.disabled = false;
   }
-
-  const comments = loadComments();
-  comments.unshift({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    author: localPlayerName || 'You',
-    text,
-    createdAt: Date.now(),
-  });
-
-  saveComments(comments.slice(0, commentsLimit));
-  commentTextInput.value = '';
-  renderComments();
-  setCommentsStatus('Comment posted.', 'success');
 }
 
 function isCommentJingleTrigger(text) {
@@ -4867,10 +4951,13 @@ function stopCommentJingle(reset = false) {
 
 function renderComments() {
   const comments = loadComments();
+  const threads = commentThreads(comments, commentsScope);
+  const heading = document.querySelector('#comments-heading');
+  heading.textContent = commentScopeSelect.selectedOptions[0].textContent + ' Comments';
   commentsList.replaceChildren();
-  debugState.commentsCount = comments.length;
+  debugState.commentsCount = comments.filter(c => c.scope === commentsScope).length;
 
-  if (!comments.length) {
+  if (!threads.length) {
     const empty = document.createElement('li');
     empty.className = 'comments-empty';
     empty.textContent = 'No comments yet.';
@@ -4878,33 +4965,57 @@ function renderComments() {
     return;
   }
 
-  for (const comment of comments) {
-    const item = document.createElement('li');
-    const meta = document.createElement('div');
-    const author = document.createElement('span');
-    const time = document.createElement('span');
-    const body = document.createElement('p');
-
-    meta.className = 'comment-meta';
-    time.textContent = formatCommentTime(comment.createdAt);
-    body.className = 'comment-body';
-    body.textContent = comment.text;
-
-    if (getPerson(comment.author)) {
-      const authorButton = document.createElement('button');
-      authorButton.type = 'button';
-      authorButton.className = 'comment-author-button';
-      authorButton.textContent = comment.author || 'You';
-      authorButton.addEventListener('click', () => showPublicProfile(comment.author));
-      author.append(authorButton);
-    } else {
-      author.textContent = comment.author || 'You';
+  for (const { root, replies } of threads) {
+    const item = commentItem(root);
+    if (replies.length) {
+      const list = document.createElement('ol');
+      list.className = 'comment-replies';
+      for (const { comment, parent } of replies) list.append(commentItem(comment, parent));
+      item.append(list);
     }
-
-    meta.append(author, time);
-    item.append(meta, body);
     commentsList.append(item);
   }
+}
+
+function commentItem(comment, parent) {
+  const item = document.createElement('li');
+  const meta = document.createElement('div');
+  const time = document.createElement('span');
+  const body = document.createElement('p');
+  const reply = document.createElement('button');
+
+  meta.className = 'comment-meta';
+  time.textContent = formatCommentTime(comment.createdAt);
+  body.className = 'comment-body';
+  body.textContent = comment.text;
+  if (getPerson(comment.author)) {
+    const authorButton = document.createElement('button');
+    authorButton.type = 'button';
+    authorButton.className = 'comment-author-button';
+    authorButton.textContent = comment.author;
+    authorButton.addEventListener('click', () => showPublicProfile(comment.author));
+    meta.append(authorButton);
+  } else {
+    meta.append(comment.author);
+  }
+  meta.append(time);
+  item.append(meta);
+  if (parent) {
+    const reference = document.createElement('div');
+    reference.className = 'comment-reply-to';
+    const excerpt = parent.text.length > 56 ? parent.text.slice(0, 55) + '…' : parent.text;
+    reference.textContent = 'In reply to ' + parent.author + (parent.parentId ? ' · “' + excerpt + '”' : '');
+    item.append(reference);
+  }
+  reply.type = 'button';
+  reply.className = 'comment-reply';
+  reply.textContent = 'Reply';
+  reply.setAttribute('aria-label', 'Reply to ' + comment.author);
+  reply.addEventListener('click', () => {
+    if (!commentPostButton.disabled && commentTarget?.id !== comment.id) selectCommentTarget(comment);
+  });
+  item.append(body, reply);
+  return item;
 }
 
 function loadComments() {
@@ -4917,20 +5028,19 @@ function loadComments() {
 
 function loadLocalComments() {
   try {
-    return JSON.parse(localStorage.getItem(commentsStorageKey)) ?? [];
+    return recentComments(JSON.parse(localStorage.getItem(commentsStorageKey)));
   } catch {
     return [];
   }
 }
 
 function saveComments(comments) {
-  publicData.comments = comments;
-
   try {
     localStorage.setItem(commentsStorageKey, JSON.stringify(comments));
   } catch {
-    setCommentsStatus('Could not save comments in this browser.', 'error');
+    throw new Error('Could not save comments in this browser.');
   }
+  publicData.comments = comments;
 }
 
 function formatCommentTime(timestamp) {
@@ -5360,7 +5470,7 @@ function normalizePublicData(state) {
   }
 
   if (Array.isArray(state?.comments)) {
-    next.comments = state.comments.slice(0, commentsLimit);
+    next.comments = recentComments(state.comments);
   }
 
   if (Array.isArray(state?.forumThreads)) {
@@ -6134,10 +6244,26 @@ function stopWorldMusic(reset = true) {
   debugState.musicPlaying = false;
 }
 
+// Share a pending download between Games and the station. A cancelled
+// ticket can finish loading the map without switching the player's world.
+function preparePlace(id) {
+  if (id !== 'yoyle' || yoyle) return;
+  cityDownload ??= Promise.all([
+    fetch('/assets/yoyle/city.bin').then(response => {
+      if (!response.ok) throw new Error('Map download failed');
+      return response.arrayBuffer();
+    }),
+    loadYoyleImages(),
+  ]).then(([data, images]) => loadYoyleCity(data, images))
+    .finally(() => { cityDownload = null; });
+  return cityDownload;
+}
+
 function loadYoyleCity(data, images) {
   if (yoyle) return;
   const group = new THREE.Group();
   group.name = 'Yoyle City Exterior';
+  group.visible = false;
   yoyle = createYoyleCity(group, data, images);
   yoyle.sparks = createShortCircuit(group);
   worldGroups.yoyle = group;
@@ -6172,6 +6298,7 @@ function loadYoyleCity(data, images) {
       exitLabel: 'Return to the plaza' },
   );
   yoyle.guide = createYoyleGuide(yoyle.plan, yoyle.fleet);
+  yoyle.guide.setVisible(false);
   debugState.yoyleBuildings = yoyle.buildingCount;
   debugState.worldObjects = countRenderableWorldObjects(group.parent);
 }
@@ -6354,6 +6481,7 @@ function returnHome() {
   stopPlayerMotion();
   stopWorldMusic();
   disconnectMultiplayer();
+  refreshPlayerCounts();
   setGameMenuOpen(false);
   setPersonalMenuOpen(false);
   setCityShopMenuOpen(false);
@@ -6918,7 +7046,8 @@ function updateRemotePlayers(dt) {
     remote.walkBlend = dampValue(remote.walkBlend, moving ? 1 : 0, 10, dt);
     remote.walkTime += dt * THREE.MathUtils.lerp(5.2, 8.8, speedRatio) * remote.walkBlend;
     const rows = riding() && remote.root.visible ? vanInteriors.active.passengerRows : null;
-    if (seatedPeer(remote, yoyle?.plan.plazas, rows)) continue;
+    const plazas = remote.placeId === 'city' ? cityProps.plazas : yoyle?.plan.plazas;
+    if (seatedPeer(remote, plazas, rows)) continue;
     const swimming = remote.placeId === 'yoyle' && !remote.insideHouseId &&
       animateRemoteSwimmer(remote, dt, clock.elapsedTime, yoyle?.plan);
     if (!swimming) {
@@ -7067,7 +7196,7 @@ function startWaveForRemote(id) {
 
 function animate() {
   // The van substeps its movement, so slow frames can still cover real time.
-  const dt = Math.min(clock.getDelta(), cityVehicle.occupied || inLift() ? .1 : 1 / 30);
+  const dt = Math.min(clock.getDelta(), cityVehicle.occupied || inLift() || rail.active ? .1 : 1 / 30);
   if (!debugState.homeActive && hasVan()) followSupervan();
   updateGamepad(dt);
 
@@ -7086,6 +7215,14 @@ function animate() {
   if (!controlsActive) releaseGameplayInput();
   else if (!inLift()) updateCameraControls(dt);
   updatePlayer(dt, controlsActive);
+  if (rail.active && rail.update(dt, camera)) {
+    rail.reset();
+    player.root.visible = true;
+    document.body.classList.remove('on-train');
+    setActivePlace(trainDestination);
+    trainDestination = null;
+    sendMultiplayerState();
+  }
   vanInteriors?.active?.updateLights?.(clock.elapsedTime);
   memory.update(dt, world.insideHouseId === museumId ? yoyle.plan.museum : null, player, effects.enabled);
   updateMultiplayer(dt);
@@ -7104,9 +7241,11 @@ function animate() {
       yoyle.updateDistrict(vanPose(vanInteriors.active.van), cityVehicle.paint);
       yoyle.updateShadows(null, cityVehicle);
       yoyle.water.update(dt);
+      yoyle.fountain.update(dt, vanPose(vanInteriors.active.van));
       yoyle.river?.update(dt);
     }
     if (outdoors) {
+      yoyle.fountain.update(dt, player.root.position);
       const facing = cityVehicle.occupied ? cityVehicle.heading - Math.PI : world.yaw;
       yoyle.guide.update(player.root.position, facing, cityVehicle.occupied, cityVehicle.root.position, world.yaw, cityVehicle.pink);
       yoyle.updateDistrict(player.root.position, cityVehicle.paint);
@@ -7119,7 +7258,7 @@ function animate() {
   updateRemotePlayers(dt);
   updateBlueberryNpc(dt);
   turboView.update(cityVehicle, dt, controlsActive && !world.insideHouseId);
-  updateCamera(dt);
+  if (!rail.active) updateCamera(dt);
   if (hasVan() && !world.insideHouseId) {
     cityVehicle.paint?.updateDetail(camera.position.distanceTo(cityVehicle.root.position));
   }
@@ -7284,6 +7423,8 @@ function handleGamepadButtons(dt) {
     return;
   }
 
+  if (trainMenu.active) return trainMenu.controller(name => wasGamepadButtonPressed(gamepadButtons[name]));
+  if (rail.active) return;
   if (document.activeElement === chatInput) {
     if (wasGamepadButtonPressed(gamepadButtons.b) || wasGamepadButtonPressed(gamepadButtons.y)) chatInput.blur();
     return;
@@ -7677,6 +7818,8 @@ function updateActiveDoor() {
       activePlaceId === 'yoyle' && yoyle.fleet.atRear(pos);
     if (van && (van.pink || !underway())) closestDoor = cabinEntrance(van, pos);
   }
+  if (!closestDoor && mode === 'outside' && activePlaceId === 'city' && player.grounded &&
+      !cityVehicle.occupied && !isSeated(player) && rail.canBoard(pos)) closestDoor = trainDoor;
   world.activeDoor = closestDoor;
   debugState.activeDoor = closestDoor ? getDoorPromptLabel(closestDoor) : null;
   debugState.insideHouseId = world.insideHouseId;
@@ -7771,8 +7914,8 @@ function cabinAction(use = false) {
 
 function seatAction(use = false) {
   const cabin = riding() && vanInteriors.active;
-  if (!cabin && (activePlaceId !== 'yoyle' || world.insideHouseId || cityVehicle.occupied)) return '';
-  const seats = cabin ? cabin.passengerRows : yoyle.plan.plazas;
+  if (!cabin && (!hasVan() || world.insideHouseId || cityVehicle.occupied)) return '';
+  const seats = cabin ? cabin.passengerRows : activePlaceId === 'city' ? cityProps.plazas : yoyle.plan.plazas;
   const action = benchAction(player, seats, remotePlayers, use);
   if (use && action) sendMultiplayerState();
   if (use && cabin && action === 'sit down') {
@@ -7807,10 +7950,17 @@ function floatingVanInReach() {
   return close(cityVehicle) ? cityVehicle : yoyle.fleet.bays.find(close) ?? null;
 }
 
+function besideFountain() {
+  return activePlaceId === 'yoyle' && !world.insideHouseId && !onObservationDeck() &&
+    !cityVehicle.occupied && player.grounded && atRim(yoyle.plan.fountain, player.root.position);
+}
+
 function swimmingPrompt() {
   const pad = settings.controlMode === 'controller';
   const interact = pad ? 'X' : 'F';
   const swim = player.swim;
+  if (besideFountain()) return 'Press ' + interact + ' to swim in Yoyle Oil';
+  if (swim?.entry) return 'Entering Yoyle Fountain';
   if (!swim) return nearbyLadder() ? 'Press ' + interact + ' to enter pool' : '';
   if (world.activeVehicle?.floating) return 'Press ' + interact + ' to board the floating van';
   if (swim.climb) return swim.climb.ladder ? 'Climbing ladder' : 'Climbing out';
@@ -7823,7 +7973,7 @@ function swimmingPrompt() {
 }
 
 function updateDoorPrompt() {
-  if (inLift() || cityVehicle.push) {
+  if (trainMenu.active || rail.active || inLift() || cityVehicle.push) {
     doorPrompt.classList.remove('visible');
     return;
   }
@@ -7947,6 +8097,14 @@ function useActiveDoorOrRemote() {
     }
     if (withinLadderReach(player.swim, player.root.position) ||
         poolEdge(player.swim.pool, player.root.position).distance < 1.65) player.jumpQueued = true;
+    return;
+  }
+  if (besideFountain()) {
+    const oil = yoyle.plan.fountain;
+    const p = player.root.position;
+    beginSwimming(oil);
+    stepOverRim(player.swim, p);
+    player.root.rotation.y = Math.atan2(oil.x-p.x, oil.z-p.z);
     return;
   }
   const ladder = nearbyLadder();
@@ -8090,6 +8248,13 @@ function useActiveDoor() {
   if (!world.activeDoor) return;
 
   const door = world.activeDoor;
+  if (door.action === 'train') {
+    releaseGameplayInput();
+    stopPlayerMotion();
+    trainMenu.open(settings.controlMode === 'controller');
+    updateDoorPrompt();
+    return;
+  }
   if (door.action === 'lift') {
     keys.clear();
     pointer.active = false;
@@ -8221,7 +8386,11 @@ function resolvePlayerCollisions() {
     return;
   }
 
+  if (activePlaceId === 'yoyle' && !player.swim) {
+    blockRim(yoyle.plan.fountain, player.root.position, player.jumpY, radius);
+  }
   for (const collider of exteriorColliders()) {
+    if (collider.fountainWall) continue;
     // Swimmers handle the waterline, climbing and the bridge decks.
     if (!collider.pool && !collider.river && !collider.bush?.flat) resolveHouseCollider(collider, radius);
   }
@@ -8285,7 +8454,7 @@ function waterAt(position) {
 }
 
 function waterSurface(pool) {
-  return pool.river ? yoyle.river : yoyle.water;
+  return pool.oil ? yoyle.fountain : pool.river ? yoyle.river : yoyle.water;
 }
 
 function finishSwimming() {
@@ -8301,18 +8470,24 @@ function finishSwimming() {
   updateControlModeUi();
 }
 
+function beginSwimming(pool) {
+  player.swim = enterPool(pool, player.verticalVelocity);
+  player.grounded = false;
+  player.jumpY = 0;
+  player.verticalVelocity = 0;
+  debugState.swimming = true;
+  updateControlModeUi();
+}
+
 function updateSwimming(dt, pc, controller) {
   const position = player.root.position;
   if (!player.swim) {
     if (activePlaceId !== 'yoyle' || world.insideHouseId || onObservationDeck() ||
-        player.jumpY > 0 || player.verticalVelocity > 0) return false;
-    const pool = waterAt(position);
-    if (!pool) return false;
-    player.swim = enterPool(pool, player.verticalVelocity);
-    player.grounded = false;
-    player.verticalVelocity = 0;
-    debugState.swimming = true;
-    updateControlModeUi();
+        player.verticalVelocity > 0) return false;
+    const oil = yoyle.plan.fountain;
+    const pool = inFountain(oil, position) ? oil : waterAt(position);
+    if (!pool || player.jumpY > (pool.oil ? oil.surface : 0)) return false;
+    beginSwimming(pool);
   }
 
   const state = player.swim;
@@ -8357,6 +8532,13 @@ function updatePlayer(dt, controlsActive = !uiHasInput()) {
   }
   if (!cityVehicle.occupied || cityVehicle.sinking || cityVehicle.pink) restTurbo(cityVehicle.turbo, dt);
   if (!cityVehicle.occupied || cityVehicle.sinking) updateTireMarks(dt, cityVehicle);
+  if (activePlaceId === 'city') {
+    const now = new Date();
+    cityDistricts.update(now);
+    rail.updateClock(now);
+    cityProps.step(dt, getActivePlace().bounds);
+    if (rail.active || trainMenu.active) return;
+  }
   if (inLift()) {
     yoyle.tower.lift.update(dt, player, world);
     debugState.position = player.root.position.toArray();
@@ -8446,7 +8628,7 @@ function updatePlayer(dt, controlsActive = !uiHasInput()) {
       ? 7.2
       : 4.8;
   const valley = activePlaceId === 'yoyle' && !world.insideHouseId && !onObservationDeck();
-  const speedScale = player.swim ? .91 : valley ? 1.5 : 1;
+  const speedScale = player.swim?.pool.oil ? .68 : player.swim ? .91 : valley ? 1.5 : 1;
   const targetVelocity = scratch.move.multiplyScalar(moving ? targetSpeed * speedScale : 0);
   // Water resists acceleration and coasting, with more glide than on land.
   const response = player.swim ? (moving ? 5.3 : 3.6) : 16;
@@ -8980,6 +9162,7 @@ function resolveCityVehicleCollisions(collisionHalfLength = cityVehicle.collisio
     if (collider.pool || collider.river) continue;
     const hit = vanContact(root.position, heading, collider, collisionHalfWidth, collisionHalfLength);
     if (!hit) continue;
+    if (activePlaceId === 'city' && cityProps.hit(collider, cityVehicle, hit)) continue;
     if (activePlaceId === 'yoyle' && yoyle.signals.hit(collider, cityVehicle, hit)) {
       yoyle.sparks.strike(collider);
       effects.play('zap', .82);
@@ -9311,10 +9494,10 @@ function shortenCameraPath(target, eye, obstacles) {
   ray.origin.copy(target);
   ray.direction.subVectors(eye, target).normalize();
   let distance = eye.distanceTo(target);
-  for (const { x, z, halfX, halfZ, height = 17 } of obstacles) {
-    if (height <= 4 || halfX < 1) continue;
+  for (const { x, z, halfX, halfZ, height = 17, minY } of obstacles) {
+    if (height <= 4 || (halfX < 1 && minY === undefined)) continue;
     if (Math.abs(x-target.x) > halfX+distance+1 || Math.abs(z-target.z) > halfZ+distance+1) continue;
-    wall.min.set(x - halfX - .28, 0, z - halfZ - .28);
+    wall.min.set(x - halfX - .28, minY === undefined ? 0 : minY - .28, z - halfZ - .28);
     wall.max.set(x + halfX + .28, height, z + halfZ + .28);
     if (ray.intersectBox(wall, hit)) distance = Math.min(distance, target.distanceTo(hit) - .15);
   }
@@ -9361,12 +9544,16 @@ function updateCamera(dt) {
     : world.pitch;
   const overhead = THREE.MathUtils.smoothstep(pitch, .6, 1.51);
   const lookingUp = THREE.MathUtils.smoothstep(-pitch, .32, 1.51);
-  const distance = (driving ? Math.max(world.cameraDistance, 15) : world.cameraDistance) + overhead * 7;
+  // Ease the lens under the station roof on approach. Preserve the
+  // player's zoom setting and restore the full orbit when they walk away.
+  const platform = activePlaceId === 'city' && !driving ? rail.platformView(player.root.position) : 0;
+  const distance = (driving ? Math.max(world.cameraDistance, 15) : world.cameraDistance * (1 - .25 * platform)) + overhead * 7;
   const horizontalDistance = Math.max(driving ? 6 * lookingUp : 0, Math.cos(pitch) * distance);
-  const normalAim = valley ? (driving ? 4.15 : 4.8) : (driving ? 1.85 : 1.55);
+  const normalAim = valley ? (driving ? 4.15 : 4.8) : (driving ? 1.85 : 1.55 + .55 * platform);
   const targetHeight = swimming ? .24 - depth * 2.4
     : THREE.MathUtils.lerp(normalAim, driving ? 6 : 4.8, lookingUp);
-  const cameraHeight = swimming ? 4.8 : valley ? (driving ? 5 : 1.15) : (driving ? 5.2 : world.cameraHeight);
+  const cameraHeight = swimming ? 4.8 : valley ? (driving ? 5 : 1.15)
+    : driving ? 5.2 : THREE.MathUtils.lerp(world.cameraHeight, .9, platform);
   scratch.cameraOffset.set(
     Math.sin(world.yaw) * horizontalDistance,
     cameraHeight + Math.sin(pitch) * distance,
@@ -9391,8 +9578,21 @@ function updateCamera(dt) {
     scratch.cameraTarget.x = THREE.MathUtils.lerp(scratch.cameraTarget.x, x, weight);
     scratch.cameraTarget.z = THREE.MathUtils.lerp(scratch.cameraTarget.z, z, weight);
   }
+  if (player.swim?.pool.oil) {
+    // Look down into the well when diving near the rim, or when the
+    // camera would pass through the column while circling the fountain.
+    const b = player.swim.pool, p = player.root.position;
+    const dx = p.x-b.x, dz = p.z-b.z;
+    const facing = -(dx*Math.sin(world.yaw) + dz*Math.cos(world.yaw)) / Math.hypot(dx, dz);
+    const above = Math.max(depth, THREE.MathUtils.smoothstep(facing, .37, .8));
+    const reach = THREE.MathUtils.lerp(Math.min(horizontalDistance,8.7), .45, above);
+    scratch.cameraOffset.set(Math.sin(world.yaw)*reach,
+      THREE.MathUtils.lerp(5.7 + Math.sin(pitch)*7, 11, above), Math.cos(world.yaw)*reach);
+    scratch.cameraTarget.y = 1.18 - depth*3.38;
+  }
   const desiredCamera = scratch.desiredCamera.addVectors(scratch.cameraTarget, scratch.cameraOffset);
   let obstacles = hasVan() ? exteriorColliders() : null;
+  if (activePlaceId === 'city') obstacles.push(...rail.cameraBounds);
   if (valley) {
     const b = yoyle.plan.bakery;
     if (Math.abs(player.root.position.x - b.x) < 52 && Math.abs(player.root.position.z - b.z) < 62) {

@@ -66,6 +66,28 @@ export function releaseInstances(parent, x, z, slots, meshFor, offsetZ = 0) {
   return model;
 }
 
+// Snapshot only a struck tree, in its own district's coordinates. Keep
+// its footprint on the pavement and put every slot back after the sway.
+export function swayInstances(x, z, slots, meshFor) {
+  const parts = [];
+  for (const { key, index, shadow } of slots) {
+    if (shadow) continue;
+    const batch = meshFor(key), local = new THREE.Matrix4();
+    batch.getMatrixAt(index, local);
+    local.elements[12] -= x;
+    local.elements[14] -= z;
+    parts.push({ batch, index, local });
+  }
+  const pose = new THREE.Matrix4(), matrix = new THREE.Matrix4();
+  return (direction, angle) => {
+    pose.makeRotationAxis(direction, angle).setPosition(x, 0, z);
+    for (const { batch, index, local } of parts) {
+      batch.setMatrixAt(index, matrix.multiplyMatrices(pose, local));
+      batch.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+
 // Relative mass, normalized to a medium street tree. Model the stem
 // as a cylinder and the crown as a much less dense volume. Mature trees
 // stay rooted even in a full-speed impact, including tall narrow pines.
@@ -93,9 +115,13 @@ function launch(box, van, hit, crownHeight, radius, model) {
   const power = Math.abs(van.speed) * transfer / Math.hypot(dx, dz);
   const root = end(box.x, box.halfX, box.z, box.halfX, dx, dz, power * .94, 5 * transfer + power * .16);
   const crown = end(box.x, crownHeight, box.z, radius, dx, dz, power * .29, 3 * transfer + power * .10);
+  return looseBody(root, crown, mass, model);
+}
+
+function looseBody(root, crown, mass, model) {
   const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
   model.parent.add(shadow);
-  const body = { model, shadow, root, crown, mass, length: crownHeight - box.halfX, cooldown: .22, idle: 0 };
+  const body = { model, shadow, root, crown, mass, length: crown.p.y - root.p.y, cooldown: .22, idle: 0 };
   render(body);
   return body;
 }
@@ -125,7 +151,7 @@ function advance(node, dt, obstacles, bounds) {
   v.y -= 25 * dt;
   p.addScaledVector(v, dt);
   for (const box of obstacles) {
-    if (box.bush?.flat || p.y - radius > (box.height ?? 15)) continue;
+    if (box.tree || box.bush?.flat || p.y - radius > (box.height ?? 15)) continue;
     if (Math.abs(p.x - box.x) > box.halfX + box.halfZ + radius ||
         Math.abs(p.z - box.z) > box.halfX + box.halfZ + radius) continue;
     const hit = vanContact(p, 0, box, radius, radius);
@@ -204,40 +230,162 @@ function push(body, van, player, bonk) {
   }
 }
 
+// Project a trunk or canopy onto the falling tree. Standing stems are
+// vertical cylinders, so only a second loose tree needs a height test.
+function contact(body, point, radius, standing = false) {
+  const { root, crown } = body;
+  const reach = body.length + crown.radius + radius;
+  if (Math.abs(point.x - root.p.x) > reach || Math.abs(point.z - root.p.z) > reach) return;
+  const dx = point.x - root.p.x, dz = point.z - root.p.z, dy = standing ? 0 : point.y - root.p.y;
+  const x = crown.p.x - root.p.x, z = crown.p.z - root.p.z, y = standing ? 0 : crown.p.y - root.p.y;
+  // Check the large canopy first, then the closest point along the trunk.
+  let t = 1, r = radius + crown.radius;
+  if ((dx-x)**2 + (dy-y)**2 + (dz-z)**2 >= r*r || (standing && crown.p.y - crown.radius > point.height)) {
+    t = THREE.MathUtils.clamp((x*dx + y*dy + z*dz) / (x*x + y*y + z*z || 1), 0, 1);
+    r = radius + root.radius;
+  }
+  const height = root.p.y + t * (crown.p.y - root.p.y);
+  if (standing && height - r > point.height) return;
+  const nx = dx - t*x, ny = dy - t*y, nz = dz - t*z;
+  const distance = Math.hypot(nx, ny, nz);
+  if (distance >= r || distance < 1e-6) return;
+  const normal = new THREE.Vector3(nx, ny, nz).divideScalar(distance);
+  const speed = (1-t) * root.v.dot(normal) + t * crown.v.dot(normal);
+  return { normal, t, speed, height, depth: r - distance };
+}
+
+// Same 40/60 root and crown mass split as constrain(). A blow near the
+// crown spins the trunk, while a center hit transfers more of its speed.
+const inverseMass = (mass, t) => ((1-t)**2 / .4 + t*t / .6) / mass;
+function impulse(body, t, normal, amount) {
+  body.root.v.addScaledVector(normal, amount * (1-t) / (.4 * body.mass));
+  body.crown.v.addScaledVector(normal, amount * t / (.6 * body.mass));
+  body.idle = 0;
+}
+
+function knockLoose(a, b, bonk) {
+  for (let end = 0; end <= 1; end++) {
+    const point = end ? b.crown : b.root;
+    const hit = contact(a, point.p, point.radius);
+    if (!hit) continue;
+    const { speed, normal, t } = hit;
+    const closing = speed - point.v.dot(normal);
+    if (closing <= .35) continue;
+    const force = 1.2 * closing / (inverseMass(a.mass, t) + inverseMass(b.mass, end));
+    impulse(a, t, normal, -force);
+    impulse(b, end, normal, force);
+    bonk?.(b, closing);
+    return;
+  }
+}
+
 // One field per city. A district refresh rebuilds the static batches, but the
 // coordinates of uprooted trees stay vacant and their moving models survive.
 export function createTreeField(colliders, placeId) {
-  const loose = new Map();
+  const loose = new Map(), planted = new WeakMap(), swaying = new Map();
   const key = (x, z) => x + ',' + z;
-  function plant(x, z, trunk, height, radius, release) {
+
+  function plant(x, z, trunk, height, radius, release, sway) {
     const { mass, rooted } = treeProperties(trunk, height, radius);
     const box = { x, z, mass, rooted, halfX: trunk, halfZ: trunk, height, rotation: 0, mode: 'outside', placeId,
       tree(van, hit) {
         if (rooted || Math.abs(van.speed) < Math.max(10, 13 * Math.sqrt(mass))) return false;
-        const index = colliders.indexOf(box);
-        if (index < 0) return false;
-        loose.set(key(x, z), launch(box, van, hit, height, radius, release()));
-        colliders.splice(index, 1);
+        const model = detach();
+        if (!model) return false;
+        loose.set(key(x, z), launch(box, van, hit, height, radius, model));
         van.speed /= 1 + .136 * mass;
         return true;
       } };
+    function detach() {
+      const index = colliders.indexOf(box);
+      if (index < 0) return;
+      swaying.get(box)?.draw(up, 0);
+      swaying.delete(box);
+      colliders.splice(index, 1);
+      planted.delete(box);
+      return release();
+    }
+    planted.set(box, { radius, sway, detach });
     colliders.push(box);
   }
+
+  function strike(body, box, bonk) {
+    const target = planted.get(box);
+    if (!target) return;
+    const hit = contact(body, box, box.halfX, true);
+    if (!hit) return;
+    const { normal, depth, speed, t, height } = hit;
+    body.root.p.addScaledVector(normal, -depth);
+    body.crown.p.addScaledVector(normal, -depth);
+    if (speed <= 0) return;
+    bonk?.(box, speed);
+    const u = THREE.MathUtils.clamp(height / box.height, 0, 1);
+    const source = inverseMass(body.mass, t);
+    const force = 1.25 * speed / (source + inverseMass(box.mass, u));
+    // Overcome the roots with the momentum delivered to this particular
+    // tree. Never treat the much lighter flying wood as another full van.
+    if (!box.rooted && force > 3.2 * box.mass) {
+      const model = target.detach();
+      if (!model) return;
+      const root = end(box.x, box.halfX, box.z, box.halfX, 0, 0, 0, 0);
+      const crown = end(box.x, box.height, box.z, target.radius, 0, 0, 0, 0);
+      const falling = looseBody(root, crown, box.mass, model);
+      loose.set(key(box.x, box.z), falling);
+      impulse(body, t, normal, -force);
+      impulse(falling, u, normal, force);
+      return falling;
+    }
+    impulse(body, t, normal, -1.35 * speed / source);
+    if (target.sway && speed > 1 && !swaying.has(box)) {
+      swaying.set(box, { draw: target.sway(), time: 0, amount: Math.min(.1, speed / (70 * box.mass)),
+        axis: new THREE.Vector3(normal.z, 0, -normal.x) });
+    }
+  }
+
   function step(dt, van, player, obstacles, bounds, bonk) {
+    for (const [box, sway] of swaying) {
+      // Yoyle may already have reused these slots after a district change.
+      if (!colliders.includes(box)) { swaying.delete(box); continue; }
+      const t = sway.time += dt;
+      sway.draw(sway.axis, t < 1 ? sway.amount * Math.sin(13*t) * Math.exp(-4*t) : 0);
+      if (t >= 1) swaying.delete(box);
+    }
     const focus = van.occupied ? van.root.position : player.root.position;
+    const local = [];
     for (const body of loose.values()) {
       const distance = body.root.p.distanceToSquared(focus);
       body.model.visible = body.shadow.visible = distance < 380 ** 2;
       if (distance > 140 ** 2) continue;
       body.cooldown -= dt;
       if (distance < 28 ** 2) push(body, van, player, bonk);
-      if (body.idle >= .28) continue;
-      const n = Math.max(1, Math.ceil(90 * dt));
-      for (let i = 0; i < n; i++) {
+      local.push(body);
+    }
+    if (!local.some(body => body.idle < .28)) return;
+    const standing = obstacles.filter(box => box.tree);
+    const n = Math.max(1, Math.ceil(90 * dt));
+    for (let i = 0; i < n; i++) {
+      // Newly uprooted neighbors join on the next substep, including
+      // slower display frames which span several physics steps.
+      const count = local.length;
+      for (let j = 0; j < count; j++) {
+        const body = local[j];
+        if (body.idle >= .28) continue;
         advance(body.root, dt / n, obstacles, bounds);
         advance(body.crown, dt / n, obstacles, bounds);
+        for (const box of standing) {
+          const falling = strike(body, box, bonk);
+          if (falling) local.push(falling);
+        }
         constrain(body, dt / n);
       }
+      for (let a = 0; a < local.length; a++) for (let b = a + 1; b < local.length; b++) {
+        if (local[a].idle >= .28 && local[b].idle >= .28) continue;
+        knockLoose(local[a], local[b], bonk);
+        knockLoose(local[b], local[a], bonk);
+      }
+    }
+    for (const body of local) {
+      if (body.idle >= .28) continue;
       const quiet = body.root.v.lengthSq() + body.crown.v.lengthSq() < .04;
       body.idle = quiet ? body.idle + dt : 0;
       render(body);

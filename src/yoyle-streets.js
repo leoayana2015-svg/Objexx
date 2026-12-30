@@ -122,13 +122,22 @@ function poolDecks(group, pools, random) {
 // Sweep along Z, cutting an opening for each pool and river reach.
 // Only the few active holes in a strip need sorting. World-space UVs
 // keep the purple grass continuous across these joins.
-function land(bounds, pools, water) {
+function land(bounds, pools, water, fountain) {
   const left = bounds.minX - 1300, right = bounds.maxX + 1300;
   const events = [];
   function cut({ x, z, w, d }, fraction) {
     const hole = { left: x - w * fraction, right: x + w * fraction };
     events.push({ z: z - d * fraction, hole, start: true });
     events.push({ z: z + d * fraction, hole, start: false });
+  }
+  // Cut the circular oil well out of the depth-writing ground in narrow
+  // strips. The edges tuck under the flared stone foot around the basin.
+  const radius = fountain.radius;
+  const step = radius / 32;
+  for (let i = -32; i < 32; i++) {
+    const z = (i + .5)*step;
+    const extent = Math.sqrt(radius**2 - Math.max(0, Math.abs(z)-step/2)**2);
+    cut({ x: fountain.x, z: fountain.z + z, w: 2*extent, d: step }, .5);
   }
   for (const pool of pools) cut(pool, .4);
   for (const reach of water) cut(reach, .5);
@@ -170,7 +179,7 @@ function ground(group, plan, waterline) {
   let seed = 8917;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pools = plan.parks.filter(p => p.pool);
-  const grassland = terrain(group, 'Purple grass', land(plan.bounds, pools, plan.water), grass(random, false), -.04, 3);
+  const grassland = terrain(group, 'Purple grass', land(plan.bounds, pools, plan.water, plan.fountain), grass(random, false), -.04, 3);
   // The earth must hide submerged geometry beyond the deck at grazing
   // angles. Bias it back slightly to keep shadows and tires above it.
   Object.assign(grassland.material, {

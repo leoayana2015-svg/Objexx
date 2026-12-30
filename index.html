@@ -45,7 +45,7 @@
 
         <div class="home-announcement">
           <strong>Dev Note</strong>
-          <span>I fixed the player count. It was counting the house with the green roof twice.</span>
+          <span>Got the old map back. I left the house with the green roof the way it was, as agreed.</span>
         </div>
 
         <main id="home-main" class="home-grid">
@@ -111,6 +111,10 @@
             <h1>Stats</h1>
             <dl>
               <div>
+                <dt>Playing Now</dt>
+                <dd id="stats-playing">—</dd>
+              </div>
+              <div>
                 <dt>Public Accounts</dt>
                 <dd id="stats-account-count">0</dd>
               </div>
@@ -142,6 +146,7 @@
                   <div><dt>Status</dt><dd>Semi-abandoned</dd></div>
                 </dl>
                 <button type="button" data-play-place="yoyle">Play</button>
+                <button type="button" data-comments-place="yoyle" aria-label="Comments for Yoyle City" hidden>Comments</button>
                 <div class="place-credit">
                   Original Processing sketch and textures by <a href="https://github.com/carykh/yoyleCityWords/blob/master/yoyleCityWords.pde" target="_blank" rel="noopener noreferrer">Cary Huang (carykh)</a>
                   <details><summary>yoyleCityWords.pde · MIT license</summary><pre id="yoyle-license"></pre></details>
@@ -170,6 +175,7 @@
                   </div>
                 </dl>
                 <button id="games-play-button" type="button" data-play-place="neighborhood">Play</button>
+                <button type="button" data-comments-place="neighborhood" aria-label="Comments for Objexx Test Place" hidden>Comments</button>
               </div>
             </div>
             <div class="place-card">
@@ -179,7 +185,7 @@
               </div>
               <div>
                 <h2>Objexx City</h2>
-                <p>Drive the Supervan through 36 blocks. Visit the original shops, the clock tower, Central Station and the fairground.</p>
+                <p>Drive the Supervan through 36 blocks or follow the signs south to Central Station. Catch a train to Yoyle City or Objexx Test Place.</p>
                 <dl class="compact-facts">
                   <div>
                     <dt>Creator</dt>
@@ -195,16 +201,17 @@
                   </div>
                 </dl>
                 <button type="button" data-play-place="city">Play</button>
+                <button type="button" data-comments-place="city" aria-label="Comments for Objexx City" hidden>Comments</button>
               </div>
             </div>
           </section>
 
           <section class="home-panel games-side-panel">
-            <h1>Featured</h1>
+            <h1>Playing Now</h1>
             <ol class="rank-list">
-              <li><span>Yoyle City</span><strong>New</strong></li>
-              <li><span>Objexx City</span><strong>Expanded</strong></li>
-              <li><span>Objexx Test Place</span><strong>Beta</strong></li>
+              <li><span>Yoyle City</span><strong data-players-in="yoyle">—</strong></li>
+              <li><span>Objexx City</span><strong data-players-in="city">—</strong></li>
+              <li><span>Objexx Test Place</span><strong data-players-in="neighborhood">—</strong></li>
             </ol>
             <h1>3D Model Credits</h1>
             <dl class="model-credits">
@@ -432,8 +439,22 @@
           <section class="home-panel comments-composer-panel">
             <h1>Comments</h1>
             <label>
-              Leave a Comment:
-              <textarea id="comment-text" maxlength="180" aria-label="Leave a comment"></textarea>
+              Discussion
+              <select id="comments-scope">
+                <option value="general">General</option>
+                <option value="yoyle">Yoyle City</option>
+                <option value="city">Objexx City</option>
+                <option value="neighborhood">Objexx Test Place</option>
+              </select>
+            </label>
+            <div id="comment-target" hidden>
+              <strong id="comment-target-author"></strong>
+              <blockquote id="comment-target-text"></blockquote>
+              <button id="comment-cancel" type="button">Cancel Reply</button>
+            </div>
+            <label>
+              <span id="comment-label">Leave a Comment</span>
+              <textarea id="comment-text" maxlength="180"></textarea>
             </label>
             <div class="comments-button-row">
               <button id="comment-post" type="button">Post Comment</button>
@@ -443,7 +464,7 @@
           </section>
 
           <section class="home-panel comments-list-panel">
-            <h1>Recent Comments</h1>
+            <h1 id="comments-heading">General Comments</h1>
             <ol id="comments-list"></ol>
           </section>
         </main>
@@ -623,6 +644,16 @@
     <div id="door-prompt" aria-live="polite"></div>
     <button id="personal-menu-button" type="button" aria-controls="personal-menu" aria-expanded="false">Gear</button>
     <button id="menu-button" type="button" aria-controls="game-menu" aria-expanded="false">Menu</button>
+    <dialog id="train-menu" class="game-menu-window" aria-labelledby="train-question">
+      <header class="game-menu-header">
+        <h2>Central Station</h2>
+        <button type="button" class="menu-small-button">Cancel</button>
+      </header>
+      <h3 id="train-question">Where do you want to go?</h3>
+      <div class="place-card"><div><button type="button" data-train-to="yoyle">Board train</button></div></div>
+      <div class="place-card"><div><button type="button" data-train-to="neighborhood">Board train</button></div></div>
+      <p role="status"></p>
+    </dialog>
     <div id="personal-menu" role="dialog" aria-labelledby="personal-menu-title" aria-modal="false" hidden>
       <section class="game-menu-window personal-menu-window">
         <header class="game-menu-header">
@@ -700,7 +731,7 @@
     </div>
     <aside id="chat-panel">
       <section class="panel-section online-section">
-        <h2>Online</h2>
+        <h2>Online (<span id="online-count">1</span>)</h2>
         <ul id="online-list">
           <li><span class="status-dot"></span><span id="online-player-name">You</span></li>
         </ul>

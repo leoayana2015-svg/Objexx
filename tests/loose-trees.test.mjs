@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createTreeBonk, createTreeField, releaseInstances, resolveTreeWalker } from '../src/loose-trees.js';
+import { createTreeBonk, createTreeField, releaseInstances, resolveTreeWalker, swayInstances } from '../src/loose-trees.js';
 import { vanContact } from '../src/supervan.js';
 
 const bounds = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 
-function setup(dimensions = [.24, 5.65, 2.8]) {
+function setup(dimensions = [.24, 5.65, 2.8], placeId = 'city') {
   const boxes = [];
-  const trees = createTreeField(boxes, 'city');
+  const trees = createTreeField(boxes, placeId);
   const scene = new THREE.Group(), model = new THREE.Group();
   scene.add(model);
   const van = { occupied: true, speed: 28, heading: 0, root: new THREE.Group(),
@@ -16,10 +16,13 @@ function setup(dimensions = [.24, 5.65, 2.8]) {
   const player = { velocity: new THREE.Vector3(), root: new THREE.Group() };
   trees.plant(0, 0, ...dimensions, () => model);
   const hit = () => boxes[0].tree(van, vanContact(van.root.position, van.heading, boxes[0]));
-  const step = (frames = 1, fps = 60) => {
-    for (let i = 0; i < frames; i++) trees.step(1 / fps, van, player, boxes, bounds);
+  const step = (frames = 1, fps = 60, bonk) => {
+    for (let i = 0; i < frames; i++) {
+      // Yoyle uses the live district array. Objexx filters the world each frame.
+      trees.step(1 / fps, van, player, placeId === 'city' ? [...boxes] : boxes, bounds, bonk);
+    }
   };
-  return { boxes, trees, van, player, hit, step, model };
+  return { boxes, trees, van, player, hit, step, model, scene };
 }
 
 test('a low-speed bump keeps the trunk solid and a fast sideswipe uproots it', () => {
@@ -173,4 +176,95 @@ test('the same hit and kick carry a sapling farther than a heavier loose tree', 
   assert.ok(light.retained > heavy.retained);
   assert.ok(light.thrown > heavy.thrown);
   assert.ok(heavy.kicked > 0 && light.kicked > heavy.kicked * 1.5);
+});
+
+test('one impact can drive a chain through three trees in either city after the van stops', () => {
+  for (const place of ['city', 'yoyle']) for (const fps of [15, 60, 144]) {
+    const dims = place === 'city' ? [.286, 3.35, 2.2] : [.18, 5.65, 2.9];
+    const { boxes, trees, van, hit, step, scene } = setup(dims, place);
+    const models = [new THREE.Group(), new THREE.Group()];
+    scene.add(...models);
+    const heard = [], released = [];
+    for (const [i, z] of [6, 12].entries()) {
+      trees.plant(0, z, ...dims, () => { released.push(z); return models[i]; });
+    }
+    van.root.position.z = -4.5;
+    van.speed = 42;
+    assert.ok(hit());
+    van.speed = 0;
+    assert.equal(trees.count, 1);
+    step(4*fps, fps, (target, speed) => { if (target.tree && speed > 0) heard.push(target.z); });
+    assert.equal(trees.count, 3);
+    assert.equal(boxes.length, 0);
+    assert.deepEqual(released, [6, 12]);
+    assert.ok(heard.includes(6) && heard.includes(12));
+    for (const [i, z] of released.entries()) {
+      assert.ok(trees.gone(0, z));
+      assert.ok(models[i].position.z > z + 2);
+    }
+  }
+});
+
+test('a light trunk cannot uproot a heavier neighbor, and even a turbo impact keeps a giant rooted', () => {
+  for (const [speed, dimensions] of [[18, [.3, 5.5, 3.6]], [60, [.36, 8, 4.1]]]) {
+    const { boxes, trees, van, hit, step } = setup([.14, 3, 1.8]);
+    const angles = [];
+    trees.plant(0, 6, ...dimensions, () => assert.fail('cannot uproot'),
+      () => (axis, angle) => { assert.ok(axis.x > .9); angles.push(angle); });
+    van.root.position.z = -4.5;
+    van.speed = speed;
+    assert.ok(hit());
+    van.speed = 0;
+    step(240);
+    assert.ok(Math.max(...angles) > .01);
+    assert.equal(angles.at(-1), 0);
+    assert.equal(trees.count, 1);
+    assert.equal(boxes.length, 1);
+    assert.equal(boxes[0].z, 6);
+  }
+});
+
+test('a flying tree can move an already settled trunk without another vehicle contact', () => {
+  const { trees, van, hit, step, scene, model } = setup();
+  van.root.position.z = -4.5;
+  van.speed = 19;
+  assert.ok(hit());
+  van.speed = 0;
+  step(300);
+  const rest = model.position.clone();
+  step(60);
+  assert.deepEqual(model.position, rest);
+  const other = new THREE.Group();
+  scene.add(other);
+  trees.plant(0, -4, .24, 5.65, 2.8, () => other);
+  van.root.position.z = -8.5;
+  van.speed = 35;
+  assert.ok(hit());
+  van.speed = 0;
+  step(300);
+  assert.ok(model.position.z > rest.z + 4);
+});
+
+test('a swaying batch pivots at its trunk, preserves shadows, and stops writing after slot reuse', () => {
+  const { boxes, trees, van, hit, step } = setup(undefined, 'yoyle');
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 2);
+  const start = new THREE.Matrix4().makeTranslation(0, 8, 6);
+  const shadow = new THREE.Matrix4().makeTranslation(1, .1, 6);
+  mesh.setMatrixAt(0, start);
+  mesh.setMatrixAt(1, shadow);
+  const read = i => { const m = new THREE.Matrix4(); mesh.getMatrixAt(i, m); return m; };
+  const originalShadow = read(1);
+  const slots = [{ index: 0 }, { index: 1, shadow: true }];
+  trees.plant(0, 6, .46, 8, 4.1, () => assert.fail('giant'), () => swayInstances(0, 6, slots, () => mesh));
+  van.root.position.z = -4.5;
+  assert.ok(hit());
+  van.speed = 0;
+  step(20);
+  assert.ok(read(0).elements[14] > 6.1);
+  assert.deepEqual(read(1), originalShadow);
+  boxes.length = 0;
+  const replacement = new THREE.Matrix4().makeTranslation(32, 4, -14);
+  mesh.setMatrixAt(0, replacement);
+  step(120);
+  assert.deepEqual(read(0), replacement);
 });

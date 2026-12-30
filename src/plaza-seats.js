@@ -123,7 +123,7 @@ export function yieldContestedSeat(actor, localId, peer) {
 }
 
 export function seatedPeer(remote, plazas, cabinRows) {
-  const sites = cabinRows ?? (remote.placeId === 'yoyle' && !remote.insideHouseId ? plazas : null);
+  const sites = cabinRows ?? ((remote.placeId === 'yoyle' || remote.placeId === 'city') && !remote.insideHouseId ? plazas : null);
   const seat = Math.abs(remote.targetPosition.y) < .01 && findSeat(sites, remote.targetPosition, .04);
   if (poses.has(remote) && poses.get(remote).seat !== seat) standUp(remote);
   if (!seat || !remote.parts) return false;

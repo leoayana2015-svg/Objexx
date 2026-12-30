@@ -2,6 +2,14 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Open Central Station and the Yoyle Fountain in Build 32
+
+- Moved Objexx City’s station south of the road grid. Added a railway, two selectable destinations, moving doors and a departure camera. Session return points, music and the multiplayer connection survive the transfer. Yellow signs lead from the Gear Shop to the platform.
+- Detailed the original buildings, fairground and city trees. Both clocks use local time. Added working signals, breakable lights, movable benches and momentum transfer between trees. Damage is simulated separately by each client.
+- Used the supplied BFDIA 13 footage at 4:39–4:56 to model the tiered, fluted fountain, vines and moving lavender and cream oil. Tested getting in, diving and climbing over the rim. No video or new third-party media was added.
+- Added live player counts, separate local map discussions and threaded replies. Kept legacy comments in General. The chosen Home note addresses players. The hidden encounter credit stays in source and the asset register. Added four release posts.
+- Both builds and 240 tests passed. Chrome checked both train routes with two guest clients and a Home observer, keyboard and simulated gamepad, cancellation, impact and seat behavior, clock alignment, each swimmer, and News at 1152, 390 and 320 pixels. Disposable data verified comments, reply persistence and private preview restrictions. Vite still warns about the size of the main bundle.
+
 ## 2026-12-29 — Show release builds beside News dates
 
 - The News index and article use the same date and release build. Use the first build that introduced the headline feature for retrospective posts. The four June posts predate the first Git snapshot, so they say “Before Build 1.”

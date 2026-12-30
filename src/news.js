@@ -1,6 +1,34 @@
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'central-station',
+    title: 'Trains leave Central Station',
+    date: 'Dec 29, 2026',
+    build: 32,
+    body: 'Follow the yellow Trains signs from the Gear Shop to the south edge of Objexx City. Walk up to any open door and press F or controller X. Pick Yoyle City or Objexx Test Place from the Games cards, then watch the train head into the tunnel. Come back through Games and you’ll be on the platform.',
+  },
+  {
+    id: 'city-streets',
+    title: 'A new look for Objexx City',
+    date: 'Dec 29, 2026',
+    build: 32,
+    body: 'The clock tower and station clock now tell your local time. Look for new shopfronts, rooftops, trees and a turning Ferris wheel. Take a seat on a bench with F or X. The Supervan can send benches skidding and knock streetlights and traffic lights out with a shower of sparks. In both cities, a falling tree can bring down its neighbor. The biggest ones just sway.',
+  },
+  {
+    id: 'yoyle-oil',
+    title: 'Take a dip in Yoyle Oil',
+    date: 'Dec 29, 2026',
+    build: 32,
+    body: 'Find Yoyle Fountain on the visitor map. Jump over the turquoise rim or press F or controller X to climb in. You float a little higher in the oil. Swim around the vine-covered pillar, watch the ripples and hold C or LT to dive. Use F or X at the edge to climb out.',
+  },
+  {
+    id: 'place-comments',
+    title: 'Map comments and live counts',
+    date: 'Dec 29, 2026',
+    build: 32,
+    body: 'Check Playing Now on Home for the total or open Games for a count on each map. The Online list counts you too. Each map has a Comments button where you can start a conversation or reply to a post. Your old comments are in General. There’s a new Dev Note on Home.',
+  },
+  {
     id: 'news-builds',
     title: 'Build numbers in News',
     date: 'Dec 29, 2026',

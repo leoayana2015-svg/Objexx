@@ -1,4 +1,5 @@
 import { Box3, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { inFountain } from './fountain-basin.js';
 import { FLOOR_Y, LADDER, ladderPoint, poolAt, rungY } from './pool-physics.js';
 
 const swimmers = new WeakMap();
@@ -229,7 +230,18 @@ function animateClimber(player, state, c) {
 
 const bounds = new Box3(), piece = new Box3();
 
-function basinOffset({ x, z, w, d }, offset) {
+function basinOffset(pool, offset) {
+  const { x, z, w, d } = pool;
+  if (pool.oil) {
+    // Project the pose onto the radial axis. A diver's feet can trail
+    // much farther behind them than the steering point.
+    const dx = (bounds.max.x + bounds.min.x)/2-x, dz = (bounds.max.z + bounds.min.z)/2-z;
+    const r = Math.hypot(dx,dz) || 1;
+    const half = (Math.abs(dx)*(bounds.max.x-bounds.min.x) + Math.abs(dz)*(bounds.max.z-bounds.min.z)) / (2*r);
+    const shift = Math.max(pool.core+half-r, Math.min(pool.radius-half-r,0));
+    offset.set(dx*shift/r, Math.max(0,FLOOR_Y-bounds.min.y), dz*shift/r);
+    return;
+  }
   offset.set(
     Math.max(x - w * .4 - bounds.min.x, Math.min(x + w * .4 - bounds.max.x, offset.x)),
     Math.max(0, FLOOR_Y - bounds.min.y),
@@ -241,7 +253,7 @@ function basinOffset({ x, z, w, d }, offset) {
 // animated body, hands and feet inside the basin without moving the point used
 // for steering, ladder grabs and wall exits. Ladder mounts use the last pose.
 function fitSwimmer({ root, pivot, swim }, { meshes, contact }, dt, pool) {
-  if (!pool) return;
+  if (!pool || swim?.entry) return;
   if (swim?.climb) {
     // Release the wall smoothly as the swimmer pulls up onto the deck.
     direction.copy(contact).multiplyScalar(Math.max(0, 1 - 2 * swim.climb.t));
@@ -360,7 +372,10 @@ export function animateRemoteSwimmer(remote, dt, clock, plan) {
     }
   }
   if (previous) resetSwimPose(remote);
-  if (wet) animateSwimmer(remote, dt, clock, speed, goal.y < -2.45, plan && poolAt(plan, root.position));
+  if (wet) {
+    const basin = inFountain(plan?.fountain, goal) ? plan.fountain : plan && poolAt(plan, root.position);
+    animateSwimmer(remote, dt, clock, speed, goal.y < -2.45, basin);
+  }
   return wet;
 }
 

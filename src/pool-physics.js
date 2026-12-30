@@ -1,3 +1,4 @@
+import { containOilSwimmer } from './fountain-basin.js';
 import { driftSwimmer } from './river-physics.js';
 
 // Pool coordinates are world units. The paved coping occupies the outer 10% on each side.
@@ -39,6 +40,10 @@ export function poolAt(plan, { x, z }) {
 export function poolEdge(pool, position) {
   const dx = position.x - pool.x,
     dz = position.z - pool.z;
+  if (pool.oil) {
+    const r = Math.hypot(dx, dz);
+    return { x: r ? dx/r : 1, z: r ? dz/r : 0, distance: pool.radius - r };
+  }
   const side = pool.w * 0.4 - Math.abs(dx),
     end = pool.d * 0.4 - Math.abs(dz);
   return side < end
@@ -50,12 +55,12 @@ export function enterPool(pool, fallSpeed) {
   return {
     pool,
     time: 0,
-    y: 0,
+    y: pool.oil ? pool.surface : 0,
     vy: clamp(fallSpeed, -9, -2.4),
     diving: false,
     pushing: 0,
-    ladder: pool.river ? null : ladderPoint(pool),
-    ropes: pool.river ? null : laneRopes(pool),
+    ladder: pool.river || pool.oil ? null : ladderPoint(pool),
+    ropes: pool.river || pool.oil ? null : laneRopes(pool),
     atRope: false,
     grabbing: 0,
     climb: null,
@@ -131,8 +136,22 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
     state.diving = input.dive && !input.rise;
     if (state.pool.river) driftSwimmer(state, position, dt);
     const { pool } = state;
-    position.x = clamp(position.x, pool.x - pool.w * 0.4 + WALL_GAP, pool.x + pool.w * 0.4 - WALL_GAP);
-    position.z = clamp(position.z, pool.z - pool.d * 0.4 + WALL_GAP, pool.z + pool.d * 0.4 - WALL_GAP);
+    if (state.entry) {
+      const { x, z, scale } = state.entry;
+      const t = Math.min(1, state.time / .56);
+      const progress = 1 + (scale - 1) * smooth(t);
+      position.x = pool.x + (x-pool.x)*progress;
+      position.z = pool.z + (z-pool.z)*progress;
+      position.y = pool.surface*t + 4.8*t*(1-t);
+      velocity.x = velocity.z = 0;
+      if (t < 1) return false;
+      state.entry = null;
+    }
+    if (pool.oil) containOilSwimmer(pool, position, WALL_GAP);
+    else {
+      position.x = clamp(position.x, pool.x - pool.w * 0.4 + WALL_GAP, pool.x + pool.w * 0.4 - WALL_GAP);
+      position.z = clamp(position.z, pool.z - pool.d * 0.4 + WALL_GAP, pool.z + pool.d * 0.4 - WALL_GAP);
+    }
     if (state.ropes && (state.wet || state.y <= surface)) stayUnder = resolveRopes(state, position, velocity, dt);
     const edge = poolEdge(pool, position);
     const outward = velocity.x * edge.x + velocity.z * edge.z;
@@ -155,7 +174,7 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
       !state.diving &&
       (state.pushing > 0.22 || (edge.distance < 1.65 && input.climb))
     ) {
-      const reach = edge.distance + 0.91;
+      const reach = edge.distance + (pool.oil ? pool.rim + 1.04 : .91);
       state.climb = {
         t: 0,
         x: position.x,
@@ -171,11 +190,16 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
     const c = state.climb;
     velocity.x = velocity.z = state.vy = 0;
     if (c.ladder) return climbLadder(c, position, dt);
-    c.t = Math.min(1, c.t + dt / 0.46);
-    const t = smooth(c.t);
+    const oil = state.pool.oil;
+    c.t = Math.min(1, c.t + dt / (oil ? .68 : .46));
+    // Pull up before crossing the raised lip, even on a climb straight
+    // out of a dive. Start dropping only after clearing the outer edge.
+    const t = oil ? smooth(clamp((c.t-.31)/.42, 0, 1)) : smooth(c.t);
     position.x = c.x + c.dx * t;
     position.z = c.z + c.dz * t;
-    position.y = c.y * (1 - t) + Math.sin(Math.PI * t) * 0.9;
+    position.y = oil
+      ? c.y * (1 - smooth(Math.min(1, c.t/.31))) + Math.sin(Math.PI*c.t) * 1.66
+      : c.y * (1 - t) + Math.sin(Math.PI * t) * .9;
     return c.t === 1;
   }
 
@@ -186,13 +210,15 @@ export function stepSwimmer(state, position, velocity, input, surface, dt) {
   } else {
     state.wet = true;
     const bob = 0.065 * Math.sin(state.time * 3.3);
-    const target = state.diving ? FLOOR_Y + 0.44 : surface - (input.rise ? 0.82 : 1.27) + bob;
+    const draft = state.pool.oil ? (input.rise ? 1.02 : 1.14) : (input.rise ? .82 : 1.27);
+    const target = state.diving ? FLOOR_Y + 0.44 : surface - draft + bob;
     const spring = state.diving ? 14 : 21;
-    const drag = state.diving ? 6.2 : 5.45;
+    const drag = state.pool.oil ? 7.35 : state.diving ? 6.2 : 5.45;
     state.vy += ((target - state.y) * spring - state.vy * drag) * dt;
   }
-  state.y = clamp(state.y + state.vy * dt, FLOOR_Y + 0.29, 0);
-  if (state.y <= FLOOR_Y + 0.29 || state.y >= 0) state.vy = 0;
+  const ceiling = state.pool.oil ? state.pool.surface + .25 : 0;
+  state.y = clamp(state.y + state.vy * dt, FLOOR_Y + 0.29, ceiling);
+  if (state.y <= FLOOR_Y + 0.29 || state.y >= ceiling) state.vy = 0;
   if (stayUnder && state.y > UNDER_ROPE) {
     state.y = UNDER_ROPE;
     state.vy = 0;

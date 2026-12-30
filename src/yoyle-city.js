@@ -1,5 +1,5 @@
 import { createBushField } from './yoyle-bushes.js';
-import { createTreeField, releaseInstances } from './loose-trees.js';
+import { createTreeField, releaseInstances, swayInstances } from './loose-trees.js';
 import * as THREE from 'three';
 import { createTelephoneWires } from './yoyle-wires.js';
 import { createStreetSignals } from './yoyle-signals.js';
@@ -12,6 +12,8 @@ import { art, imageMap, createFacades } from './yoyle-surfaces.js';
 import { createBakery } from './yoyle-bakery.js';
 import { createHotel } from './yoyle-hotel.js';
 import { createFleet } from './yoyle-vans.js';
+import { createFountain } from './yoyle-fountain.js';
+import { fountainWalls } from './fountain-basin.js';
 import { createPoolWater } from './pool-water.js';
 import { createVanWaterline } from './van-waterline.js';
 import { createYoyleStreets } from './yoyle-streets.js';
@@ -24,6 +26,7 @@ export function createYoyleCity(group, data, images) {
   const waterline = createVanWaterline();
   const updatePoolDetails = createYoyleStreets(group, plan, images, waterline);
   const updatePlazas = createPlazas(group, plan.plazas);
+  const fountain = createFountain(group, plan.fountain, waterline);
   const water = createPoolWater(group, plan.parks.filter(park => park.pool), waterline);
   const hotel = createHotel(group, plan.hotel);
   const fleet = createFleet(group, plan);
@@ -36,7 +39,7 @@ export function createYoyleCity(group, data, images) {
   const colliders = [...bakery.colliders, ...tower.colliders, ...stadium.colliders, ...museum.colliders];
   for (const { x, z, w, d } of plan.banks)
     colliders.push({ x, z, halfX: w / 2, halfZ: d / 2, height: 0, rotation: 0, river: true });
-  colliders.push({ ...plan.fountain, halfX: 5.6, halfZ: 5.6, height: 1, rotation: 0 });
+  const rim = fountainWalls(plan.fountain);
   // Keep a local collision list independent of render detail. The van and the
   // camera can reach neighbouring blocks even when standing outside a city lot.
   for (const tile of plan.tiles.values()) {
@@ -62,6 +65,7 @@ export function createYoyleCity(group, data, images) {
   function updateLocalColliders(i, j) {
     nearby.length = 0;
     nearby.push(...colliders);
+    if (Math.abs(i-1) <= 1 && Math.abs(j) <= 1) nearby.push(...rim);
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++) {
         const cell = plan.tiles.get(i + dx + 300 * (j + dz));
@@ -86,7 +90,6 @@ export function createYoyleCity(group, data, images) {
   const crown = new THREE.IcosahedronGeometry(0.5, 1);
   const spire = new THREE.ConeGeometry(0.5, 1, 7);
   const pyramid = new THREE.ConeGeometry(0.7071, 1, 4).rotateY(turn / 2);
-  const drum = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
   const cloth = new THREE.PlaneGeometry(1, 1, 20, 5);
   const flag = flagMaterial(images['flag.png']);
   const updateFacades = createFacades(group, images, BLOCK);
@@ -157,7 +160,8 @@ export function createYoyleCity(group, data, images) {
     if (Math.abs(x - localX) < 1.5 * BLOCK && Math.abs(z - localZ) < 1.5 * BLOCK) {
       const slots = trackedSlots = [];
       trees.plant(x, z, .18 * scale, tall ? h * .55 : h + .65, w * .49,
-        () => releaseInstances(group, x, z, slots, key => batches.get(key)));
+        () => releaseInstances(group, x, z, slots, key => batches.get(key)),
+        () => swayInstances(x, z, slots, key => batches.get(key)));
     }
     box(x, h / 2, z, 0.36 * scale, h, 0.36 * scale, 0x634339);
     if (tall) {
@@ -279,16 +283,9 @@ export function createYoyleCity(group, data, images) {
 
   function scenery() {
     const { x, z } = plan.fountain;
-    const ring = (y, w, h, color) => instance(drum, mat, x, y, z, w, h, w, color);
-    ring(0.36, 12, 0.68, 0xbca5a1);
-    ring(0.71, 11, 0.1, 0x362547);
-    ring(2, 1.35, 3.5, 0xd0bb99);
-    ring(3.45, 5, 0.46, 0xd0bb99);
-    ring(3.71, 4.3, 0.14, 0x4b3357);
-    instance(crown, mat, x, 4.7, z, 2.3, 2.35, 2.3, 0x8a3cb6);
     for (let i = 0; i < 12; i++) {
       const a = (i * Math.PI) / 6;
-      if (i % 3) tree(x + Math.cos(a) * 14, z + Math.sin(a) * 14, (i % 2) + 1, 1.1);
+      if (i % 3) tree(x + Math.cos(a) * 26, z + Math.sin(a) * 26, (i % 2) + 1, 1.1);
     }
     for (const { x, z, vertical, width } of plan.crossings) {
       for (const s of [-1, 1]) {
@@ -387,6 +384,7 @@ export function createYoyleCity(group, data, images) {
     hotel,
     plan,
     nearby,
+    fountain,
     water,
     waterline,
     river: updatePoolDetails.river,

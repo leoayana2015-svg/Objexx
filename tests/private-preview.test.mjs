@@ -68,6 +68,7 @@ test('anonymous requests cannot read app, asset, API, or repository paths', asyn
     '/',
     '/assets/fixture.js',
     '/api/objexx/state',
+    '/objexx-players',
     '/.objexx-data/objexx-db.json',
     '/.env',
     '/@fs/etc/passwd',
@@ -210,14 +211,54 @@ async function withDevRelay(check) {
   // Attach only the multiplayer handler, without running the development account API.
   const httpServer = createServer();
   const plugins = viteConfig({ mode: 'development' }).plugins;
-  plugins.find((plugin) => plugin.name === 'objexx-multiplayer').configureServer({ httpServer });
+  plugins.find((plugin) => plugin.name === 'objexx-multiplayer').configureServer({
+    httpServer,
+    middlewares: { use: handler => httpServer.on('request', handler) },
+  });
   await new Promise((listening) => httpServer.listen(0, '127.0.0.1', listening));
   const url = `http://127.0.0.1:${httpServer.address().port}`;
   try {
-    await check(() => openWebSocket(null, url));
+    await check(() => openWebSocket(null, url), url);
   } finally {
     httpServer.close();
   }
+}
+
+test('Home counts active players by place on both relays without joining the game', async () => {
+  const cookie = await loginCookie();
+  await checkCounts(async () => openWebSocket(await loginCookie()), baseUrl, { Cookie: cookie });
+  await withDevRelay(checkCounts);
+});
+
+async function checkCounts(connect, url, headers) {
+  const endpoint = url + '/objexx-players';
+  const counts = async () => {
+    const res = await fetch(endpoint, { headers });
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    return res.json();
+  };
+  const empty = { neighborhood: 0, city: 0, yoyle: 0 };
+  assert.deepEqual(await counts(), empty);
+  assert.equal((await fetch(endpoint, { method: 'POST', headers })).status, 405);
+  const observer = await connect();
+  const player = await connect();
+  try {
+    await nextJsonMessage(observer); // hello
+    await nextJsonMessage(observer); // join
+    assert.deepEqual(await counts(), { ...empty, neighborhood: 2 });
+    for (const placeId of ['city', 'yoyle', 'city']) {
+      player.send(JSON.stringify({ type: 'state', player: { placeId, insideHouseId: 'shop' } }));
+      assert.equal((await nextJsonMessage(observer)).type, 'player-state');
+      assert.deepEqual(await counts(), { ...empty, neighborhood: 1, [placeId]: 1 });
+    }
+  } finally {
+    await Promise.all([observer, player].map(socket => {
+      const closed = onceClosed(socket);
+      socket.close();
+      return closed;
+    }));
+  }
+  assert.deepEqual(await counts(), empty);
 }
 
 async function checkPlaceUpdates(connect) {
@@ -251,13 +292,14 @@ async function checkPlaceUpdates(connect) {
     );
     await checkPosition({ placeId: 'city', x: -58, y: 0, z: -148 });
     await checkPosition({ placeId: 'city', x: 180, y: 0, z: 42 });
+    await checkPosition({ placeId: 'city', x: -90, y: 0, z: 63 });
     await checkPosition(
       { placeId: 'unknown', x: -260, y: 81, z: -320 },
       { placeId: 'city', x: -192, y: 30, z: -294 },
     );
     await checkPosition(
       { placeId: 'city', x: 260, y: 0, z: 120 },
-      { placeId: 'city', x: 192, y: 0, z: 54 },
+      { placeId: 'city', x: 192, y: 0, z: 74 },
     );
     await checkPosition({ placeId: 'neighborhood', x: 32, y: 0, z: 56 });
   } finally {
@@ -340,7 +382,7 @@ async function checkSupervan(connect) {
 }
 
 test('a driver and nine passengers ride together on the local Vite relay', { timeout: 5000 }, async () => {
-  await withDevRelay(checkFullRide);
+  await withDevRelay(connect => checkFullRide(connect));
 });
 
 test('the private preview carries ten players and rejects an eleventh connection', { timeout: 5000 }, async () => {

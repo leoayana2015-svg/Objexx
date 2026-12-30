@@ -1,5 +1,6 @@
 // Layout from Cary Huang's yoyleCityWords.pde, exported by scripts/import-yoyle.mjs.
 // One coordinate system is shared by the street atlas, meshes and collision checks.
+import { oilBasin } from './fountain-basin.js';
 import { placeStreetPosts } from './yoyle-posts.js';
 import { createYoyleRouter } from './yoyle-routes.js';
 
@@ -23,7 +24,7 @@ export function readYoylePlan(buffer) {
   const Z = (j) => (j - towerZ - 0.5) * BLOCK;
   const stadium = { x: X(data.getUint8(6) + 1), z: Z(data.getUint8(7) + 0.5) };
   const museum = { x: -BLOCK, z: BLOCK };
-  const fountain = { x: BLOCK, z: 0 };
+  const fountain = oilBasin(BLOCK, 0);
   const buildings = [],
     parks = [],
     bridges = [],
@@ -122,7 +123,7 @@ export function readYoylePlan(buffer) {
   for (let j = 104; j < 120; j++) road(152, j, true);
   parks.push({ x: stadium.x, z: stadium.z - 54, w: 80, d: 40 });
   buildings.push({ ...museum, w: 31.2, d: 31, height: 15 }, { ...stadium, w: 84, d: 63, height: 16.8 });
-  parks.push({ ...fountain, w: 86, d: 86 });
+  parks.push({ x: fountain.x, z: fountain.z, w: 86, d: 86 });
   // The GitHub version comments out river noise. This channel runs in a
   // vacant gap between the inner two rings, across eight real PDE spans.
   const water = [

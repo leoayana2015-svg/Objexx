@@ -21,6 +21,10 @@ Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
 Choose **Games** for either city. To switch characters, choose **Menu → Go Home**, pick another character and rejoin the same map. Each map remembers your spot while the page stays open. If you left a vehicle, you return on foot near where you left it. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Friends in the same city share one Supervan. The pink vans are local to your game.
 
+**Catch a train** in Objexx City. Follow the yellow Trains signs southwest from the Gear Shop to Central Station. On foot, use **F** / **X** at an open train door. Click a destination or use the arrow keys and **Enter** / D-pad and **A**. **Esc** / **B** cancels before departure. The train goes to Yoyle City or Objexx Test Place. Rejoin Objexx City from Games to return to the platform.
+
+**Meet up** using the Playing Now totals on Home and Games. Each game connection counts once, including players inside buildings. On the local site, choose **Comments** next to any map to post or reply. The original conversation stays in General. In Objexx City, use **F** / **X** beside a bench to sit down or get up. Both the station clock and the tower read your device’s local time.
+
 **Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. The Supervan seats ten including the driver. Use **F** / **X** by the front passenger seat or a bench. Each double bench fills from the window towards the aisle. Move, jump or press the same button to stand. The view through the windows follows the trip.
 
 Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. If the doors are blocked, the driver can pull forward. If the driver disconnects, the van parks. In either van, walk up the aisle to the steering wheel and use **F** / **X** to drive if the seat is vacant.
@@ -50,6 +54,8 @@ Walk into the **French Bakery** under the striped awning. Use **F** / **X** to r
 Select **Evil Here Hotel** on the Yoyle City map and follow the route to its double doors. Enter with **F** / **X**, then turn right past reception for rooms **001–004**. Walk through the broken wall into 001. The remaining doors open as you approach.
 
 Walk or jump into the **Yoyle River** or a pool, or use **F** / **X** at a ladder. Swim with **WASD** or the left stick. Hold **Shift** / **RT** for speed and **C** / **LT** to dive. Release dive to float, or hold **Space** / **A** to rise. Swim into a wall at the surface or use **F** / **X** near the edge to climb out. Swim toward the ladder or press **F** / **X** within reach to climb the rungs, even from underwater.
+
+Look up **Yoyle Fountain** on the map. Jump into the oil or press **F** / **X** at the rim. Swim around the stone column and dive with **C** / **LT**. Surface and press **F** / **X** near the edge, or keep swimming outward to climb out.
 
 Dive below the pool lane ropes to change lanes. You can also dive under all eight river bridges. The current carries you downstream.
 

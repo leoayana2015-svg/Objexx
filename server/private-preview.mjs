@@ -3,6 +3,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
+import { sendPlayerCounts } from './player-count.mjs';
 import { createSupervanRelay } from './supervan-relay.mjs';
 import { clampNumber, sanitizePlayerPosition } from './player-position.mjs';
 
@@ -255,6 +256,11 @@ export function createPrivatePreviewServer(options) {
       response.statusCode = 303;
       response.setHeader('Location', loginPath);
       response.end();
+      return;
+    }
+
+    if (requestUrl.pathname === '/objexx-players') {
+      sendPlayerCounts(request, response, players);
       return;
     }
 
