@@ -2,6 +2,12 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Show release builds beside News dates
+
+- The News index and article use the same date and release build. Use the first build that introduced the headline feature for retrospective posts. The four June posts predate the first Git snapshot, so they say “Before Build 1.”
+- Confirmed the first drivable Supervan in Build 2 and corrected its date to August 14. Yoyle City arrived in Build 17 and the pink van in Build 22. Recorded the release-number step for future posts.
+- Both builds and 216 tests passed. Chrome verified all 18 dates and articles on desktop and at 390 and 320 pixels wide. The existing Vite size warning remains.
+
 ## 2026-12-29 — Keep News current with every game update
 
 - Recorded the owner’s standing request in `AGENTS.md` and the pre-push checklist. Check every player-facing change against `src/news.js` and include the matching posts in the same GitHub push.

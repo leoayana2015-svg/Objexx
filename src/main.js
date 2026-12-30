@@ -1,5 +1,5 @@
 import './styles.css';
-import { newsPosts } from './news.js';
+import { newsDateline, newsPosts } from './news.js';
 import { createSwordGrip } from './sword-grip.js';
 import { createMuseumMemory } from './museum-memory.js';
 import { fitEdgeSuspension, supportVanAtEdge } from './van-edge.js';
@@ -4532,7 +4532,7 @@ function renderNewsList(activeId = newsPosts[0].id) {
     button.textContent = post.title;
     button.classList.toggle('active', post.id === activeId);
     button.addEventListener('click', () => showNewsPost(post.id));
-    date.textContent = post.date;
+    date.textContent = newsDateline(post);
     item.append(button, date);
     newsList.append(item);
   }
@@ -4543,7 +4543,7 @@ function showNewsPost(newsId) {
 
   renderNewsList(post.id);
   newsArticleTitle.textContent = post.title;
-  newsArticleDate.textContent = post.date;
+  newsArticleDate.textContent = newsDateline(post);
   newsArticleBody.textContent = post.body;
   if (newsArticleTitle.getBoundingClientRect().top < 0) {
     newsArticleTitle.scrollIntoView({ block: 'start' });

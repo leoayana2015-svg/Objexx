@@ -1,87 +1,108 @@
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'news-builds',
+    title: 'Build numbers in News',
+    date: 'Dec 29, 2026',
+    build: 31,
+    body: 'Look beside the date to see which build introduced a feature. Yoyle City arrived in Build 17 and the pink FreeSmart Van followed in Build 22. You can check your current build beside the Objexx logo.',
+  },
+  {
     id: 'yoyle-city',
     title: 'Yoyle City added to Games',
     date: 'Dec 29, 2026',
+    build: 17,
     body: 'Welcome to Yoyleland! Choose Yoyle City in Games to explore the purple hills, the river and its eight bridges. For a view of all 63,998 buildings, ride the glass elevator up Yoyle Needy. The city directory still lists every business as open.',
   },
   {
     id: 'freesmart-van',
     title: 'FreeSmart Van added',
     date: 'Dec 29, 2026',
+    build: 22,
     body: 'Look for the short pink FreeSmart Van in every ring of Yoyle City. Open the map and pick the van button to find one nearby. Take it down to the river and try driving in. It floats. We checked the Supervan too. It sinks.',
   },
   {
     id: 'supervan-benches',
     title: 'Room for ten in the Supervan',
     date: 'Dec 29, 2026',
+    build: 29,
     body: 'One driver, nine passengers. Board through the back doors while the Supervan is stopped. Press F or controller X beside a bench to slide in. The stars blink, the lights chase each other around the windows and you can watch the city go by. Look for the Leg-powered Recovery Center by the rear doors.',
   },
   {
     id: 'turbo',
     title: 'Turbo, drifts and rollovers',
     date: 'Dec 29, 2026',
+    build: 26,
     body: 'Hold W and Shift or RT and RB on a straight road to boost the Supervan. Turn and hold Space or A to drift. A hard drift at top speed can tip it over. The pink van tips more easily. If you land upside down, press F or X to get out, walk up to the van and press again to push it upright. A shove at the side door rolls it away from you.',
   },
   {
     id: 'street-map',
     title: 'Pick your own stop in Yoyle City',
     date: 'Dec 29, 2026',
+    build: 22,
     body: 'Open the street map with V or the View button. Click a spot or press the right stick to pin it. The little map follows your camera, shows the miles left and gives you a new route if you miss a turn. Drag it to any corner.',
   },
   {
     id: 'river',
     title: 'Swim in the river and 641 pools',
     date: 'Dec 29, 2026',
+    build: 25,
     body: 'Dive under the lane ropes with C or LT and climb out at a ladder with F or X. Try swimming under the bridges in the Yoyle River. The current will carry you downstream. Watch the wheels if you park by the water.',
   },
   {
     id: 'museum',
     title: 'The Science Museum is open',
     date: 'Dec 29, 2026',
+    build: 17,
     body: 'Take the stairs to the upstairs gallery and look out over Yoyle City. Please leave the two vases downstairs where they are. We moved them away from the wall yesterday. They were back against it this morning.',
   },
   {
     id: 'hotel',
     title: 'Four rooms at Evil Here Hotel',
     date: 'Dec 29, 2026',
+    build: 20,
     body: 'Turn right at reception to find rooms 001 through 004. Room 001 has a second entrance through the wall. When you check out, follow the striped awning to the French Bakery.',
   },
   {
     id: 'plazas',
     title: 'Five new places to meet',
     date: 'Dec 29, 2026',
+    build: 23,
     body: 'Meet at Berry Square downtown, Chime Plaza or Orbit Court on the middle ring, or Kite Plaza or Lantern Garden out on the edge of town. Every plaza has benches and parking. Please park clear of the Yoyleberry bushes. Tire tracks stay in the branches.',
   },
   {
     id: 'objexx-city',
     title: 'Objexx City grew to 36 blocks',
     date: 'Dec 29, 2026',
+    build: 17,
     body: 'The original shops are still here, with more streets to drive around them. To switch characters, go Home, pick Pen, Marker or Liy and rejoin the same map. You’ll start where you left off while the game page stays open.',
   },
   {
     id: 'radio',
     title: 'Pick the next song',
     date: 'Dec 29, 2026',
+    build: 23,
     body: 'Use the radio arrows, bracket keys or left and right on the D-pad to change songs. Get out and the city music picks up where it left off. Your radio remembers its place too.',
   },
   {
     id: 'street-lights',
     title: 'Please mind the streetlights',
     date: 'Dec 29, 2026',
+    build: 26,
     body: 'Hit a traffic signal or a streetlight hard enough and it can fall over in a shower of sparks. Smaller trees can come loose, too. The big ones will stop you in your tracks.',
   },
   {
     id: 'city-supervan',
     title: 'Drive the FreeSmart Supervan',
-    date: 'Aug 15, 2026',
+    date: 'Aug 14, 2026',
+    build: 2,
     body: 'Find the Supervan in Objexx City and use F or X at the driver’s door. Accelerate with W or RT and brake with S or LT. Keep holding the brake after you stop to reverse.',
   },
   {
     id: 'liy',
     title: 'Liy Enters The Test Place',
     date: 'Jun 10, 2026',
+    build: null,
     body:
       'Liy is now playable in Objexx Test Place. The light switch character uses her original model with custom arm, leg, walking, and waving animation pivots.',
   },
@@ -89,6 +110,7 @@ export const newsPosts = [
     id: 'controller',
     title: 'Xbox Controller Compatibility Added',
     date: 'Jun 10, 2026',
+    build: null,
     body:
       'The beta place now understands Xbox-style controls. Move with the left stick, look with the right stick, jump with A, and use X at house doors.',
   },
@@ -96,6 +118,7 @@ export const newsPosts = [
     id: 'marker',
     title: 'Marker Is Now A Playable Object',
     date: 'Jun 10, 2026',
+    build: null,
     body:
       'Marker joined Pen in the character picker. The new object uses its own model, profile icon, favorite-object avatar, and walking animation settings.',
   },
@@ -103,7 +126,14 @@ export const newsPosts = [
     id: 'chat',
     title: 'Classic Chat Bubbles Now Work',
     date: 'Jun 10, 2026',
+    build: null,
     body:
       'In-world chat now appears in stacked speech bubbles over the player and in the online chat panel. Messages fade away after a few seconds.',
   },
 ];
+
+// The June posts predate the first Git snapshot. Keep release numbers
+// fixed so archived posts never inherit the current build from the header.
+export function newsDateline({ date, build }) {
+  return date + ' · ' + (build === null ? 'Before Build 1' : 'Build ' + build);
+}

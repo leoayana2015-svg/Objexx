@@ -24,7 +24,7 @@ Both cities support handbrake drifts, tire marks and mass-dependent tree impacts
 
 World music and the radio remember each song’s playback position on the current page. Vite detects the optional Yoyle track in `public/local-audio/mj.mp3` and driving and swimming effects in `public/local-audio/fx/` at startup. A clean checkout or a private preview uses the neighborhood track in Yoyle City and omits the local effects. See the [asset register](ASSET_REGISTER.md) before sharing any build.
 
-Home and News read the same list in `src/news.js`. Add player-facing release notes there, newest first. The first four headlines also appear on Home.
+Home and News read the same list in `src/news.js`. Add player-facing release notes there, newest first, with a fixed numeric `build` and release date. Only the four June posts use `null` because they predate the Git history. The first four headlines also appear on Home.
 
 The home header shows the package version and Git commit count at server startup or build time. Restart Vite after a commit to refresh the number. Downloads without Git history show a UTC timestamp instead.
 
