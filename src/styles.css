@@ -894,6 +894,7 @@ body[data-private-preview='true'] .stats-panel {
 .browse-controls-panel input,
 .forum-compose-panel input,
 .forum-compose-panel textarea,
+#forum-reply-text,
 .messages-compose-panel input,
 .messages-compose-panel select,
 .messages-compose-panel textarea {
@@ -932,6 +933,112 @@ body[data-private-preview='true'] .stats-panel {
 
 .browse-result button {
   margin-top: 2px;
+}
+
+h1.discussion-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.discussion-heading button {
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: white;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.discussion-heading button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+#forum-list .forum-open,
+#forum-list .forum-count,
+#forum-list .forum-reply,
+#forum-list .comment-delete,
+#forum-list .comment-author-button {
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #003da5;
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+
+#forum-list .forum-open {
+  text-decoration: none;
+}
+
+#forum-list .forum-open:hover {
+  text-decoration: underline;
+}
+
+#forum-list .forum-count {
+  margin-left: 14px;
+}
+
+#forum-list .comment-delete {
+  color: #922323;
+}
+
+#forum-list .forum-thread.is-open {
+  border-color: #5984bd;
+}
+
+.forum-replies {
+  margin: 6px 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+#forum-list .forum-replies li {
+  padding: 7px;
+  border-left: 3px solid #5984bd;
+  background: #f8fbff;
+}
+
+#forum-list .comment-body {
+  margin: 3px 0;
+}
+
+.forum-no-replies {
+  margin-top: 5px;
+  color: #444;
+}
+
+#forum-reply-form {
+  margin-top: 7px;
+  padding: 7px;
+  background: #e2edfc;
+  border: 1px solid #7998bd;
+}
+
+#forum-reply-label {
+  color: #163e73;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+#forum-reply-text {
+  display: block;
+  margin: 5px 0;
+  resize: vertical;
+  color-scheme: light;
+}
+
+#forum-reply-error:not(:empty) {
+  margin-top: 5px;
+  color: #741000;
 }
 
 #news-list button {

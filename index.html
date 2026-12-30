@@ -335,8 +335,17 @@
           </section>
 
           <section class="home-panel forum-list-panel">
-            <h1>Threads</h1>
+            <h1 class="discussion-heading">Threads <button type="button" id="forum-refresh">Refresh</button></h1>
             <ol id="forum-list"></ol>
+            <form id="forum-reply-form">
+              <label id="forum-reply-label" for="forum-reply-text">Reply</label>
+              <textarea id="forum-reply-text" maxlength="180" rows="3"></textarea>
+              <div class="forum-button-row">
+                <button id="forum-reply-post" type="submit">Post Reply</button>
+                <button id="forum-reply-cancel" type="button">Cancel</button>
+              </div>
+              <div id="forum-reply-error" role="alert"></div>
+            </form>
           </section>
         </main>
 
@@ -464,7 +473,10 @@
           </section>
 
           <section class="home-panel comments-list-panel">
-            <h1 id="comments-heading">General Comments</h1>
+            <h1 class="discussion-heading">
+              <span id="comments-heading">General Comments</span>
+              <button type="button" id="comments-refresh">Refresh</button>
+            </h1>
             <ol id="comments-list"></ol>
           </section>
         </main>

@@ -1,6 +1,20 @@
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'discussion-drafts',
+    title: 'Keep your place in a discussion',
+    date: 'Dec 29, 2026',
+    build: 34,
+    body: 'Refresh a discussion without leaving the page. Map comments now remember separate drafts for each reply until you reload or change accounts. Other guests appear as Guest. Opening a different page starts you at the top, and posting a comment takes you to it.',
+  },
+  {
+    id: 'forum-replies',
+    title: 'Join a Forum thread',
+    date: 'Dec 29, 2026',
+    build: 34,
+    body: 'Open a thread by its title or reply count. Use Reply on the original post or on any response. You can cancel and come back to your draft while the page stays open. Choose Delete to remove your own reply without removing anyone else’s.',
+  },
+  {
     id: 'delete-comments',
     title: 'Delete your own comments',
     date: 'Dec 29, 2026',

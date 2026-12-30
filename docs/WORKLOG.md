@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Make Forum topics into conversations in Build 34
+
+- Added expandable Forum topics with response counts, replies to posts or other replies, and removal of your own replies. Existing threads work without re-posting. Server writes now run in sequence so simultaneous replies survive.
+- Added discussion refresh and separate reply drafts to map comments and Forum topics. Corrected shared guest labels, stale responses, scroll position on mobile and drafts surviving an account switch. Kept the clear-local control on the offline board only.
+- Both builds and 253 tests passed with the existing bundle size warning. Disposable Chrome fixtures covered older topics, post and reply drafts, signed-in and guest ownership, deletion, migration, reload, private preview and 320–1120 px layouts. Checked Home and the News archive at 320, 390 and 1152 px. No real accounts or posts were used for testing.
+- Live changes appear on refresh or returning to the tab. The account prototype remains local only.
+
 ## 2026-12-29 — Delete your own comments in Build 33
 
 - Added Delete with confirmation to General and map discussions, including replies. Verified ownership on the local server and kept other players’ replies visible. Shared guest names cannot identify the authors of old anonymous posts.

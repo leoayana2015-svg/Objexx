@@ -1,4 +1,6 @@
 import './styles.css';
+import { createForumView } from './forum-view.js';
+import { forumReplyKey, normalizeForumThreads } from './forum.js';
 import { newsDateline, newsPosts } from './news.js';
 import { addComment, commentThreads, deleteComment, recentComments } from './comments.js';
 import { createSwordGrip } from './sword-grip.js';
@@ -186,7 +188,13 @@ const forumBodyInput = document.querySelector('#forum-body');
 const forumPostButton = document.querySelector('#forum-post');
 const forumClearButton = document.querySelector('#forum-clear');
 const forumStatus = document.querySelector('#forum-status');
-const forumList = document.querySelector('#forum-list');
+const forumView = createForumView({
+  formatTime: formatCommentTime,
+  replyItem: commentItem,
+  authorLabel: discussionAuthor,
+  save: saveForumReply,
+  status: setForumStatus,
+});
 const newsList = document.querySelector('#news-list');
 const newsArticleTitle = document.querySelector('#news-article-title');
 const newsArticleDate = document.querySelector('#news-article-date');
@@ -322,7 +330,6 @@ const gearSwingDuration = 0.56;
 let commentsScope = 'general';
 let commentTarget = null;
 const commentDrafts = new Map();
-const forumThreadsLimit = 40;
 const messagesLimit = 80;
 const favoriteObjects = ['Pen', 'Marker', 'Liy'];
 const currencyName = 'Obcoinz';
@@ -2967,6 +2974,28 @@ function bindInput() {
       button.addEventListener('click', () => showCommentsPage(button.dataset.commentsPlace));
     }
   }
+  for (const id of ['comments', 'forum']) {
+    const button = document.querySelector('#' + id + '-refresh');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const status = id === 'forum' ? setForumStatus : setCommentsStatus;
+        await waitForPublicData();
+        if (apiAvailable && !await refreshPublicData()) {
+          status('Could not refresh. Your draft is still here.', 'error');
+          return;
+        }
+        status('Discussion refreshed.', 'success');
+        if (id === 'forum') renderForumThreads();
+        else renderComments();
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+  commentTextInput.addEventListener('input', () => {
+    commentDrafts.set(commentDraftKey(commentsScope, commentTarget?.id), commentTextInput.value);
+  });
   commentScopeSelect.addEventListener('change', () => selectCommentsScope(commentScopeSelect.value));
   commentCancel.addEventListener('click', () => {
     selectCommentTarget(null);
@@ -3402,7 +3431,14 @@ function sanitizeUsername(value) {
 }
 
 function setLocalPlayerName(username) {
-  if (localPlayerName !== (username || 'You')) returnPoints.clear();
+  if (localPlayerName !== (username || 'You')) {
+    returnPoints.clear();
+    forumView.reset();
+    commentDrafts.clear();
+    selectCommentTarget(null);
+    forumTitleInput.value = '';
+    forumBodyInput.value = '';
+  }
   localPlayerName = username || 'You';
   loadShopState(localPlayerName);
   debugState.playerName = localPlayerName;
@@ -3538,7 +3574,7 @@ async function showForumPage() {
   setHomeTabActive(forumTabLink);
   renderForumThreads();
   setForumStatus(
-    apiAvailable ? 'Post public beta feedback or object sightings.' : 'Post beta feedback saved in this browser.',
+    apiAvailable ? 'Choose a thread to read replies or post your own.' : 'Threads and replies are saved in this browser.',
     'neutral',
   );
   await syncPublicDataIntoVisibleViews();
@@ -3552,8 +3588,11 @@ function showCommentsPage(scope = 'general') {
   syncPublicDataIntoVisibleViews();
 }
 
+function commentDraftKey(scope, parentId = null) {
+  return JSON.stringify([scope, parentId]);
+}
+
 function selectCommentsScope(scope) {
-  if (!commentTarget) commentDrafts.set(commentsScope, commentTextInput.value);
   commentsScope = commentScopeSelect.value = scope;
   selectCommentTarget(null);
   renderComments();
@@ -3561,14 +3600,13 @@ function selectCommentsScope(scope) {
 }
 
 function selectCommentTarget(comment) {
-  if (comment && !commentTarget) commentDrafts.set(commentsScope, commentTextInput.value);
   commentTarget = comment;
   commentTargetBox.hidden = !comment;
-  document.querySelector('#comment-target-author').textContent = comment ? 'Replying to ' + comment.author : '';
+  document.querySelector('#comment-target-author').textContent = comment ? 'Replying to ' + discussionAuthor(comment) : '';
   document.querySelector('#comment-target-text').textContent = comment?.text || '';
   document.querySelector('#comment-label').textContent = comment ? 'Your Reply' : 'Leave a Comment';
   commentPostButton.textContent = comment ? 'Post Reply' : 'Post Comment';
-  commentTextInput.value = comment ? '' : commentDrafts.get(commentsScope) || '';
+  commentTextInput.value = commentDrafts.get(commentDraftKey(commentsScope, comment?.id)) || '';
   if (comment) {
     commentTextInput.focus();
     commentTargetBox.scrollIntoView({ block: 'nearest' });
@@ -3647,6 +3685,7 @@ function showPublicProfile(username) {
 }
 
 function showHomeView(view) {
+  if (activeHomeView !== view) document.body.scrollTop = 0;
   activeHomeView = view;
   debugState.homeView = activeHomeView;
   homeMain.hidden = view !== 'home';
@@ -4463,124 +4502,125 @@ function openBrowseEntry(action) {
 }
 
 function renderForumThreads() {
-  if (!forumList) return;
+  forumClearButton.hidden = apiAvailable;
+  forumView.render(loadForumThreads());
+}
 
-  const threads = loadForumThreads();
-  forumList.replaceChildren();
+function canDeleteForumReply(threadId, reply) {
+  if (reply.deleted) return false;
+  if (apiAvailable) return publicData.ownForumReplyIds.has(forumReplyKey(threadId, reply.id));
+  return getUserKey(reply.author) === getUserKey(localPlayerName);
+}
 
-  if (!threads.length) {
-    const empty = document.createElement('li');
-    empty.className = 'comments-empty';
-    empty.textContent = 'No threads yet.';
-    forumList.append(empty);
-    return;
-  }
-
-  for (const thread of threads) {
-    const item = document.createElement('li');
-    const meta = document.createElement('div');
-    const title = document.createElement('h2');
-    const body = document.createElement('p');
-
-    item.className = 'forum-thread';
-    meta.className = 'comment-meta';
-    meta.textContent = `${thread.author} - ${formatCommentTime(thread.createdAt)}`;
-    title.textContent = thread.title;
-    body.textContent = thread.body;
-    item.append(meta, title, body);
-    forumList.append(item);
+async function saveForumReply(change) {
+  if (privatePreview || forumPostButton.disabled) throw new Error('Please wait before trying again.');
+  const body = { ...change, author: localPlayerName };
+  let warning;
+  forumPostButton.disabled = forumClearButton.disabled = true;
+  try {
+    await waitForPublicData();
+    if (apiAvailable) {
+      const action = change.id ? 'forum/delete-reply' : 'forum/reply';
+      adoptPublicState(await requestPublicApi(action, { method: 'POST', body }));
+      if (change.id) {
+        const copies = loadLocalForumThreads();
+        const copy = copies.find(t => t.id === change.threadId);
+        if (copy) {
+          const local = deleteComment(copy.replies, change, c => getUserKey(c.author) === getUserKey(body.author));
+          if (local.comments) {
+            copy.replies = local.comments;
+            try {
+              saveForumThreads(copies);
+            } catch {
+              warning = 'Deleted on the server. Could not clear the offline copy.';
+            }
+          }
+        }
+      }
+    } else {
+      const threads = loadForumThreads();
+      const thread = threads.find(t => t.id === change.threadId);
+      if (!thread) throw new Error('This thread is no longer available.');
+      const result = change.id
+        ? deleteComment(thread.replies, change, c => canDeleteForumReply(thread.id, c))
+        : addComment(thread.replies, body);
+      if (result.error) throw new Error(result.error);
+      thread.replies = result.comments;
+      saveForumThreads(threads);
+    }
+    return { updated: loadForumThreads(), warning };
+  } finally {
+    forumPostButton.disabled = forumClearButton.disabled = false;
   }
 }
 
 async function postForumThread() {
+  if (privatePreview || forumPostButton.disabled) return;
   const title = forumTitleInput.value.trim().replace(/\s+/g, ' ').slice(0, 48);
   const body = forumBodyInput.value.trim().replace(/\s+/g, ' ').slice(0, 220);
-
   if (!title || !body) {
     setForumStatus('Type a title and post first.', 'error');
     return;
   }
 
-  await waitForPublicData();
-
-  if (apiAvailable) {
-    try {
-      const payload = await requestPublicApi('forum', {
-        method: 'POST',
-        body: {
-          author: localPlayerName || 'Guest',
-          title,
-          body,
-        },
-      });
-      adoptPublicState(payload);
-      forumTitleInput.value = '';
-      forumBodyInput.value = '';
-      renderForumThreads();
-      setForumStatus('Thread posted publicly.', 'success');
-      return;
-    } catch (error) {
-      setForumStatus(error.message || 'Could not post this thread publicly.', 'error');
-      return;
+  const controls = [forumPostButton, forumClearButton, forumTitleInput, forumBodyInput];
+  for (const control of controls) control.disabled = true;
+  try {
+    await waitForPublicData();
+    const post = { author: localPlayerName, title, body };
+    if (apiAvailable) {
+      adoptPublicState(await requestPublicApi('forum', { method: 'POST', body: post }));
+    } else {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      saveForumThreads([{ ...post, id, createdAt: Date.now(), replies: [] }, ...loadForumThreads()]);
     }
+    forumTitleInput.value = '';
+    forumBodyInput.value = '';
+    renderForumThreads();
+    setForumStatus(apiAvailable ? 'Thread posted publicly.' : 'Thread saved in this browser.', 'success');
+  } catch (error) {
+    setForumStatus(error.message || 'Could not post this thread.', 'error');
+  } finally {
+    for (const control of controls) control.disabled = false;
   }
-
-  const threads = loadForumThreads();
-  threads.unshift({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    title,
-    body,
-    author: localPlayerName || 'Guest',
-    createdAt: Date.now(),
-  });
-  saveForumThreads(threads.slice(0, forumThreadsLimit));
-  forumTitleInput.value = '';
-  forumBodyInput.value = '';
-  renderForumThreads();
-  setForumStatus('Thread saved in this browser.', 'success');
 }
 
 function clearForumThreads() {
-  if (apiAvailable) {
-    try {
-      localStorage.removeItem(forumStorageKey);
-    } catch {
-      // Public forum state is unaffected by browser cleanup.
-    }
-    renderForumThreads();
-    setForumStatus('Public forum threads stay visible across browsers.', 'neutral');
+  if (apiAvailable || privatePreview) return;
+  if (!window.confirm('Clear the threads and replies saved in this browser?')) return;
+  try {
+    saveForumThreads([]);
+  } catch (error) {
+    setForumStatus(error.message, 'error');
     return;
   }
-
-  saveForumThreads([]);
+  forumView.reset();
   renderForumThreads();
   setForumStatus('Local forum threads cleared.', 'success');
 }
 
 function loadForumThreads() {
-  if (apiAvailable || publicData.forumThreads.length) {
+  if (apiAvailable) {
     return publicData.forumThreads;
   }
 
   const localThreads = loadLocalForumThreads();
-  return localThreads.length ? localThreads : getDefaultForumThreads();
+  return localThreads.length ? localThreads : normalizeForumThreads(getDefaultForumThreads());
 }
 
 function loadLocalForumThreads() {
   try {
-    return JSON.parse(localStorage.getItem(forumStorageKey)) ?? [];
+    return normalizeForumThreads(JSON.parse(localStorage.getItem(forumStorageKey)));
   } catch {
     return [];
   }
 }
 
 function saveForumThreads(threads) {
-  publicData.forumThreads = threads;
-
   try {
-    localStorage.setItem(forumStorageKey, JSON.stringify(threads));
+    localStorage.setItem(forumStorageKey, JSON.stringify(normalizeForumThreads(threads)));
   } catch {
-    setForumStatus('Could not save forum threads in this browser.', 'error');
+    throw new Error('Could not save forum threads in this browser.');
   }
 }
 
@@ -4862,6 +4902,7 @@ async function postComment() {
   }
 
   if (isCommentJingleTrigger(text)) {
+    commentDrafts.delete(commentDraftKey(commentsScope, commentTarget?.id));
     commentTextInput.value = '';
     playCommentJingle();
     return;
@@ -4878,13 +4919,19 @@ async function postComment() {
       if (result.error) throw new Error(result.error);
       saveComments(result.comments);
     }
-    if (!body.parentId) commentDrafts.delete(body.scope);
-    if (body.scope === commentsScope) {
+    commentDrafts.delete(commentDraftKey(body.scope, body.parentId));
+    if (body.scope === commentsScope && (commentTarget?.id ?? null) === body.parentId) {
       selectCommentTarget(null);
       const item = body.parentId ? 'Reply' : 'Comment';
       setCommentsStatus(item + (apiAvailable ? ' posted publicly.' : ' saved in this browser.'), 'success');
     }
     renderComments();
+    if (!commentsPage.hidden && body.scope === commentsScope) {
+      const latest = loadComments().find(c => c.scope === body.scope && c.parentId === body.parentId
+        && c.text === text && canDeleteComment(c));
+      if (latest) commentsList.querySelector('[data-comment-id="' + CSS.escape(latest.id) + '"] > .comment-body')
+        ?.scrollIntoView({ block: 'nearest' });
+    }
   } catch (error) {
     setCommentsStatus(error.message || 'Could not post this comment.', 'error');
   } finally {
@@ -4893,8 +4940,15 @@ async function postComment() {
 }
 
 function canDeleteComment(comment) {
-  if (comment.deleted || getUserKey(comment.author) !== getUserKey(localPlayerName)) return false;
-  return !apiAvailable || publicData.ownCommentIds.has(comment.id);
+  if (comment.deleted) return false;
+  if (apiAvailable) return publicData.ownCommentIds.has(comment.id);
+  return getUserKey(comment.author) === getUserKey(localPlayerName);
+}
+
+function discussionAuthor(comment, threadId) {
+  if (isRealPlayer(comment.author)) return comment.author;
+  const mine = threadId ? canDeleteForumReply(threadId, comment) : canDeleteComment(comment);
+  return mine ? 'You' : 'Guest';
 }
 
 async function removeComment(comment) {
@@ -5027,11 +5081,11 @@ function renderComments() {
   }
 }
 
-function commentItem(comment, parent) {
+function commentItem(comment, parent, forum = null) {
   const item = document.createElement('li');
   if (comment.deleted) {
     item.className = 'comment-deleted';
-    item.textContent = parent ? 'Reply deleted.' : 'Comment deleted.';
+    item.textContent = parent || forum ? 'Reply deleted.' : 'Comment deleted.';
     return item;
   }
   const meta = document.createElement('div');
@@ -5043,7 +5097,9 @@ function commentItem(comment, parent) {
   time.textContent = formatCommentTime(comment.createdAt);
   body.className = 'comment-body';
   body.textContent = comment.text;
-  if (getPerson(comment.author)) {
+  item.dataset.commentId = comment.id;
+  const author = discussionAuthor(comment, forum?.threadId);
+  if (isRealPlayer(author) && getPerson(author)) {
     const authorButton = document.createElement('button');
     authorButton.type = 'button';
     authorButton.className = 'comment-author-button';
@@ -5051,7 +5107,7 @@ function commentItem(comment, parent) {
     authorButton.addEventListener('click', () => showPublicProfile(comment.author));
     meta.append(authorButton);
   } else {
-    meta.append(comment.author);
+    meta.append(author);
   }
   meta.append(time);
   item.append(meta);
@@ -5061,24 +5117,25 @@ function commentItem(comment, parent) {
     const excerpt = parent.text.length > 56 ? parent.text.slice(0, 55) + '…' : parent.text;
     reference.textContent = parent.deleted
       ? 'In reply to a deleted comment'
-      : 'In reply to ' + parent.author + (parent.parentId ? ' · “' + excerpt + '”' : '');
+      : 'In reply to ' + discussionAuthor(parent, forum?.threadId) + (forum || parent.parentId ? ' · “' + excerpt + '”' : '');
     item.append(reference);
   }
   reply.type = 'button';
-  reply.className = 'comment-reply';
+  reply.className = forum ? 'forum-reply' : 'comment-reply';
   reply.textContent = 'Reply';
-  reply.setAttribute('aria-label', 'Reply to ' + comment.author);
+  reply.setAttribute('aria-label', 'Reply to ' + author);
   reply.addEventListener('click', () => {
+    if (forum) return forum.reply();
     if (!commentPostButton.disabled && commentTarget?.id !== comment.id) selectCommentTarget(comment);
   });
   item.append(body, reply);
-  if (canDeleteComment(comment)) {
+  if (forum ? canDeleteForumReply(forum.threadId, comment) : canDeleteComment(comment)) {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'comment-delete';
     remove.textContent = 'Delete';
-    remove.setAttribute('aria-label', comment.parentId ? 'Delete your reply' : 'Delete your comment');
-    remove.addEventListener('click', () => removeComment(comment));
+    remove.setAttribute('aria-label', forum || comment.parentId ? 'Delete your reply' : 'Delete your comment');
+    remove.addEventListener('click', forum ? forum.remove : () => removeComment(comment));
     item.append(remove);
   }
   return item;
@@ -5399,6 +5456,7 @@ function createEmptyPublicData() {
     comments: [],
     ownCommentIds: new Set(),
     forumThreads: [],
+    ownForumReplyIds: new Set(),
     follows: {},
   };
 }
@@ -5435,15 +5493,16 @@ async function waitForPublicData() {
 }
 
 async function refreshPublicData() {
+  const before = publicData;
   try {
     const state = await requestPublicApi('state');
-    adoptPublicState(state);
+    // A successful post or login during the request already gave us fresh data.
+    if (before === publicData) adoptPublicState(state);
     return true;
   } catch (error) {
-    apiAvailable = false;
-    debugState.apiAvailable = false;
-    updateHomeStats();
-    console.info('Objexx public account refresh failed; using browser storage.', error);
+    if (before !== publicData) return true;
+    // Don't turn a temporary network error into an offline edit of a shared post.
+    console.info('Could not refresh the public account data.', error);
     return false;
   }
 }
@@ -5538,7 +5597,8 @@ function normalizePublicData(state) {
   }
 
   if (Array.isArray(state?.forumThreads)) {
-    next.forumThreads = state.forumThreads.slice(0, forumThreadsLimit);
+    next.forumThreads = normalizeForumThreads(state.forumThreads);
+    next.ownForumReplyIds = new Set(state.ownForumReplyIds || []);
   }
 
   if (state?.follows && typeof state.follows === 'object') {

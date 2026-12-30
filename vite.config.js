@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { guestCommentKey, ownsComment, signedInAs, signInCommenter } from './server/comment-ownership.mjs';
 import { addComment, deleteComment, recentComments } from './src/comments.js';
+import { forumReplyKey, normalizeForumThreads } from './src/forum.js';
 import { WebSocketServer } from 'ws';
 import appPackage from './package.json' with { type: 'json' };
 import { sendPlayerCounts } from './server/player-count.mjs';
@@ -15,7 +16,6 @@ import { clampNumber, sanitizePlayerPosition } from './server/player-position.mj
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 const yoyleMusic = '/local-audio/mj.mp3';
 const dbFile = join(rootDir, '.objexx-data', 'objexx-db.json');
-const forumThreadsLimit = 40;
 const messagesLimit = 80;
 const playableCharacterIds = new Set(['pen', 'marker', 'liy']);
 const favoriteObjects = ['Pen', 'Marker', 'Liy'];
@@ -224,6 +224,7 @@ function objexxPublicDataPlugin() {
   return {
     name: 'objexx-public-data',
     configureServer(server) {
+      let lastWrite = Promise.resolve();
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith('/api/objexx')) {
           next();
@@ -235,6 +236,7 @@ function objexxPublicDataPlugin() {
           return;
         }
 
+        let releaseWrite;
         try {
           const url = new URL(req.url, 'http://objexx.local');
           const action = url.pathname.replace(/^\/api\/objexx\/?/, '') || 'state';
@@ -261,6 +263,11 @@ function objexxPublicDataPlugin() {
 
           const body = await readJsonBody(req);
 
+          // All edits read and replace the same file. Let each POST finish
+          // before the next reads it, even when players reply together.
+          const previous = lastWrite;
+          lastWrite = new Promise(resolve => { releaseWrite = resolve; });
+          await previous;
           switch (action) {
             case 'migrate':
               await handleMigrate(body, res);
@@ -286,6 +293,10 @@ function objexxPublicDataPlugin() {
             case 'forum':
               await handleForumThread(body, res);
               return;
+            case 'forum/reply':
+            case 'forum/delete-reply':
+              await handleForumReply(body, res, action === 'forum/delete-reply');
+              return;
             case 'messages':
               await handleMessage(body, res);
               return;
@@ -295,6 +306,8 @@ function objexxPublicDataPlugin() {
         } catch (error) {
           console.error('[objexx-public-data]', error);
           sendJson(res, 500, { error: 'Objexx public data failed.' });
+        } finally {
+          releaseWrite?.();
         }
       });
     },
@@ -363,16 +376,24 @@ async function handleMigrate(body, res) {
   const incomingComments = comments.filter(c => !removed.has(String(c?.id)));
   db.comments = recentComments([...db.comments, ...incomingComments]);
 
-  const knownThreadIds = new Set(db.forumThreads.map((thread) => thread.id));
-  for (const thread of forumThreads) {
-    const cleaned = sanitizeForumThread(thread);
-    if (!cleaned || knownThreadIds.has(cleaned.id)) continue;
-    knownThreadIds.add(cleaned.id);
-    db.forumThreads.push(cleaned);
+  // An offline copy can contribute missing posts but cannot claim another
+  // registered player's name. Existing server authors always take priority.
+  function forumAuthor(author) {
+    if (typeof author !== 'string') return 'Guest';
+    const key = getUserKey(author);
+    const owner = db.accounts[key];
+    if (!owner?.password) return author;
+    return signedInAs(res, owner) || accounts[key]?.password === owner.password ? owner.username : 'Guest';
   }
-  db.forumThreads = db.forumThreads
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, forumThreadsLimit);
+  for (const thread of forumThreads) {
+    if (!thread || typeof thread !== 'object') continue;
+    thread.author = forumAuthor(thread.author);
+    if (!Array.isArray(thread.replies)) continue;
+    for (const reply of thread.replies) {
+      if (reply && typeof reply === 'object') reply.author = forumAuthor(reply.author);
+    }
+  }
+  db.forumThreads = normalizeForumThreads([...db.forumThreads, ...forumThreads], new Set(db.deletedForumReplyIds));
 
   const knownMessageIds = new Set(db.messages.map((message) => message.id));
   for (const message of messages) {
@@ -489,12 +510,18 @@ async function handleFollow(body, res) {
   sendJson(res, 200, publicState(db, res));
 }
 
+function verifiedAuthor(db, res, author) {
+  if (author != null && typeof author !== 'string') return null;
+  const name = getUserKey(author);
+  if (!name || name === 'you' || name === 'guest') return 'You';
+  const account = db.accounts[name];
+  return signedInAs(res, account) ? account.username : null;
+}
+
 async function handleComment(body, res) {
   const db = await readDb();
-  const name = getUserKey(body?.author);
-  const guest = !name || name === 'you' || name === 'guest';
-  const author = guest ? 'You' : db.accounts[name]?.username;
-  if (!guest && !signedInAs(res, db.accounts[name])) {
+  const author = verifiedAuthor(db, res, body?.author);
+  if (!author) {
     sendJson(res, 403, { error: 'Log in again before posting a comment.' });
     return;
   }
@@ -504,7 +531,7 @@ async function handleComment(body, res) {
     return;
   }
   db.comments = result.comments;
-  if (guest) db.guestCommentOwners[result.id] = guestCommentKey(res);
+  if (author === 'You') db.guestCommentOwners[result.id] = guestCommentKey(res);
   await writeDb(db);
   sendJson(res, 200, publicState(db, res));
 }
@@ -523,26 +550,71 @@ async function handleDeleteComment(body, res) {
 }
 
 async function handleForumThread(body, res) {
-  const title = String(body?.title ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
-  const threadBody = String(body?.body ?? '').trim().replace(/\s+/g, ' ').slice(0, 220);
-
-  if (!title || !threadBody) {
-    sendJson(res, 400, { error: 'Type a title and post first.' });
+  const db = await readDb();
+  const author = verifiedAuthor(db, res, body?.author);
+  if (!author) {
+    sendJson(res, 403, { error: 'Log in again before starting a thread.' });
     return;
   }
 
-  const db = await readDb();
-  const authorKey = getUserKey(body?.author);
-  const author = db.accounts[authorKey]?.username || sanitizeUsername(body?.author) || 'Guest';
-
-  db.forumThreads.unshift({
+  const [thread] = normalizeForumThreads([{
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    title,
-    body: threadBody,
+    title: body?.title,
+    body: body?.body,
     author,
     createdAt: Date.now(),
-  });
-  db.forumThreads = db.forumThreads.slice(0, forumThreadsLimit);
+  }]);
+  if (!thread) {
+    sendJson(res, 400, { error: 'Type a title and post first.' });
+    return;
+  }
+  db.forumThreads = normalizeForumThreads([thread, ...db.forumThreads]);
+  await writeDb(db);
+  sendJson(res, 200, publicState(db, res));
+}
+
+function ownsForumReply(db, res, thread, reply) {
+  return ownsComment(
+    { accounts: db.accounts, guestCommentOwners: db.guestForumReplyOwners },
+    res,
+    { ...reply, id: forumReplyKey(thread.id, reply.id) },
+  );
+}
+
+async function handleForumReply(body, res, remove) {
+  const db = await readDb();
+  const thread = db.forumThreads.find(thread => thread.id === body?.threadId);
+  if (!thread) {
+    sendJson(res, 404, { error: 'That thread is no longer available.' });
+    return;
+  }
+
+  if (remove) {
+    const result = deleteComment(thread.replies, { id: body.id }, reply => ownsForumReply(db, res, thread, reply));
+    if (result.error) {
+      sendJson(res, 403, { error: result.error });
+      return;
+    }
+    thread.replies = result.comments;
+    db.deletedForumReplyIds.push(forumReplyKey(thread.id, body.id));
+  } else {
+    const author = verifiedAuthor(db, res, body.author);
+    if (!author) {
+      sendJson(res, 403, { error: 'Log in again before replying.' });
+      return;
+    }
+    if (typeof body.text !== 'string' || !body.text.trim()) {
+      sendJson(res, 400, { error: 'Type a reply first.' });
+      return;
+    }
+    const result = addComment(thread.replies, { text: body.text, parentId: body.parentId, author });
+    if (result.error) {
+      sendJson(res, 400, { error: result.error });
+      return;
+    }
+    thread.replies = result.comments;
+    if (author === 'You') db.guestForumReplyOwners[forumReplyKey(thread.id, result.id)] = guestCommentKey(res);
+  }
   await writeDb(db);
   sendJson(res, 200, publicState(db, res));
 }
@@ -632,6 +704,8 @@ function createDb() {
     deletedCommentIds: [],
     guestCommentOwners: {},
     forumThreads: [],
+    deletedForumReplyIds: [],
+    guestForumReplyOwners: {},
     messages: [],
   };
 }
@@ -643,6 +717,15 @@ function normalizeDb(db) {
     const key = db?.guestCommentOwners?.[c.id];
     if (!c.deleted && typeof key === 'string') guestCommentOwners[c.id] = key;
   }
+  const forumThreads = normalizeForumThreads(db?.forumThreads);
+  const guestForumReplyOwners = {};
+  for (const thread of forumThreads) {
+    for (const reply of thread.replies) {
+      const id = forumReplyKey(thread.id, reply.id);
+      const key = db?.guestForumReplyOwners?.[id];
+      if (!reply.deleted && typeof key === 'string') guestForumReplyOwners[id] = key;
+    }
+  }
   return {
     accounts: db?.accounts && typeof db.accounts === 'object' ? db.accounts : {},
     profiles: db?.profiles && typeof db.profiles === 'object' ? db.profiles : {},
@@ -650,7 +733,9 @@ function normalizeDb(db) {
     comments,
     guestCommentOwners,
     deletedCommentIds: Array.isArray(db?.deletedCommentIds) ? db.deletedCommentIds : [],
-    forumThreads: Array.isArray(db?.forumThreads) ? db.forumThreads.slice(0, forumThreadsLimit) : [],
+    forumThreads,
+    guestForumReplyOwners,
+    deletedForumReplyIds: Array.isArray(db?.deletedForumReplyIds) ? db.deletedForumReplyIds : [],
     messages: Array.isArray(db?.messages) ? db.messages.slice(0, messagesLimit) : [],
   };
 }
@@ -671,7 +756,10 @@ function publicState(db, res) {
     people,
     comments: db.comments,
     ownCommentIds: db.comments.filter(c => ownsComment(db, res, c)).map(c => c.id),
-    forumThreads: db.forumThreads.slice(0, forumThreadsLimit),
+    forumThreads: db.forumThreads,
+    ownForumReplyIds: db.forumThreads.flatMap(thread => thread.replies
+      .filter(reply => ownsForumReply(db, res, thread, reply))
+      .map(reply => forumReplyKey(thread.id, reply.id))),
     follows: db.follows,
     serverTime: Date.now(),
   };
@@ -739,20 +827,6 @@ function isDefaultProfile(profile, username) {
     String(profile?.object || '') === defaults.object &&
     String(profile?.color || '') === defaults.color
   );
-}
-
-function sanitizeForumThread(thread) {
-  const title = String(thread?.title ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
-  const body = String(thread?.body ?? '').trim().replace(/\s+/g, ' ').slice(0, 220);
-  if (!title || !body) return null;
-
-  return {
-    id: String(thread?.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
-    title,
-    body,
-    author: sanitizeUsername(thread?.author) || 'Guest',
-    createdAt: Number(thread?.createdAt) || Date.now(),
-  };
 }
 
 function sanitizeMessage(message, db) {

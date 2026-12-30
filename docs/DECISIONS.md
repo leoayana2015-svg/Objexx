@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-29 — Replies in the Forum
+
+Each topic stores its own reply list. The shared comment rules preserve a reply’s exact parent and discard deleted text without losing later responses. The Forum uses a thread and reply ID pair to avoid giving a guest control of a different message with the same imported ID. A missing reply list means an existing topic has no responses yet.
+
+The local middleware queues writes so simultaneous replies read the result of the preceding save. The client discards a refresh result if a newer snapshot has already arrived. This keeps a delayed page load from overwriting a successful post on screen.
+
 ## 2026-12-29 — Keep replies when a comment is removed
 
 The local server checks a comment cookie issued during login, registration or verified account migration. A shared guest label cannot establish ownership, so new anonymous posts get a browser-specific key. The 30-day cookie changes when switching from guest to an account. Public responses include only the IDs the current viewer can delete. This limited check leaves the rest of the prototype account system unchanged.

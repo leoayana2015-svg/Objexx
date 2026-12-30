@@ -25,6 +25,8 @@ Choose **Games** for either city. To switch characters, choose **Menu → Go Hom
 
 **Meet up** using the Playing Now totals on Home and Games. Each game connection counts once, including players inside buildings. On the local site, choose **Comments** next to any map to post or reply. The original conversation stays in General. Use **Delete** beside your own comment or reply and confirm. Other replies stay visible. In Objexx City, use **F** / **X** beside a bench to sit down or get up. Both the station clock and the tower read your device’s local time.
 
+**Forum** lets you open any thread by its title or reply count. Choose **Reply** under the topic or an individual message. Use **Post Reply** or **Ctrl/Command + Enter** to send. Cancel or press **Esc** to put a reply aside. Forum and map drafts stay separate until you reload the page or switch accounts. Choose **Refresh** to check for new responses.
+
 **Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. The Supervan seats ten including the driver. Use **F** / **X** by the front passenger seat or a bench. Each double bench fills from the window towards the aisle. Move, jump or press the same button to stand. The view through the windows follows the trip.
 
 Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. If the doors are blocked, the driver can pull forward. If the driver disconnects, the van parks. In either van, walk up the aisle to the steering wheel and use **F** / **X** to drive if the seat is vacant.
