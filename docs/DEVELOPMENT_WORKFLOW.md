@@ -15,6 +15,7 @@ Read `docs/PROJECT_STATUS.md`, the latest `docs/WORKLOG.md` entry, and the relev
 ## 3. Build and verify
 
 - Update only the files needed for the outcome.
+- For player-facing changes, add or update a dated post at the top of `src/news.js`. Explain what players can do and where to find it. Home shows the first four titles. Open the new post from Home and check the archive in News.
 - Run `npm run build` after application or Vite-config changes.
 - Test the affected player flow in a browser whenever the change is visible or interactive.
 - If a check fails, record the failure and its next step rather than claiming the task is complete.

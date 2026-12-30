@@ -1,5 +1,15 @@
 # Decisions
 
+## 2026-12-29 — Supervan capacity and recovery
+
+Ten seats include the driver. Four split double benches and a front passenger seat leave a continuous aisle. The window seat and its neighbor share the same boarding spot. The exact cushion coordinates still distinguish passengers over the relay. The recovery panel moved one bay towards the rear to clear the last row. Five batched light groups animate the stars and strips. Reduced motion leaves the lights steady.
+
+Pushing a van takes two deliberate inputs with a walk in between. Only the short shove is animated. The contact model starts from the actual resting angle. A door push on the roof uses the opposite roof edge as its pivot, preserving the direction of the nose. A wall or pole can shorten the roll. The first tire contact supplies a suspension impulse and the optional local thump. Water uses the splash instead.
+
+The shared Supervan needs a sustained high-speed drift to tip. A player can let go before the balance point and land back on the tires. The relay transmits signed bank angles, settles abandoned rolls, and accepts a nearby on-foot recovery only for a parked wreck. The shared wreck stays put until then. Pink vans continue to simulate locally.
+
+A Yoyleberry bush keeps a pressure value per branch after contact. The rounded body bends leaves and the tire paths press them further down. Walking collision follows the upright parts. Returning to the district restores local damage for this session.
+
 ## 2026-12-29 — Driving, waypoints and character changes
 
 The short pink van uses separate forward and sideways contact models. The first axis to lift controls that tip. Speed, steering angle, grip and gravity determine whether it comes back down or rests on its side. Tire impact speed drives separate damped springs at the axles. The camera tracks the projection of the center of mass through ordinary driving and a tumble so the handoff stays smooth.

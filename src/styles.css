@@ -2176,6 +2176,10 @@ body[data-private-preview='true'] .stats-panel {
     grid-template-columns: 1fr;
   }
 
+  .news-article-panel {
+    grid-row: 1;
+  }
+
   .place-card,
   .catalog-grid {
     grid-template-columns: 1fr;

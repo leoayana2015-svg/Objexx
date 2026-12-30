@@ -1,12 +1,16 @@
 import './styles.css';
+import { newsPosts } from './news.js';
 import { createSwordGrip } from './sword-grip.js';
 import { createMuseumMemory } from './museum-memory.js';
 import { fitEdgeSuspension, supportVanAtEdge } from './van-edge.js';
 import { floatVan, stepFloat } from './van-float.js';
 import { riverAt } from './river-physics.js';
-import { sideSupport, stepCornerRoll } from './van-corner.js';
+import { cornerRollLimit, sideSupport, stepCornerRoll } from './van-corner.js';
 import { createTurbo, restTurbo, stepTurbo, TURBO_LIMIT } from './van-turbo.js';
 import { createTurboView } from './turbo-view.js';
+import { beginVanPush, overturnedBox, stepVanPush } from './van-push.js';
+import { nearbyPush, overturnedExit } from './van-assist.js';
+import { animatePushPose, resetPushPose } from './push-pose.js';
 import { stepVanRollover } from './van-rollover.js';
 import { createLandingSprings, stepLandingSprings } from './van-suspension.js';
 import { createTreeBonk, createTreeField, resolveTreeWalker } from './loose-trees.js';
@@ -16,7 +20,7 @@ import { createShortCircuit } from './short-circuit.js';
 import { createGameAudio } from './game-audio.js';
 import { atRecoveryPanel } from './van-recovery.js';
 import { createVanInteriors } from './van-interior.js';
-import { boardingSpot, createRideTracker, drivingState, passengerExit, SHARED_CABIN, vanPose } from './supervan-ride.js';
+import { boardingSpot, createRideTracker, drivingState, passengerExit, SHARED_CABIN, sharedRollPose, vanPose } from './supervan-ride.js';
 import { atRearHatch, atWheel, cabinEntrance, SUPERVAN_EYE_HEIGHT } from './van-doors.js';
 import { createDriverRig } from './driver-pose.js';
 import * as THREE from 'three';
@@ -353,36 +357,6 @@ const places = {
     bounds: CITY_BOUNDS,
   },
 };
-const newsPosts = [
-  {
-    id: 'liy',
-    title: 'Liy Enters The Test Place',
-    date: 'Jun 10, 2026',
-    body:
-      'Liy is now playable in Objexx Test Place. The light switch character uses her original model with custom arm, leg, walking, and waving animation pivots.',
-  },
-  {
-    id: 'controller',
-    title: 'Xbox Controller Compatibility Added',
-    date: 'Jun 10, 2026',
-    body:
-      'The beta place now understands Xbox-style controls. Move with the left stick, look with the right stick, jump with A, and use X at house doors.',
-  },
-  {
-    id: 'marker',
-    title: 'Marker Is Now A Playable Object',
-    date: 'Jun 10, 2026',
-    body:
-      'Marker joined Pen in the character picker. The new object uses its own model, profile icon, favorite-object avatar, and walking animation settings.',
-  },
-  {
-    id: 'chat',
-    title: 'Classic Chat Bubbles Now Work',
-    date: 'Jun 10, 2026',
-    body:
-      'In-world chat now appears in stacked speech bubbles over the player and in the online chat panel. Messages fade away after a few seconds.',
-  },
-];
 const browseEntries = [
   {
     title: 'Objexx Test Place',
@@ -791,6 +765,7 @@ const cityVehicle = {
   occupied: false,
   sinking: null,
   rollover: null,
+  push: null,
   springs: createLandingSprings(),
   turbo: createTurbo(),
   floating: null,
@@ -2928,11 +2903,19 @@ function bindInput() {
     event.preventDefault();
     showNewsPage();
   });
-  for (const link of document.querySelectorAll('[data-news-id]')) {
+  const headlines = document.getElementById('home-news');
+  for (const post of newsPosts.slice(0, 4)) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = '#';
+    link.dataset.newsId = post.id;
+    link.textContent = post.title;
     link.addEventListener('click', (event) => {
       event.preventDefault();
-      showNewsPage(link.dataset.newsId);
+      showNewsPage(post.id);
     });
+    item.append(link);
+    headlines.append(item);
   }
   document.querySelector('.home-logo')?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -3542,7 +3525,6 @@ function showHelpPage() {
 function showNewsPage(newsId = newsPosts[0].id) {
   showHomeView('news');
   setHomeTabActive(newsTabLink);
-  renderNewsList(newsId);
   showNewsPost(newsId);
 }
 
@@ -4264,7 +4246,7 @@ function applyEquippedGearTransform() {
 function updateEquippedGearVisibility() {
   const visible = gearState.loaded && gearState.model && player.loaded &&
     !document.body.classList.contains('home-active') && !world.insideHouseId &&
-    !player.swim && !inLift() && !isSeated(player) && !cityVehicle.occupied;
+    !player.swim && !inLift() && !isSeated(player) && !cityVehicle.occupied && !cityVehicle.push;
   if (!visible) {
     if (gearState.grip) releaseSwordGrip();
     return;
@@ -4563,6 +4545,9 @@ function showNewsPost(newsId) {
   newsArticleTitle.textContent = post.title;
   newsArticleDate.textContent = post.date;
   newsArticleBody.textContent = post.body;
+  if (newsArticleTitle.getBoundingClientRect().top < 0) {
+    newsArticleTitle.scrollIntoView({ block: 'start' });
+  }
 }
 
 function getDefaultProfile(username = localPlayerName) {
@@ -6218,9 +6203,12 @@ function moveVanToPlace(placeId) {
     oldParking.heading = cityVehicle.heading;
     oldParking.pink = cityVehicle.pink;
     oldParking.floating = cityVehicle.floating;
+    oldParking.rollover = cityVehicle.rollover;
+    oldParking.tilt = cityVehicle.root.rotation.clone();
     oldParking.cabinIndex = cityVehicle.cabinIndex;
   }
   const parking = parkedVans[placeId];
+  cityVehicle.rollover = parking?.rollover ?? null;
   if (!parking) return;
   worldGroups[placeId].add(cityVehicle.root);
   cityVehicle.root.position.copy(parking.position);
@@ -6231,7 +6219,9 @@ function moveVanToPlace(placeId) {
   cityVehicle.paint?.setPink(cityVehicle.pink);
   cityVehicle.heading = cityVehicle.root.rotation.y = parking.heading;
   cityVehicle.root.userData.edge = null;
-  if (placeId === 'yoyle' && !cityVehicle.floating) {
+  if (cityVehicle.rollover) {
+    cityVehicle.root.rotation.copy(parking.tilt);
+  } else if (placeId === 'yoyle' && !cityVehicle.floating) {
     supportVanAtEdge(cityVehicle.root, parking.heading, cityVehicle.pink, waterAt);
   }
   resetCityVehicleVisualState();
@@ -6258,7 +6248,7 @@ function rememberReturnPoint() {
     room = null;
     y = 0;
   } else if (cityVehicle.occupied) {
-    if (cityVehicle.rollover) rightVan();
+    if (cityVehicle.rollover && !cityVehicle.rollover.settled) rightVan();
     const exit = getCityVehicleExitPosition(scratch.vehicleExit);
     ({ x, z } = exit ?? cityVehicle.root.position);
     heading = cityVehicle.heading;
@@ -6272,6 +6262,7 @@ function rememberReturnPoint() {
 }
 
 function setActivePlace(placeId = 'neighborhood') {
+  cancelPush();
   releaseRemoteDriver();
   vanInteriors?.leave();
   yoyle?.tower.lift.reset();
@@ -6342,6 +6333,7 @@ function enterGame(placeId = 'neighborhood') {
 }
 
 function returnHome() {
+  cancelPush();
   turboView.reset();
   rememberReturnPoint();
   yoyle?.tower.lift.reset();
@@ -6682,13 +6674,13 @@ function sendMultiplayerMessage(message) {
   multiplayer.socket.send(JSON.stringify(message));
 }
 
-function sendMultiplayerState(force = false, parked = false) {
+function sendMultiplayerState(force = false, parked = false, upright = false) {
   if (!force && !multiplayer.connected) return;
 
   sendMultiplayerMessage({
     type: 'state',
     player: getLocalMultiplayerState(),
-    supervan: drivingState(cityVehicle, parked),
+    supervan: drivingState(cityVehicle, parked, upright),
   });
 }
 
@@ -6919,6 +6911,8 @@ function updateRemotePlayers(dt) {
     remote.root.rotation.y = dampAngle(remote.root.rotation.y, remote.targetRotationY, 14, dt);
     remote.root.visible = remote.placeId === activePlaceId && remote.insideHouseId === world.insideHouseId;
     remote.label.visible = remote.root.visible;
+    const width = riding() ? 1.75 : 3.2;
+    remote.label.scale.set(width, width/4, 1);
     const speedRatio = THREE.MathUtils.clamp(remote.speed / 7.2, 0, 1);
     const moving = remote.speed > 0.08;
     remote.walkBlend = dampValue(remote.walkBlend, moving ? 1 : 0, 10, dt);
@@ -7092,6 +7086,7 @@ function animate() {
   if (!controlsActive) releaseGameplayInput();
   else if (!inLift()) updateCameraControls(dt);
   updatePlayer(dt, controlsActive);
+  vanInteriors?.active?.updateLights?.(clock.elapsedTime);
   memory.update(dt, world.insideHouseId === museumId ? yoyle.plan.museum : null, player, effects.enabled);
   updateMultiplayer(dt);
 
@@ -7561,7 +7556,7 @@ function underway() {
   const sample = rides.latest(activePlaceId);
   if (!sample?.driverId) return false;
   const body = cityVehicle.pink ? yoyle.fleet.supervan : cityVehicle;
-  const p = body.root?.position ?? body;
+  const p = vanPose(body);
   return sample.sinking || Math.abs(sample.speed) > .35 || Math.hypot(sample.x - p.x, sample.z - p.z) > .2;
 }
 
@@ -7570,6 +7565,10 @@ function underway() {
 function followSupervan() {
   const sample = rides.step(activePlaceId);
   if (!sample) return;
+  if (!cityVehicle.pink && cityVehicle.push) {
+    if (sample.roll && !sample.driverId) return;
+    cancelPush();
+  }
   if (!cityVehicle.pink && (cityVehicle.occupied || cityVehicle.sinking)) {
     if (!sample.driverId) return;
     // Simultaneous grabs of the driver door are resolved by the relay.
@@ -7586,10 +7585,13 @@ function followSupervan() {
     const { root } = cityVehicle;
     const travel = Math.hypot(root.position.x - sample.x, root.position.z - sample.z);
     cityVehicle.wheelSpin += Math.sign(sample.speed) * travel / .579;
-    root.position.set(sample.x, sample.sinking ? -2.6 : .08, sample.z);
-    root.rotation.set(0, sample.heading, 0);
+    const pose = sharedRollPose(sample);
+    cityVehicle.rollover = pose.rollover;
+    root.position.set(sample.x, pose.height, sample.z);
+    root.rotation.set(pose.pitch, sample.heading, pose.roll, 'YXZ');
     cityVehicle.heading = sample.heading;
-    if (activePlaceId === 'yoyle' && !sample.sinking) {
+    cityVehicle.remoteLean = sample.lean ?? 0;
+    if (activePlaceId === 'yoyle' && !sample.sinking && !pose.rollover) {
       supportVanAtEdge(root, sample.heading, false, waterAt);
     } else {
       root.userData.edge = null;
@@ -7671,7 +7673,7 @@ function updateActiveDoor() {
     closestDoor = hatch;
   } else if (mode === 'outside' && hasVan() && !cityVehicle.occupied && cityVehicle.loaded &&
       !player.swim && !onObservationDeck() && player.grounded && !inLift()) {
-    const van = !cityVehicle.sinking && !cityVehicle.floating && atRearHatch(pos, cityVehicle) ? cityVehicle :
+    const van = !cityVehicle.rollover && !cityVehicle.sinking && !cityVehicle.floating && atRearHatch(pos, cityVehicle) ? cityVehicle :
       activePlaceId === 'yoyle' && yoyle.fleet.atRear(pos);
     if (van && (van.pink || !underway())) closestDoor = cabinEntrance(van, pos);
   }
@@ -7699,7 +7701,7 @@ function updateActiveVehicle() {
       player.root.position.z - scratch.vehicleDoor.z,
     );
 
-    if (distance < cityVehicle.interactionRadius) {
+    if (!cityVehicle.rollover && distance < cityVehicle.interactionRadius) {
       activeVehicle = cityVehicle;
     } else if (activePlaceId === 'yoyle') {
       activeVehicle = yoyle.fleet.atDoor(player.root.position, cityVehicle.interactionRadius) || null;
@@ -7749,12 +7751,13 @@ function cabinAction(use = false) {
   }
   if (!atWheel(player.root.position, cabin.driverSeat.position)) return '';
   if (!cabin.pink && remoteDriver()) return 'Driver’s seat occupied';
+  if (cabin.van.rollover) return 'Step outside to push the Supervan upright';
   if (cityVehicle.sinking || !cityVehicle.loaded) return 'Van unavailable';
   if (use) {
     // Drive this exact parked van, even when another one currently owns
     // the detailed driving rig. Keep the exterior door's claim checks.
     if (!cabin.pink) followSupervan();
-    if (cabin !== vanInteriors.active || (!cabin.pink && remoteDriver())) return 'Driver’s seat occupied';
+    if (cabin !== vanInteriors.active || cabin.van.rollover || (!cabin.pink && remoteDriver())) return 'Driver’s seat occupied';
     standUp(player);
     world.activeVehicle = cabin.van;
     vanInteriors.leave();
@@ -7820,7 +7823,7 @@ function swimmingPrompt() {
 }
 
 function updateDoorPrompt() {
-  if (inLift()) {
+  if (inLift() || cityVehicle.push) {
     doorPrompt.classList.remove('visible');
     return;
   }
@@ -7854,10 +7857,13 @@ function updateDoorPrompt() {
 }
 
 function getVehiclePromptLabel() {
-  if (cityVehicle.rollover) {
-    if (!cityVehicle.rollover.settled) return '';
-    return 'Press ' + (settings.controlMode === 'controller' ? 'X' : 'F') + ' to flip the van upright';
+  const use = settings.controlMode === 'controller' ? 'X' : 'F';
+  if (cityVehicle.occupied && cityVehicle.rollover) {
+    return cityVehicle.rollover.settled ? 'Press ' + use + ' to get out of the van' : '';
   }
+  const push = pushInReach();
+  if (push?.ready) return 'Press ' + use + ' to push the van upright';
+  if (push && !world.activeVehicle) return 'Walk up to the overturned van to push it upright';
   if (cityVehicle.floating && cityVehicle.occupied) {
     return 'Steer toward shore to drive out  ·  ' + (settings.controlMode === 'controller' ? 'X' : 'F') + ' to swim';
   }
@@ -7925,13 +7931,9 @@ function getGearPromptLabel() {
 }
 
 function useActiveDoorOrRemote() {
-  if (cabinAction(true) || seatAction(true)) return;
-  if (cityVehicle.rollover) {
-    if (cityVehicle.rollover.settled) {
-      rightVan();
-      resolveCityVehicleCollisions();
-      syncPlayerToCityVehicle();
-    }
+  if (cityVehicle.push || cabinAction(true) || seatAction(true)) return;
+  if (cityVehicle.occupied && cityVehicle.rollover) {
+    if (cityVehicle.rollover.settled) exitCityVehicle();
     return;
   }
   if (cityVehicle.occupied && cityVehicle.sinking) return;
@@ -7967,6 +7969,11 @@ function useActiveDoorOrRemote() {
     return;
   }
 
+  const push = pushInReach();
+  if (push?.ready) {
+    startPush(push);
+    return;
+  }
   if (world.activeVehicle) {
     enterCityVehicle();
     return;
@@ -8026,7 +8033,7 @@ function enterCityVehicle() {
 
 function exitCityVehicle(options = {}) {
   if (!cityVehicle.occupied) return;
-  if (cityVehicle.rollover) rightVan();
+  if (cityVehicle.rollover && !cityVehicle.rollover.settled) rightVan();
 
   // A rejected claim still has to release the controls, even when all
   // four exits are blocked. Prefer the same safe step as a normal exit.
@@ -8050,11 +8057,14 @@ function exitCityVehicle(options = {}) {
   }
 
   if (placeBesideVan) {
-    player.root.position.set(scratch.vehicleExit.x, player.groundedY, scratch.vehicleExit.z);
+    player.root.position.set(placeBesideVan.x, player.groundedY, placeBesideVan.z);
     resolvePlayerCollisions();
   }
 
-  player.root.rotation.set(0, cityVehicle.root.rotation.y, 0);
+  const escaping = placeBesideVan && cityVehicle.rollover;
+  const heading = escaping ? placeBesideVan.yaw : cityVehicle.heading;
+  player.root.rotation.set(0, heading, 0);
+  if (escaping) world.yaw = heading - Math.PI;
   player.velocity.set(0, 0, 0);
   player.jumpY = 0;
   player.verticalVelocity = 0;
@@ -8222,29 +8232,12 @@ function resolvePlayerCollisions() {
   }
 }
 
-function resolveParkedVehicleCollision(playerRadius) {
-  const dx = player.root.position.x - cityVehicle.root.position.x;
-  const dz = player.root.position.z - cityVehicle.root.position.z;
-  const cos = Math.cos(cityVehicle.root.rotation.y);
-  const sin = Math.sin(cityVehicle.root.rotation.y);
-  let localX = dx * cos - dz * sin;
-  let localZ = dx * sin + dz * cos;
-  const expandedX = cityVehicle.collisionHalfWidth + playerRadius;
-  const expandedZ = cityVehicle.collisionHalfLength + playerRadius;
-
-  if (Math.abs(localX) > expandedX || Math.abs(localZ) > expandedZ) return;
-
-  const overlapX = expandedX - Math.abs(localX);
-  const overlapZ = expandedZ - Math.abs(localZ);
-  if (overlapX < overlapZ) {
-    localX += Math.sign(localX || 1) * overlapX;
-  } else {
-    localZ += Math.sign(localZ || 1) * overlapZ;
-  }
-
-  player.root.position.x = cityVehicle.root.position.x + localX * cos + localZ * sin;
-  player.root.position.z = cityVehicle.root.position.z - localX * sin + localZ * cos;
-  player.velocity.multiplyScalar(0.2);
+function resolveParkedVehicleCollision(radius) {
+  const van = cityVehicle;
+  resolveHouseCollider(van.rollover ? overturnedBox(van) : {
+    x: van.root.position.x, z: van.root.position.z, rotation: van.heading,
+    halfX: van.collisionHalfWidth, halfZ: van.collisionHalfLength,
+  }, radius);
 }
 
 function resolveHouseCollider(collider, radius) {
@@ -8389,6 +8382,10 @@ function updatePlayer(dt, controlsActive = !uiHasInput()) {
     return;
   }
 
+  if (cityVehicle.push) {
+    advancePush(dt);
+    return;
+  }
   updateCityVehicleVisuals(dt);
 
   const recovery = vanInteriors?.active?.recovery;
@@ -8579,6 +8576,84 @@ function updateCityVehicle(dt, controlsActive = !uiHasInput()) {
   updateCityVehicleDebug();
 }
 
+// A stopped van stays where it fell until someone walks up to it.
+// The normal use key only performs the action currently in reach.
+function clearPushSpot(point, bay) {
+  return (activePlaceId !== 'yoyle' || !waterAt(point)) && isClearCityVehicleExit(point, bay);
+}
+
+function pushInReach() {
+  if (!hasVan() || cityVehicle.occupied || cityVehicle.push || cityVehicle.sinking ||
+      !player.loaded || !player.grounded || player.swim || isSeated(player) ||
+      world.insideHouseId || inLift() || onObservationDeck()) return null;
+  return nearbyPush(player, cityVehicle, activePlaceId === 'yoyle' ? yoyle : null, clearPushSpot);
+}
+
+function startPush({ bay, spot }) {
+  if (bay) {
+    releaseRemoteDriver();
+    yoyle.fleet.swap(bay, cityVehicle);
+    yoyle.updateDistrict(player.root.position, cityVehicle.paint);
+  }
+  const van = cityVehicle;
+  resetCityVehicleVisualState();
+  van.push = {
+    motion: beginVanPush(van, spot, exteriorColliders()), spot,
+    start: player.root.position.clone(), yaw: player.root.rotation.y,
+    position: van.root.position.clone(), rotation: van.root.rotation.clone(),
+  };
+  stopPlayerMotion();
+  player.jumpQueued = false;
+  player.walkBlend = player.waveTime = 0;
+  updateEquippedGearVisibility();
+  updateDoorPrompt();
+}
+
+function cancelPush() {
+  const push = cityVehicle.push;
+  if (!push) return;
+  cityVehicle.root.position.copy(push.position);
+  cityVehicle.root.rotation.copy(push.rotation);
+  player.root.position.copy(push.start);
+  player.root.rotation.y = push.yaw;
+  cityVehicle.push = null;
+  resetPushPose(player);
+}
+
+function advancePush(dt) {
+  const van = cityVehicle;
+  const { motion, start, yaw, spot } = van.push;
+  const pose = stepVanPush(motion, dt);
+  van.root.position.set(pose.x, pose.y, pose.z);
+  van.root.rotation.set(pose.pitch, pose.heading, pose.roll, 'YXZ');
+  // Once the player presses the button, plant the feet within arm's reach.
+  const brace = THREE.MathUtils.smoothstep(pose.brace, 0, .85);
+  player.root.position.set(THREE.MathUtils.lerp(start.x, spot.x, brace), 0,
+    THREE.MathUtils.lerp(start.z, spot.z, brace));
+  const turn = THREE.MathUtils.smoothstep(motion.time, 0, .18);
+  player.root.rotation.y = yaw + Math.atan2(Math.sin(spot.yaw - yaw), Math.cos(spot.yaw - yaw)) * turn;
+  player.jumpQueued = false;
+  animatePushPose(player, pose, van.root);
+  if (pose.done) {
+    van.push = null;
+    resetPushPose(player);
+    van.heading = pose.heading;
+    restoreVanAxles();
+    resolveStreetContact(van.collisionHalfLength);
+    checkVanPool(dt);
+    stepLandingSprings(van.springs, pose, 0);
+    // Play once at tire contact. A water landing already has a splash.
+    if (!van.floating && !van.sinking) {
+      const impact = Math.max(pose.frontImpact, pose.rearImpact);
+      effects.play('landing', Math.min(.7, .43 + impact * .012), motion.side ? 1.04 : .96);
+    }
+    resolvePlayerCollisions();
+    if (!van.pink) sendMultiplayerState(false, true, true);
+  }
+  debugState.position = player.root.position.toArray();
+  updateCityVehicleVisuals(dt);
+}
+
 function restoreVanAxles() {
   cityVehicle.rollover = null;
   cityVehicle.root.rotation.set(0, cityVehicle.heading, 0, 'XYZ');
@@ -8665,7 +8740,9 @@ function advanceCityVehicle(dt, throttle, steering, boost) {
   const sliding = corner?.overturned;
   if (sliding) {
     cityVehicle.speed = Math.max(0, cityVehicle.speed - 14 * dt);
-    cityVehicle.slip = 0;
+    // Friction bleeds off lateral momentum as the side panel takes the load.
+    cityVehicle.slip *= Math.exp(-4 * dt);
+    if (!cityVehicle.pink) restTurbo(cityVehicle.turbo, dt, boost);
   } else {
     cityVehicle.speed = cityVehicle.pink
       ? stepVanSpeed(cityVehicle.speed, throttle, steering, dt, cityVehicle.handbrake)
@@ -8692,8 +8769,8 @@ function advanceCityVehicle(dt, throttle, steering, boost) {
     .copy(scratch.vehicleRearAxle)
     .addScaledVector(scratch.vehicleHeadingForward, -cityVehicle.rearAxleOffset);
 
-  const lean = cityVehicle.pink && stepCornerRoll(corner, cityVehicle, dt);
-  if (cityVehicle.pink) stepLandingSprings(cityVehicle.springs, lean, dt);
+  const lean = stepCornerRoll(corner, cityVehicle, dt);
+  stepLandingSprings(cityVehicle.springs, lean, dt);
   if (lean) {
     cityVehicle.rollover = lean;
     const outer = cityVehicle.wheelRigs.find(w => w.front && w.centerX * lean.side < 0);
@@ -8848,7 +8925,7 @@ function updateCityVehicleVisuals(dt, acceleration = 0, lateralAcceleration = 0)
   const targetHeave = loaded
     ? THREE.MathUtils.clamp(acceleration * 0.0015, -0.035, 0.04)
     : 0;
-  const rollLimit = cityVehicle.pink ? .115 : .045;
+  const rollLimit = cornerRollLimit(cityVehicle);
   const targetRoll = loaded || cityVehicle.rollover?.side
     ? THREE.MathUtils.clamp(lateralAcceleration * (cityVehicle.pink ? .0028 : .0055), -rollLimit, rollLimit)
     : 0;
@@ -8861,7 +8938,8 @@ function updateCityVehicleVisuals(dt, acceleration = 0, lateralAcceleration = 0)
   const { visualRoot, springs, rollover } = cityVehicle;
   const weight = rollover ? THREE.MathUtils.smoothstep(Math.cos(rollover.angle), .98, .998) : 1;
   visualRoot.rotation.x = (cityVehicle.bodyPitch + springs.pitch) * weight;
-  visualRoot.rotation.z = cityVehicle.bodyRoll * weight;
+  visualRoot.rotation.z = !cityVehicle.pink && !cityVehicle.occupied && remoteDriver()
+    ? cityVehicle.remoteLean ?? 0 : cityVehicle.bodyRoll * weight;
   visualRoot.position.y = (cityVehicle.bodyHeave + springs.heave) * weight;
   cityVehicle.driverRig?.steer(cityVehicle.steeringVisual);
 
@@ -8899,7 +8977,7 @@ function resolveCityVehicleCollisions(collisionHalfLength = cityVehicle.collisio
   const obstacles = exteriorColliders();
   for (let i = 0; i < obstacles.length; i++) {
     const collider = obstacles[i];
-    if (collider.pool || collider.river || collider.bush?.flat) continue;
+    if (collider.pool || collider.river) continue;
     const hit = vanContact(root.position, heading, collider, collisionHalfWidth, collisionHalfLength);
     if (!hit) continue;
     if (activePlaceId === 'yoyle' && yoyle.signals.hit(collider, cityVehicle, hit)) {
@@ -8915,7 +8993,7 @@ function resolveCityVehicleCollisions(collisionHalfLength = cityVehicle.collisio
       continue;
     }
     if (collider.bush) {
-      yoyle.flattenBush(collider.bush);
+      yoyle.flattenBush(collider.bush, root.position, heading, collisionHalfWidth, collisionHalfLength);
       continue;
     }
     root.position.x += hit.x * hit.depth;
@@ -8958,6 +9036,9 @@ function getCityVehicleDoorPosition(target) {
 }
 
 function getCityVehicleExitPosition(target) {
+  if (cityVehicle.rollover?.settled) {
+    return overturnedExit(cityVehicle, player.characterId, clearPushSpot);
+  }
   cityVehicle.root.updateMatrixWorld(true);
   const beside = vanDoorZ(cityVehicle.pink) - .05;
   const beyond = cityVehicle.collisionHalfLength + 1.2;
@@ -8977,7 +9058,7 @@ function getCityVehicleExitPosition(target) {
   return null;
 }
 
-function isClearCityVehicleExit(position) {
+function isClearCityVehicleExit(position, ignore = null) {
   const playerRadius = 0.55;
   const bounds = getActivePlace().bounds;
   if (
@@ -8990,7 +9071,7 @@ function isClearCityVehicleExit(position) {
   }
 
   for (const collider of exteriorColliders()) {
-    if (collider.bush?.flat || ((cityVehicle.floating || cityVehicle.rollover) && (collider.pool || collider.river))) continue;
+    if (collider === ignore || collider.bush?.flat || ((cityVehicle.floating || cityVehicle.rollover) && (collider.pool || collider.river))) continue;
     const dx = position.x - collider.x;
     const dz = position.z - collider.z;
     const cos = Math.cos(collider.rotation);
@@ -9027,6 +9108,7 @@ function updateCityVehicleDebug() {
   debugState.driving = cityVehicle.occupied;
   debugState.vanSinking = Boolean(cityVehicle.sinking);
   debugState.vanFloating = Boolean(cityVehicle.floating);
+  debugState.pushingVan = !!cityVehicle.push;
   debugState.vanOverturned = !!cityVehicle.rollover?.overturned;
   debugState.vehicleSpeed = cityVehicle.speed;
   debugState.turboActive = cityVehicle.turbo.active;
@@ -9297,14 +9379,17 @@ function updateCamera(dt) {
     player.root.position.z,
   );
 
-  if (driving && cityVehicle.pink) {
-    // Always aim above the same point on the road under the center of mass.
-    // The off-center driver and the bouncing cabin can move independently.
+  if (driving && (cityVehicle.pink || cityVehicle.rollover?.side)) {
+    // Track the center of mass. Ease the Supervan camera away from its
+    // usual off-center driver target as the inside tires start to lift.
     const { heading, root, rollover } = cityVehicle;
     const offset = rollover?.centerOffset ?? 0;
     const side = rollover?.sideCenter ?? 0;
-    scratch.cameraTarget.set(root.position.x + offset * Math.sin(heading) + side * Math.cos(heading),
-      targetHeight, root.position.z + offset * Math.cos(heading) - side * Math.sin(heading));
+    const weight = cityVehicle.pink ? 1 : THREE.MathUtils.smoothstep(Math.abs(rollover.angle), 0, .65);
+    const x = root.position.x + offset * Math.sin(heading) + side * Math.cos(heading);
+    const z = root.position.z + offset * Math.cos(heading) - side * Math.sin(heading);
+    scratch.cameraTarget.x = THREE.MathUtils.lerp(scratch.cameraTarget.x, x, weight);
+    scratch.cameraTarget.z = THREE.MathUtils.lerp(scratch.cameraTarget.z, z, weight);
   }
   const desiredCamera = scratch.desiredCamera.addVectors(scratch.cameraTarget, scratch.cameraOffset);
   let obstacles = hasVan() ? exteriorColliders() : null;

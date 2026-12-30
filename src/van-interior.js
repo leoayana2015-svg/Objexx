@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createSeatedRig } from './driver-pose.js';
 import { installRecoveryCenter } from './van-recovery.js';
-import { cabinSize } from './van-doors.js';
+import { createCabinLights } from './van-lights.js';
+import { cabinSize, cabinSeating } from './van-doors.js';
 import { art } from './yoyle-surfaces.js';
 import { createLiveGlass, createParkedGlass } from './van-windows.js';
 
@@ -43,7 +44,9 @@ function buildCabin(pink, glass) {
   const { w, d, h } = cabinSize(pink);
   // A soft overhead fill keeps the ceiling and seat backs legible at every heading.
   room.add(new THREE.AmbientLight(0xffeedc, .63));
-  const colliders = [], seats = [];
+  const colliders = [];
+  const { driver, chairs, seats } = cabinSeating(pink);
+  const lights = pink ? null : createCabinLights(room);
   const solids = [], lamps = [];
   const black = 0x171521, shell = pink ? 0xffc8eb : 0x413e49;
   const trim = pink ? 0x884e77 : 0x25232e;
@@ -84,7 +87,7 @@ function buildCabin(pink, glass) {
     star[i ? 'lineTo' : 'moveTo'](r * Math.sin(a), r * Math.cos(a));
   }
   function badge(x, y, z, angle, bright = true) {
-    part(new THREE.ShapeGeometry(star), bright ? 0xfffc86 : 0x887b43, x, y, z, angle, true);
+    lights.badge(x + .04*Math.sin(angle), y, z + .04*Math.cos(angle), angle, bright);
   }
   box(0, -.11, 0, 2*w, .22, 2*d, pink ? 0x71526d : 0xb5323a);
   box(0, h + .1, 0, 2*w, .2, 2*d, pink ? 0xffe7f1 : 0x36323e);
@@ -108,13 +111,14 @@ function buildCabin(pink, glass) {
       for (let i = 0; i < 2*d-1; i++) {
         const bright = (i + (y < 1 ? 0 : 1)) % 3 !== 0;
         const light = pink ? 0xffe0f5 : y < 1 ? 0xff2847 : 0x56ff38;
-        box(side*(w-.17), y, 1+i-d, .035, .14, .78, bright ? light : trim, 0, bright);
+        box(side*(w-.17), y, 1+i-d, .035, .14, .78, pink && bright ? light : trim, 0, pink && bright);
+        lights?.strip(side, side*(w-.19), y, 1+i-d, i, light);
       }
     }
     const count = pink ? 2 : 4, span = 2*d/count;
     for (let j = 0; j < count; j++) {
       const z = -d + span*(j+.5);
-      if (!pink && side === 1 && j === 2) continue; // recovery center
+      if (!pink && side === 1 && j === 3) continue; // recovery center
       if (!pink && side === 1 && j === 1) {
         // The big console is recessed between the windows.
         box(w-.2, 2.58, z-.26, .48, 3.02, span-.81, black, .14);
@@ -156,8 +160,7 @@ function buildCabin(pink, glass) {
   box(0, 1.5, -d+.68, 2*w-.21, .18, 1.32, shell, .085);
   box(0, .91, -d+1.14, 2*w-.49, .08, .09, accent, 0, true);
   block(0, -d+.68, 2*w, 1.36);
-  const driverX = pink ? -1.72 : -2.43;
-  const seatZ = -d + 3.45;
+  const { x: driverX, z: seatZ } = driver;
   box(driverX, 1.64, -d+.89, 2.1, .46, .75, black, .19);
   for (let i=-4; i<5; i++) box(driverX+i*.185,1.7,-d+1.28,.12,.13,.06,i<3?0x6cfdae:0xff5b4b,0,true);
   // Align the seat with the same forward axis as the exterior driving rig.
@@ -186,26 +189,49 @@ function buildCabin(pink, glass) {
     box(driverX + side * .26, .13, seatZ - 1.26, .28, .23, .39, black, .04);
   }
   const upholstery = new THREE.MeshLambertMaterial({ vertexColors: true });
-  function seat(x, z, driver = false) {
-    const color = driver ? accent : pink ? 0xffa6d4 : 0x83818c;
-    box(x,.12,z,1.29,.21,1.05,black,.1);
-    box(x,.39,z,.86,.6,.74,trim,.1);
-    box(x,.76,z,1.62,.34,1.42,black,.16);
-    box(x,.81,z,1.55,.3,1.37,color,.13);
-    block(x, z + (driver ? .05 : -.13), 1.62, driver ? 2.1 : 1.78);
-    if (!driver && !pink) {
-      // Keep the aisle clear when standing, even in the front row.
-      seats.push({ x, z: z-.28, yaw: Math.PI, cushion: .96, aisle: Math.sign(x) * .77 });
+  function seat({ x, z, bench }, driving = false) {
+    const color = driving ? accent : pink ? 0xffa6d4 : 0xd9d7d9;
+    const width = pink ? 1.62 : bench ? 3.96 : 1.96;
+    for (const offset of bench ? [-1, 1] : [0]) {
+      box(x+offset,.12,z,1.29,.21,1.05,black,.1);
+      box(x+offset,.39,z,.86,.6,.74,trim,.1);
     }
+    box(x,.76,z,width,.34,1.42,black,.16);
+    box(x,.81,z,width-.07,.3,1.37,color,.13);
+    block(x, z + (driving ? .05 : -.13), width, driving ? 2.1 : 1.78);
 
-    // Leave passenger backs in the static batch. Only the driver's back
-    // slides, with two brackets that keep it attached at maximum extension.
-    const sliding = driver && !pink;
+    // Keep a single continuous cushion and backrest on each double bench.
+    // Only the driver's back slides, with two brackets at the bottom.
+    const sliding = driving && !pink;
     const first = solids.length;
     const bx = sliding ? 0 : x, bz = sliding ? 0 : z + .59;
-    box(bx,1.64,bz,1.54,1.4,.3,black,.14);
-    box(bx,1.64,bz,1.42,1.29,.31,color,.13);
-    box(bx,1.95,bz+.16,.96,.065,.05,driver ? 0xffe48b : trim,.025);
+    if (pink) {
+      box(bx,1.64,bz,1.54,1.4,.3,black,.14);
+      box(bx,1.64,bz,1.42,1.29,.31,color,.13);
+      box(bx,1.95,bz+.16,.96,.065,.05,driving ? 0xffe48b : trim,.025);
+    } else {
+      // Curve the back towards the shoulders like the silver seats in 5d.
+      function back(w, height, depth, tint) {
+        const g = new RoundedBoxGeometry(w, height, depth, 4, .18);
+        const vertices = g.getAttribute('position');
+        for (let i = 0; i < vertices.count; i++) {
+          const t = vertices.getY(i)/height + .5;
+          vertices.setX(i, vertices.getX(i) * (1 - .36*t*t/w));
+          vertices.setZ(i, vertices.getZ(i) + (sliding ? -1 : 1)*.10*t);
+        }
+        g.computeVertexNormals();
+        part(g, tint, bx, 1.74, bz);
+      }
+      back(width-.01, 1.67, .34, black);
+      back(width-.11, 1.56, .36, color);
+      if (bench) {
+        box(x,.96,z-.1,.025,.012,1.08,0x98949b);
+        for (const side of [-1,1]) {
+          const seam = new THREE.BoxGeometry(.023, 1.22, .012).rotateX(.064);
+          part(seam, 0xaba7af, x, 1.74, bz+.05+side*.18);
+        }
+      }
+    }
     if (sliding) {
       for (const side of [-1, 1]) box(side*.48,.8,-.12,.14,.3,.47,black,.06);
       const backrest = new THREE.Mesh(mergeGeometries(solids.splice(first)), upholstery);
@@ -216,13 +242,11 @@ function buildCabin(pink, glass) {
       return backrest;
     }
   }
-  const backrest = seat(driverX, seatZ, true);
+  const backrest = seat(driver, true);
   const driverRig = pink ? null : createSeatedRig(driverSeat, wheel, .495, { backrest });
-  seat(-driverX, seatZ);
+  for (const chair of chairs.slice(1)) seat(chair);
   if (!pink) {
     for (const side of [-1,1]) {
-      seat(side*2.85, -.99);
-      seat(side*2.85, 4.73);
       for (let k = 0; k < 5; k++) badge(side*(w-.31), 1.83+.48*k, -d+.03, 0, k%2 === 0);
     }
   }
@@ -230,7 +254,8 @@ function buildCabin(pink, glass) {
   room.add(new THREE.Mesh(mergeGeometries(solids), upholstery));
   room.add(new THREE.Mesh(mergeGeometries(lamps), new THREE.MeshBasicMaterial({ vertexColors: true })));
   return {
-    room, colliders, driverSeat, driverRig, recovery, passengerRows: [{ x: 0, z: 0, seats }],
+    room, colliders, driverSeat, driverRig, recovery, updateLights: lights?.finish(),
+    passengerRows: [{ x: 0, z: 0, seats }],
     bounds: { minX: -w+.12, maxX: w-.12, minZ: -d, maxZ: d-.29 },
   };
 }

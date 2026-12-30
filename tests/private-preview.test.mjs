@@ -7,6 +7,8 @@ import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
 import { createPrivatePreviewServer } from '../server/private-preview.mjs';
+import { boardingSpot, SHARED_CABIN } from '../src/supervan-ride.js';
+import { cabinEntrance } from '../src/van-doors.js';
 import viteConfig from '../vite.config.js';
 
 const accessKey = 'correct-horse-battery-preview';
@@ -337,6 +339,81 @@ async function checkSupervan(connect) {
   }
 }
 
+test('a driver and nine passengers ride together on the local Vite relay', { timeout: 5000 }, async () => {
+  await withDevRelay(checkFullRide);
+});
+
+test('the private preview carries ten players and rejects an eleventh connection', { timeout: 5000 }, async () => {
+  // Isolate this group from the other tests sharing the loopback IP.
+  preview.clearRateLimits();
+  try {
+    await checkFullRide(async () => openWebSocket(await loginCookie()), async () => {
+      assert.equal(preview.players.size, 10);
+      assert.equal(await rejectedWebSocketStatus({ cookie: await loginCookie(), origin }), 503);
+      assert.equal(preview.players.size, 10);
+    });
+  } finally {
+    preview.clearRateLimits();
+  }
+});
+
+async function checkFullRide(connect, checkLimit) {
+  const sockets = [];
+  async function join() {
+    const socket = await connect();
+    sockets.push(socket);
+    const hello = await nextJsonMessage(socket);
+    assert.equal(hello.type, 'hello');
+    return { socket, ...hello };
+  }
+  async function next(socket, type) {
+    let update;
+    do { update = await nextJsonMessage(socket); } while (update.type !== type);
+    return update;
+  }
+  try {
+    const driver = await join();
+    const van = { x: 3, z: 4, heading: 0, speed: 0, sinking: false };
+    const hatch = cabinEntrance(van, { x: 3, z: -2 }).target;
+    const drive = state => driver.socket.send(JSON.stringify({
+      type: 'state', player: { placeId: 'city', x: state.x, z: state.z }, supervan: state,
+    }));
+    drive(van);
+    const { van: parked } = await next(driver.socket, 'supervan');
+    assert.equal(parked.driverId, driver.id);
+    const positions = new Set();
+    for (let i = 0; i < 9; i++) {
+      const rider = await join();
+      assert.deepEqual(rider.supervans, [parked]);
+      const peers = rider.players.map(p => ({ ...p, targetPosition: p }));
+      const point = boardingSpot(hatch, peers, 'city');
+      rider.socket.send(JSON.stringify({
+        type: 'state', player: { placeId: 'city', insideHouseId: SHARED_CABIN, ...point },
+      }));
+      // Wait for this boarding to reach the relay before the next guest joins.
+      const { player } = await next(driver.socket, 'player-state');
+      assert.equal(player.id, rider.id);
+      assert.equal(player.insideHouseId, SHARED_CABIN);
+      positions.add(player.z);
+    }
+    assert.equal(positions.size, 9);
+    await checkLimit?.();
+    const moving = { ...van, z: 9, speed: 16 };
+    drive(moving);
+    for (const rider of sockets.slice(1)) {
+      const { van: ride } = await next(rider, 'supervan');
+      assert.deepEqual(ride, { ...moving, placeId: 'city', driverId: driver.id });
+    }
+  } finally {
+    await Promise.all(sockets.map(async socket => {
+      if (socket.readyState === WebSocket.CLOSED) return;
+      const closed = onceClosed(socket);
+      socket.close();
+      await closed;
+    }));
+  }
+}
+
 test('both servers park a silent driver before sending a new player the initial snapshot', { timeout: 5000 }, async t => {
   let clock = Date.now();
   t.mock.method(Date, 'now', () => clock);
@@ -426,8 +503,8 @@ test('local cutscenes and effects require their files and stay out of the privat
   }
 });
 
-test('optional tree and electrical sounds are detected separately and disabled for the preview', () => {
-  for (const [key, file] of [['TREE', 'bonk.mp3'], ['ZAP', 'zap.mp3']]) {
+test('optional impact and electrical sounds are detected separately and disabled for the preview', () => {
+  for (const [key, file] of [['TREE', 'bonk.mp3'], ['ZAP', 'zap.mp3'], ['LANDING', 'landing.mp3']]) {
     const present = existsSync(resolve(import.meta.dirname, '../public/local-audio/fx', file));
     const enabled = mode => JSON.parse(viteConfig({ mode }).define[`import.meta.env.OBJEXX_${key}_SOUND`]);
     assert.equal(enabled('development'), present);

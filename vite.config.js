@@ -29,6 +29,9 @@ export default defineConfig(({ mode }) => ({
     'import.meta.env.OBJEXX_TREE_SOUND': JSON.stringify(
       mode !== 'private-preview' && existsSync(join(rootDir, 'public/local-audio/fx/bonk.mp3')),
     ),
+    'import.meta.env.OBJEXX_LANDING_SOUND': JSON.stringify(
+      mode !== 'private-preview' && existsSync(join(rootDir, 'public/local-audio/fx/landing.mp3')),
+    ),
     'import.meta.env.OBJEXX_ZAP_SOUND': JSON.stringify(
       mode !== 'private-preview' && existsSync(join(rootDir, 'public/local-audio/fx/zap.mp3')),
     ),

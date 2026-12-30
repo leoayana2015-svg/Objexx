@@ -8,7 +8,7 @@ The private-preview target is the only Objexx server designed to sit behind an i
 - The access form is rate-limited and accepts a strong environment-only key using a constant-time comparison.
 - The session cookie is `Secure`, `HttpOnly`, `SameSite=Strict`, path-scoped to `/`, and expires after eight hours.
 - WebSockets require the same session plus an exact HTTPS Origin and Host. Player names are assigned by the server.
-- Multiplayer has connection, payload, message-rate, and backpressure limits plus heartbeat cleanup.
+- Multiplayer allows ten simultaneous players. Payload, message rate, backpressure and connection limits still apply.
 - The server binds to `127.0.0.1` and expects Caddy or another HTTPS reverse proxy on the same computer.
 - `/api/objexx` is disabled. The preview never opens `.objexx-data` and never receives browser-stored account passwords or messages.
 - `npm run build:private` starts from an empty output and copies only the files in `scripts/approved-preview-assets.json`.

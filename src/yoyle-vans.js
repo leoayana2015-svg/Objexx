@@ -1,3 +1,5 @@
+import { sharedRollPose } from './supervan-ride.js';
+import { overturnedBox } from './van-push.js';
 import { poolAt } from './pool-physics.js';
 import { riverAt } from './river-physics.js';
 import { supportVanAtEdge } from './van-edge.js';
@@ -42,8 +44,20 @@ export function createFleet(group, plan) {
   const waterAt = p => poolAt(plan, p) || riverAt(plan, p);
   function sync(bay) {
     const mesh = visible.get(bay);
+    if (bay.rollover) {
+      // Impacts move the parking collider by its center. The tilted
+      // model's origin is off-center, so rotate its offset with the bay.
+      const { height, pitch, roll, side, along } = bay.tilt;
+      const s = Math.sin(bay.rotation), c = Math.cos(bay.rotation);
+      mesh.position.set(bay.x + c*side + s*along, height, bay.z + c*along - s*side);
+      mesh.rotation.set(pitch, bay.rotation, roll, 'YXZ');
+      return;
+    }
     mesh.position.set(bay.x, bay.floating?.height ?? (bay.submerged ? -2.6 : .08), bay.z);
-    if (!bay.floating && !bay.submerged) supportVanAtEdge(mesh, bay.rotation, bay.pink, waterAt);
+    if (!bay.floating && !bay.submerged) {
+      supportVanAtEdge(mesh, bay.rotation, bay.pink, waterAt);
+      if (bay.lean) mesh.rotation.z += bay.lean;
+    }
     else mesh.rotation.set(bay.floating?.pitch ?? 0, bay.rotation, bay.floating?.roll ?? 0, 'YXZ');
   }
   const impacts = createVanImpacts(bays, sync);
@@ -54,8 +68,14 @@ export function createFleet(group, plan) {
   function followSupervan(pose) {
     if (!supervan) return;
     impacts.stop(supervan);
-    supervan.x = pose.x;
-    supervan.z = pose.z;
+    const { rollover, height, pitch, roll } = sharedRollPose(pose);
+    const offset = rollover?.sideCenter ?? 0;
+    supervan.rollover = rollover;
+    supervan.lean = pose.lean ?? 0;
+    supervan.tilt = rollover ? { height, pitch, roll, side: -offset, along: 0 } : null;
+    supervan.halfX = rollover?.halfWidth ?? 2.3;
+    supervan.x = pose.x + offset*Math.cos(pose.heading);
+    supervan.z = pose.z - offset*Math.sin(pose.heading);
     supervan.rotation = pose.heading;
     supervan.submerged = pose.sinking;
     if (visible.has(supervan)) sync(supervan);
@@ -90,6 +110,7 @@ export function createFleet(group, plan) {
   }
   function atDoor(position, radius) {
     for (const bay of visible.keys()) {
+      if (bay.rollover) continue;
       const cos = Math.cos(bay.rotation), sin = Math.sin(bay.rotation);
       const door = vanDoorZ(bay.pink);
       if (Math.hypot(position.x - bay.x - 2.72*cos - door*sin,
@@ -98,7 +119,7 @@ export function createFleet(group, plan) {
   }
   function atRear(position) {
     for (const bay of visible.keys()) {
-      if (!bay.floating && atRearHatch(position, bay)) return bay;
+      if (!bay.rollover && !bay.floating && atRearHatch(position, bay)) return bay;
     }
   }
   function board(bay) {
@@ -108,9 +129,10 @@ export function createFleet(group, plan) {
   function swap(bay, van) {
     [bay.floating, van.floating] = [van.floating, bay.floating ?? null];
     [bay.cabinIndex, van.cabinIndex] = [van.cabinIndex ?? 0, bay.cabinIndex];
-    const { x, z, rotation, pink } = bay;
+    const { x, z, rotation, pink, rollover } = bay;
+    const mesh = visible.get(bay);
     impacts.stop(bay);
-    group.remove(visible.get(bay));
+    group.remove(mesh);
     visible.delete(bay);
     bay.x = van.root.position.x;
     bay.z = van.root.position.z;
@@ -119,10 +141,29 @@ export function createFleet(group, plan) {
     bay.submerged = false;
     if (!bay.pink) supervan = bay;
     else if (!pink) supervan = null;
+    bay.halfX = 2.3;
     bay.halfZ = vanHalfLength(bay.pink);
+    bay.rollover = van.rollover ?? null;
+    bay.tilt = null;
+    bay.lean = 0;
+    if (bay.rollover) {
+      const box = overturnedBox(van);
+      const dx = bay.x - box.x, dz = bay.z - box.z;
+      const s = Math.sin(bay.rotation), c = Math.cos(bay.rotation);
+      bay.tilt = {
+        side: dx*c - dz*s, along: dx*s + dz*c, height: van.root.position.y,
+        pitch: van.root.rotation.x, roll: van.root.rotation.z,
+      };
+      Object.assign(bay, box);
+    }
     bay.id = bay.pink ? 'freesmart-van' : 'freesmart-supervan';
     van.root.position.set(x,van.floating?.height ?? .08,z);
-    if (!van.floating) supportVanAtEdge(van.root, rotation, pink, waterAt);
+    van.rollover = rollover ?? null;
+    if (rollover) {
+      van.root.position.copy(mesh.position);
+      van.root.rotation.copy(mesh.rotation);
+      van.root.userData.edge = null;
+    } else if (!van.floating) supportVanAtEdge(van.root, rotation, pink, waterAt);
     else van.root.rotation.set(van.floating.pitch, rotation, van.floating.roll, 'YXZ');
     van.heading = rotation;
     van.pink = pink;

@@ -1,12 +1,27 @@
-import { FORWARD_LIMIT } from './supervan.js';
+import { FORWARD_LIMIT, vanRearAxle, vanWheelBase } from './supervan.js';
+import { cornerBody, sideSupport, SIDE_REST } from './van-corner.js';
 
 // Only the Supervan (cabin 0) is shared. Pink vans still simulate locally.
 export const SHARED_CABIN = 'van-0';
 
-export function drivingState(van, parked = false) {
+export function drivingState(van, parked = false, upright = false) {
   if (van.pink || !(van.occupied || van.sinking || parked)) return;
   const { x, z } = van.root.position;
   const state = { x, z, heading: van.heading, speed: van.speed, steering: van.steeringVisual, sinking: !!van.sinking, parked };
+  if (upright) {
+    if (!parked || van.occupied || van.sinking || van.rollover) return;
+    state.upright = true;
+  }
+  // The corner solver owns the rigid chassis. The visible cabin has its
+  // own suspension lean, which fades to zero as the wheels lift.
+  if (!van.sinking) {
+    const body = van.rollover;
+    if (body?.side && Number.isFinite(body.angle) && (!parked || body.settled && body.overturned)) {
+      state.roll = body.angle;
+    }
+    const lean = van.visualRoot?.rotation?.z ?? van.bodyRoll;
+    if (!parked && Number.isFinite(lean) && Math.abs(lean) > .0001) state.lean = lean;
+  }
   // Include the coast back to ordinary speed after the driver lets go.
   if (!parked && !van.sinking && van.speed > FORWARD_LIMIT) state.turbo = true;
   return state;
@@ -14,7 +29,36 @@ export function drivingState(van, parked = false) {
 
 export function vanPose(van) {
   const { x, z } = van.root?.position ?? van;
-  return { x, z, heading: van.heading ?? van.rotation };
+  const pose = { x, z, heading: van.heading ?? van.rotation };
+  if (!van.root && van.tilt) {
+    // A tilted bay is indexed by its collision center. The cabin and
+    // the network refer to the mesh origin between the wheels instead.
+    const { side = 0, along = 0 } = van.tilt;
+    const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
+    pose.x += c*side + s*along;
+    pose.z += c*along - s*side;
+  }
+  const roll = (van.root?.rotation?.z ?? van.tilt?.roll ?? van.roll ?? 0) +
+    (van.visualRoot?.rotation?.z ?? van.lean ?? 0);
+  if (Number.isFinite(roll) && roll) pose.roll = roll;
+  return pose;
+}
+
+// Reconstruct the contact pose locally instead of accepting arbitrary
+// heights or hitboxes over the network. A driver still in the seat owns
+// the simulation, even when the van has already stopped on its side.
+export function sharedRollPose(sample) {
+  if (!sample.roll || !Number.isFinite(sample.roll) || sample.sinking) {
+    return { rollover: null, height: sample.sinking ? -2.6 : .08, pitch: 0, roll: 0 };
+  }
+  const angle = Math.max(-SIDE_REST, Math.min(SIDE_REST, sample.roll));
+  const rollover = cornerBody(angle, sample.driverId === null || sample.parked === true);
+  const base = vanWheelBase(false);
+  const steer = Number.isFinite(sample.steering) ? sample.steering : 0;
+  // Same outer front tire and Ackermann angle as the driving rig.
+  const outer = Math.abs(steer) < .0001 ? 0 : Math.atan(base / (base / Math.tan(steer) + 1.55*rollover.side));
+  const pose = sideSupport(rollover, outer, base, vanRearAxle(false));
+  return { rollover, height: pose.height, pitch: pose.pitch, roll: pose.angle };
 }
 
 // The relay sends a transform around ten times a second. Blend between
@@ -46,6 +90,8 @@ export function createRideTracker() {
       z: from.z + (to.z - from.z) * t,
       heading: from.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * t,
       steering: (from.steering ?? 0) * (1 - t) + (to.steering ?? 0) * t,
+      roll: (from.roll ?? 0) * (1 - t) + (to.roll ?? 0) * t,
+      lean: (from.lean ?? 0) * (1 - t) + (to.lean ?? 0) * t,
     };
   }
 
@@ -86,7 +132,8 @@ export function passengerExit(hatch, van, clear) {
 export function boardingSpot(hatch, peers, place) {
   const aboard = [...peers.values()].filter(p => p.placeId === place && p.insideHouseId === SHARED_CABIN);
   let best = hatch, clearance = 0;
-  for (let step = 0; step < 8; step++) {
+  // Nine standing positions span the clear aisle from the hatch to the front row.
+  for (let step = 0; step < 9; step++) {
     const z = hatch.z - step * 1.65;
     const gap = Math.min(...aboard.map(({ targetPosition: p }) => Math.hypot(p.x - hatch.x, p.z - z)));
     if (gap >= 1.6) return { x: hatch.x, z };

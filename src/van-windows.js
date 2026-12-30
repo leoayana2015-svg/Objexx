@@ -77,10 +77,14 @@ export function createLiveGlass() {
     // The cabin faces -Z, the model +Z. Scale walking parallax to keep the
     // eye inside the smaller exterior even at the very back of the cabin.
     street.quaternion.setFromAxisAngle(up, van.heading + Math.PI);
-    street.position.copy(passenger.position).multiplyScalar(.4).applyQuaternion(street.quaternion);
+    // Cabin +Z runs towards the rear, so a chassis roll has the opposite
+    // sign in the passenger's frame. Keep the outside eye above the road.
+    if (van.roll) street.rotateZ(-van.roll);
+    street.position.set(.34 * passenger.position.x, .7 * (passenger.position.y - SUPERVAN_EYE_HEIGHT),
+      .4 * passenger.position.z).applyQuaternion(street.quaternion);
     street.position.x += van.x;
     street.position.z += van.z;
-    street.position.y = 2.25 + .7 * (passenger.position.y - SUPERVAN_EYE_HEIGHT);
+    street.position.y = Math.max(.32, 2.25 + street.position.y);
     street.quaternion.multiply(passenger.quaternion);
     street.aspect = passenger.aspect;
     street.fov = passenger.fov;

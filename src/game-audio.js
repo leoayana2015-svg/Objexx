@@ -22,6 +22,7 @@ export function createGameAudio(base, toggle) {
       refresh();
       const sounds = ['motor', 'brakes', 'horn', 'dive', 'swim', 'splash'];
       if (import.meta.env.OBJEXX_TREE_SOUND) sounds.push('bonk');
+      if (import.meta.env.OBJEXX_LANDING_SOUND) sounds.push('landing');
       if (import.meta.env.OBJEXX_ZAP_SOUND) sounds.push('zap');
       for (const name of sounds) {
         fetch(base + name + '.mp3').then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes))

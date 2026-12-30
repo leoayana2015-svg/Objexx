@@ -17,7 +17,7 @@ const defaultLimits = Object.freeze({
   loginWindowMs: 15 * 60 * 1000,
   sessionTtlMs: 8 * 60 * 60 * 1000,
   maxSessions: 64,
-  maxPlayers: 8,
+  maxPlayers: 10,
   maxSocketsPerSession: 2,
   maxUpgradesPerIp: 5,
   upgradeWindowMs: 60 * 1000,

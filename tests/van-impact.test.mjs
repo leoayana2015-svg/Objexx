@@ -129,3 +129,13 @@ test('the parked mesh, collider and door follow a hit and swap without inheritin
   assert.equal(van.root.position.z, mesh.position.z);
   assert.equal(van.heading, mesh.rotation.y);
 });
+
+test('a local collision cannot displace the overturned shared Supervan', () => {
+  const wreck = { ...parked(8, false), rollover: { side: 1, settled: true, overturned: true } };
+  const solver = createVanImpacts([wreck], () => {});
+  assert.equal(solver.impact({}, wreck, {}), false);
+  const copy = structuredClone(wreck);
+  const { bay } = simulate({ bays: [parked(), wreck], speed: 30, pink: true });
+  assert.ok(bay.z > 0 && bay.z + bay.halfZ <= wreck.z - wreck.halfZ);
+  assert.deepEqual(wreck, copy);
+});

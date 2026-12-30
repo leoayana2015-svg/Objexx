@@ -28,7 +28,8 @@ export function createTireMarks() {
   }
 
   return function update(dt, van) {
-    const sliding = van.occupied && !van.sinking && van.speed > 7 && Math.abs(van.slip) > .09;
+    const sliding = van.occupied && !van.sinking && !van.rollover?.overturned &&
+      van.speed > 7 && Math.abs(van.slip) > .09;
     if (!mesh.parent && !sliding) return;
     if (mesh.parent !== van.root.parent) {
       if (mesh.parent) mesh.removeFromParent();

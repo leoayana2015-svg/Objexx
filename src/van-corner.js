@@ -1,4 +1,6 @@
-// Front view of the short van. Roll around the outside tire until either
+import { FORWARD_LIMIT, vanWheelBase } from './supervan.js';
+
+// The vans share a front profile. Roll around the outside tire until either
 // the inside wheels or the mirror meets the road. Dimensions come from
 // the wheel, roof and mirror bounds of the existing mesh.
 const halfTrack = 1.805;
@@ -6,17 +8,40 @@ const center = 1.7;
 const inertia = 2.1 + center ** 2 + halfTrack ** 2;
 const gravity = 23;
 const balance = Math.atan2(halfTrack, center);
-const sideRest = Math.atan2(2.253, 2.261 - halfTrack);
+export const SIDE_REST = Math.atan2(2.253, 2.261 - halfTrack);
+
+// The Supervan's suspension has a little extra travel during a boosted
+// slide. Let it unwind with the drift or as the excess speed bleeds away.
+export function cornerRollLimit(van) {
+  if (van.pink) return .115;
+  const boost = Math.min(1, Math.max(0, (van.speed - FORWARD_LIMIT) / 9));
+  const drift = Math.min(1, Math.abs(van.slip ?? 0) / .38);
+  return .045 + .075 * boost * drift;
+}
+
+function cornerLoad(van, rolling) {
+  const { speed, wheelBase, steeringVisual, handbrake, slip = 0 } = van;
+  const demand = speed * speed * Math.tan(steeringVisual) / wheelBase;
+  const lateral = Math.max(-43, Math.min(43, demand));
+  if (van.pink) {
+    const grip = handbrake || Math.abs(slip) > .08 ? 0 : Math.min(1, (Math.max(0, speed) / 35) ** 2);
+    return lateral * grip;
+  }
+
+  // Only an extreme drift can trip the Supervan over its outside tires.
+  // At full boost and full lock the rear tires reach ~24 units/s sideways
+  // after almost half a second. Ordinary slides never load them that hard.
+  // Once lifted, unwind the load continuously as the driver straightens.
+  if (!handbrake || speed <= 0 || lateral * slip <= 0) return 0;
+  const load = speed * Math.abs(Math.sin(slip)) / 23.75;
+  if (!rolling && (speed <= FORWARD_LIMIT || load < 1)) return 0;
+  return lateral * Math.min(1, load * load);
+}
 
 export function stepCornerRoll(previous, van, dt) {
-  if (!van.pink || van.floating || van.sinking) return null;
+  if (van.floating || van.sinking) return null;
   if (previous?.settled) return previous;
-  const { speed, wheelBase, steeringVisual, handbrake, slip } = van;
-  // The ordinary handling model limits yaw at high speed. Use the actual
-  // rack angle and reduce load transfer for sliding tires and slow turns.
-  const demand = speed * speed * Math.tan(steeringVisual) / wheelBase;
-  const grip = handbrake || Math.abs(slip) > .08 ? 0 : Math.min(1, (Math.max(0, speed) / 35) ** 2);
-  const lateral = Math.max(-43, Math.min(43, demand)) * grip;
+  const lateral = cornerLoad(van, !!previous);
   if (!previous && Math.abs(lateral) * center <= gravity * halfTrack) return null;
   const body = previous ?? { side: Math.sign(lateral), angle: 0, angularSpeed: 0 };
   const { side } = body;
@@ -37,8 +62,8 @@ export function stepCornerRoll(previous, van, dt) {
       body.angularSpeed = tilt = 0;
       break;
     }
-    if (tilt >= sideRest) {
-      tilt = sideRest;
+    if (tilt >= SIDE_REST) {
+      tilt = SIDE_REST;
       body.angularSpeed *= -.19;
       if (Math.abs(body.angularSpeed) < .09) {
         body.angularSpeed = 0;
@@ -46,6 +71,19 @@ export function stepCornerRoll(previous, van, dt) {
       }
     }
   }
+  body.settled = tilt === 0 || (tilt === SIDE_REST && !body.angularSpeed && !van.speed);
+  return updateProfile(body, tilt);
+}
+
+// A passenger receives the driver's signed angle instead of simulating
+// the same tire forces again. Keep both collision profiles identical.
+export function cornerBody(angle, settled = false) {
+  return updateProfile({ side: Math.sign(angle), angularSpeed: 0, frontImpact: 0, rearImpact: 0, settled },
+    Math.abs(angle));
+}
+
+function updateProfile(body, tilt) {
+  const { side } = body;
   body.angle = side * tilt;
   body.offset = -side * halfTrack * (1 - Math.cos(tilt));
   body.sideCenter = -center * Math.sin(body.angle);
@@ -54,7 +92,6 @@ export function stepCornerRoll(previous, van, dt) {
   body.halfWidth = Math.max(halfTrack*c + center*s, 2.3*c + .78*s, 1.3*c + 2.01*s);
   body.overturned = tilt >= balance;
   body.frontGrounded = !body.overturned;
-  body.settled = tilt === 0 || (tilt === sideRest && !body.angularSpeed && !speed);
   return body;
 }
 
@@ -64,6 +101,9 @@ export function stepCornerRoll(previous, van, dt) {
 export function sideSupport(body, steer, wheelBase, rearZ) {
   const turn = steer * body.side;
   const sin = Math.sin(turn), cos = Math.cos(turn);
+  // The long van moves the two axles, bumpers and mirrors out together.
+  const extension = (wheelBase - vanWheelBase(true)) / 2;
+  const bumperZ = 2.99 + extension, mirrorZ = 1.324 + extension;
   let bank = Math.abs(body.angle), slope = 0, depth;
   // Model the tread as a cylinder with a .07 rounded shoulder. Steering
   // changes both the front contact and which rear point touches the road.
@@ -75,9 +115,9 @@ export function sideSupport(body, steer, wheelBase, rearZ) {
     const rear = halfTrack * s;
     const bumper = 1.86*s - .65*c;
     slope = Math.max(0, Math.min((front - rear) / wheelBase,
-      (front - bumper) / (wheelBase + rearZ + 2.99)));
-    depth = Math.max(rear - rearZ * slope, bumper + 2.99 * slope);
-    const mirrorLift = depth - rear + 1.324 * slope;
+      (front - bumper) / (wheelBase + rearZ + bumperZ)));
+    depth = Math.max(rear - rearZ * slope, bumper + bumperZ * slope);
+    const mirrorLift = depth - rear + mirrorZ * slope;
     bank = Math.abs(body.angle) + mirrorLift / Math.hypot(2.253, 2.261 - halfTrack);
   }
   const pitch = -Math.atan(slope);

@@ -13,7 +13,11 @@ function findSeat(plazas, position, distance, peers) {
   for (const site of plazas) {
     if (Math.abs(position.x - site.x) > 18 || Math.abs(position.z - site.z) > 18) continue;
     for (const seat of site.seats) {
-      const gap = Math.hypot(position.x - seat.x, position.z - seat.z);
+      // A double bench can be boarded from the aisle. Remote poses still
+      // match the exact cushion coordinates, even when both spots are taken.
+      const dx = Math.abs(position.x - seat.x);
+      const reach = peers && seat.accessX != null ? Math.min(dx, Math.abs(position.x - seat.accessX)) : dx;
+      const gap = Math.hypot(reach, position.z - seat.z);
       if (gap >= distance) continue;
       if (peers && [...peers.values()].some(p => p.root.visible &&
           Math.hypot(p.targetPosition.x - seat.x, p.targetPosition.z - seat.z) < .2)) continue;

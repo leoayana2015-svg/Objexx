@@ -1,3 +1,4 @@
+import { createBushField } from './yoyle-bushes.js';
 import { createTreeField, releaseInstances } from './loose-trees.js';
 import * as THREE from 'three';
 import { createTelephoneWires } from './yoyle-wires.js';
@@ -38,7 +39,7 @@ export function createYoyleCity(group, data, images) {
   colliders.push({ ...plan.fountain, halfX: 5.6, halfZ: 5.6, height: 1, rotation: 0 });
   // Keep a local collision list independent of render detail. The van and the
   // camera can reach neighbouring blocks even when standing outside a city lot.
-  for (const [key, tile] of plan.tiles) {
+  for (const tile of plan.tiles.values()) {
     tile.solids = tile.buildings.filter(b => b !== plan.bakery).map(({ x, z, w, d, height }) => ({
       x,
       z,
@@ -49,17 +50,6 @@ export function createYoyleCity(group, data, images) {
     }));
     tile.solids.push(...tile.flags, ...tile.posts);
     if (tile.plaza) tile.solids.push(...tile.plaza.objects);
-    // The tower plaza omits its street props. Elsewhere a bush stays solid
-    // even as berry detail changes. A square footprint covers every rotation.
-    if (key !== 0) {
-      const radius = bushSize.width / 2;
-      for (const prop of tile.props) {
-        const { type, roof, x, z } = prop;
-        if (isYoyleBush(type, roof)) {
-          tile.solids.push({ bush: prop, x, z, halfX: radius, halfZ: radius, height: bushSize.height, rotation: 0 });
-        }
-      }
-    }
     // Only the inner 80% of the pool is water. Keep its tile border walkable.
     for (const pool of tile.pools) {
       const { x, z, w, d } = pool;
@@ -182,45 +172,20 @@ export function createYoyleCity(group, data, images) {
     trackedSlots = null;
   }
 
-  // Save instance slots instead of mesh references. The batch can grow
-  // while a district is rebuilt, but existing slots keep their indices.
-  function flattenBush(prop) {
-    const batch = batches.get(globe.id + '/' + mat.id);
-    const m = new THREE.Matrix4();
-    const scale = new THREE.Vector3(1.28, .08, 1.28);
-    for (let i = prop.first; i < prop.last; i++) {
-      batch.getMatrixAt(i, m);
-      m.scale(scale);
-      m.elements[13] = i === prop.first ? .088 : .17;
-      batch.setMatrixAt(i, m);
-    }
-    prop.flat = true;
-    batch.instanceMatrix.needsUpdate = true;
-  }
+  const bushes = createBushField(nearby,
+    (...args) => instance(globe, mat, ...args),
+    () => batches.get(globe.id + '/' + mat.id));
 
-  function bush(prop, berry = false) {
-    const { x, z } = prop;
-    const key = globe.id + '/' + mat.id;
-    prop.first = batches.get(key)?.count ?? 0;
+  function bush(prop, r) {
+    // Preserve the random draws used by the surrounding trees. Distant
+    // damaged shrubs keep their silhouette without drawing every berry.
+    const angle = random();
+    if (r < 5 || prop.pressed) {
+      bushes.plant(prop, r <= 2, r < 5 ? random : null);
+      return;
+    }
     const { width, height, depth } = bushSize;
-    instance(globe, mat, x, 0.7, z, width, height, depth, 0x387346, random() * 4);
-    if (berry)
-      for (let n = 0; n < 7; n++) {
-        const a = n * 2.4;
-        instance(
-          globe,
-          mat,
-          x + Math.cos(a) * 0.95,
-          0.92 + random() * 0.5,
-          z + Math.sin(a) * 0.95,
-          0.48,
-          0.55,
-          0.48,
-          0x8122af,
-        );
-      }
-    prop.last = batches.get(key).count;
-    if (prop.flat) flattenBush(prop);
+    instance(globe, mat, prop.x, .7, prop.z, width, height, depth, 0x387346, angle * 4);
   }
 
   function flagpole({ x, z, angle, height: h, length, sway, halfX }) {
@@ -349,6 +314,7 @@ export function createYoyleCity(group, data, images) {
     localZ = j * BLOCK;
     for (const mesh of batches.values()) mesh.count = 0;
     signals.clearSlots();
+    bushes.reset();
     buildings.length = 0;
     seed = 23589;
     scenery();
@@ -380,7 +346,7 @@ export function createYoyleCity(group, data, images) {
         for (const prop of tile.props) {
           const { x, z, type, height, roof, color } = prop;
           if (type !== 4) continue;
-          if (isYoyleBush(type, roof)) bush(prop, r < 5);
+          if (isYoyleBush(type, roof)) bush(prop, r);
           else
             tree(
               x,
@@ -427,7 +393,7 @@ export function createYoyleCity(group, data, images) {
     bakeryCameraBox: { x: plan.bakery.x, z: plan.bakery.z, height: plan.bakery.height,
       halfX: plan.bakery.w / 2, halfZ: plan.bakery.d / 2 },
     fleet,
-    flattenBush,
+    flattenBush: bushes.flattenBush,
     trees,
     signals,
     updateShadows,

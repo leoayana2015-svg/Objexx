@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSupervanRelay } from '../server/supervan-relay.mjs';
+import { SIDE_REST } from '../src/van-corner.js';
 
 const driver = { id: 'd', placeId: 'yoyle', x: 10, y: .5, z: 10 };
 const van = { x: 9, z: 9, heading: 0, speed: 5, sinking: false };
@@ -140,4 +141,70 @@ test('turbo permits only bounded high-speed Supervan travel and preserves ordina
   assert.equal(latest('yoyle').x, 175);
   send(175, -900, true, 4000);
   assert.equal(latest('yoyle').speed, -10);
+});
+
+test('the relay bounds the two roll angles and only keeps a fully tipped pose on parking', () => {
+  const { rides, latest } = setup();
+  const read = () => latest('yoyle');
+  rides.update(driver, { ...van, roll: '1', lean: Infinity });
+  assert.deepEqual(read(), { ...van, placeId: 'yoyle', driverId: driver.id });
+  rides.update(driver, { ...van, roll: -200, lean: 200 });
+  assert.equal(read().roll, -SIDE_REST);
+  assert.equal(read().lean, .12);
+  rides.update(driver, { ...van, roll: .35, lean: -.08 }, 1000);
+  assert.equal(read().roll, .35);
+  assert.equal(read().lean, -.08);
+  rides.expire(11000);
+  assert.deepEqual(read(), { ...van, placeId: 'yoyle', driverId: null, speed: 0 });
+  rides.update(driver);
+  rides.update(driver, { ...van, roll: -1.22, lean: -.08 });
+  rides.leave(driver.id);
+  assert.deepEqual(read(), { ...van, placeId: 'yoyle', driverId: null, speed: 0, roll: -SIDE_REST });
+});
+
+test('a nearby helper can right the parked van once without claiming it or moving it across the map', () => {
+  const { rides, latest, players, guest } = setup();
+  const read = () => latest('yoyle');
+  const helper = { ...driver, id: guest.id, y: 0 };
+  const tipped = { ...van, speed: 0, roll: SIDE_REST };
+  const push = { ...van, x: 9.04, speed: 0, parked: true, upright: true };
+  rides.update(helper, push);
+  assert.equal(read(), undefined);
+  rides.update(driver, tipped);
+  rides.update(helper, push);
+  rides.update(driver, push);
+  assert.equal(read().driverId, driver.id);
+  assert.equal(read().roll, SIDE_REST);
+  rides.update(driver, { ...tipped, parked: true });
+  const parked = { ...tipped, placeId: 'yoyle', driverId: null };
+  assert.deepEqual(read(), parked);
+  for (const change of [{ x: 30 }, { y: 2 }, { y: NaN }, { insideHouseId: 'van-0' }, { placeId: 'city' }]) {
+    rides.update({ ...helper, ...change }, push);
+    assert.deepEqual(read(), parked);
+  }
+  for (const change of [{ x: 12 }, { z: Infinity }, { heading: 1 }, { sinking: true }, { speed: 8 },
+    { parked: false }, { upright: false }, { roll: .2 }, { lean: .1 }]) {
+    rides.update(helper, { ...push, ...change });
+    assert.deepEqual(read(), parked);
+  }
+  rides.update(helper, van);
+  assert.deepEqual(read(), parked);
+  rides.update(helper, push);
+  const recovered = { ...van, x: push.x, speed: 0, driverId: null, placeId: 'yoyle' };
+  assert.deepEqual(read(), recovered);
+  for (const client of players.values()) assert.deepEqual(client.socket.at(-1), recovered);
+  rides.update(helper, { ...push, x: 10 });
+  assert.deepEqual(read(), recovered);
+  rides.update(driver, van);
+  assert.equal(read().driverId, driver.id);
+});
+
+test('pool ejection and recovery cannot carry a corner roll to dry land', () => {
+  const { rides, latest } = setup();
+  rides.update(driver, van);
+  rides.update(driver, { ...van, sinking: true, roll: 1, lean: .07 });
+  assert.equal(latest('yoyle').roll, undefined);
+  assert.equal(latest('yoyle').lean, undefined);
+  rides.update(driver, { ...van, parked: true, roll: SIDE_REST });
+  assert.deepEqual(latest('yoyle'), { ...van, speed: 0, driverId: null, placeId: 'yoyle' });
 });

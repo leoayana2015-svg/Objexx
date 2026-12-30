@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group } from 'three';
-import { boardingSpot, createRideTracker, drivingState, passengerExit, SHARED_CABIN, vanPose } from '../src/supervan-ride.js';
+import { boardingSpot, createRideTracker, drivingState, passengerExit, SHARED_CABIN, sharedRollPose, vanPose } from '../src/supervan-ride.js';
+import { cornerBody, sideSupport, SIDE_REST } from '../src/van-corner.js';
+import { vanRearAxle, vanWheelBase } from '../src/supervan.js';
+import { cabinEntrance, cabinSize } from '../src/van-doors.js';
 import { createFleet } from '../src/yoyle-vans.js';
 
 const pose = { placeId: 'city', x: 8, z: 2, heading: 0, driverId: 'guest', speed: 25, steering: 0, sinking: false };
@@ -50,19 +53,73 @@ test('send the shared vehicle only while driving, sinking or making a final park
   assert.equal(drivingState(van, true), undefined);
 });
 
-test('boarding keeps the aisle clear for eight guests and ignores passengers elsewhere', () => {
-  const hatch = { x: 0, z: 6.95 };
+test('nine passengers have distinct aisle positions and ignore passengers elsewhere', () => {
+  const hatch = cabinEntrance({ pink: false, cabinIndex: 0 }, { x: 0, z: 0 }).target;
   const peers = [
     { placeId: 'city', insideHouseId: SHARED_CABIN, targetPosition: hatch },
     { placeId: 'yoyle', insideHouseId: 'van-1', targetPosition: hatch },
   ];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 9; i++) {
     const targetPosition = boardingSpot(hatch, peers, 'yoyle');
     assert.equal(targetPosition.x, 0);
     assert.equal(targetPosition.z, hatch.z - i * 1.65);
+    assert.ok(targetPosition.z > -cabinSize(false).d + 1.36 + .55, 'clear of the dashboard');
     peers.push({ placeId: 'yoyle', insideHouseId: SHARED_CABIN, targetPosition });
   }
   assert.ok(Number.isFinite(boardingSpot(hatch, peers, 'yoyle').z));
+});
+
+test('the rigid roll and sprung cabin lean interpolate independently and fade back to level', () => {
+  const van = { root: new Group(), visualRoot: new Group(), occupied: true, heading: 1, speed: 32,
+    rollover: cornerBody(-.4), steeringVisual: -.23 };
+  van.root.rotation.z = -.41;
+  van.visualRoot.rotation.z = -.08;
+  const moving = drivingState(van);
+  assert.equal(moving.roll, -.4);
+  assert.equal(moving.lean, -.08);
+  assert.equal(vanPose(van).roll, -.41 - .08);
+  assert.equal(vanPose({ rotation: 1, tilt: { roll: -.41 }, lean: -.08 }).roll, vanPose(van).roll);
+  assert.equal(drivingState({ ...van, pink: true }), undefined);
+  const rides = createRideTracker();
+  rides.receive(pose, 'passenger', 0);
+  rides.receive({ ...pose, ...moving }, 'passenger', 100);
+  const bank = rides.step('city', 150);
+  assert.equal(bank.roll, -.2);
+  assert.equal(bank.lean, -.04);
+  rides.receive(pose, 'passenger', 200);
+  assert.equal(rides.step('city', 250).roll, -.2);
+  assert.equal(rides.step('city', 250).lean, -.04);
+  assert.equal(sharedRollPose(rides.step('city', 300)).rollover, null);
+});
+
+test('a passenger gets the long wheelbase support pose and only a parked wreck can be pushed', () => {
+  for (const side of [-1, 1]) {
+    const angle = side * SIDE_REST;
+    const van = { root: new Group(), occupied: true, heading: .2, speed: 0, steeringVisual: side * .5,
+      rollover: cornerBody(angle, true) };
+    const moving = drivingState(van);
+    const received = sharedRollPose({ ...moving, driverId: 'd' });
+    const base = vanWheelBase(false);
+    const steer = Math.atan(base / (base / Math.tan(van.steeringVisual) + 1.55 * side));
+    const expected = sideSupport(van.rollover, steer, base, vanRearAxle(false));
+    assert.equal(received.height, expected.height);
+    assert.equal(received.roll, expected.angle);
+    assert.equal(received.pitch, expected.pitch);
+    assert.equal(received.rollover.settled, false);
+    van.occupied = false;
+    assert.equal(drivingState(van), undefined);
+    const parked = drivingState(van, true);
+    assert.equal(parked.roll, angle);
+    assert.deepEqual(sharedRollPose({ driverId: null, roll: parked.roll }).rollover, van.rollover);
+    assert.equal(drivingState(van, true, true), undefined);
+    van.rollover = null;
+    const upright = drivingState(van, true, true);
+    assert.equal(upright.upright, true);
+    assert.equal(upright.parked, true);
+    assert.equal(upright.roll, undefined);
+    assert.equal(sharedRollPose(upright).height, .08);
+    assert.equal(sharedRollPose({ ...parked, sinking: true }).height, -2.6);
+  }
 });
 
 test('the hatch follows a turn, tries side exits and stays shut if no space is safe', () => {
@@ -98,6 +155,18 @@ test('swapping into a pink van preserves shared cabin identity and refreshes the
   assert.ok(fleet.refresh(0, paint));
   fleet.update(0, 0, paint, []);
   assert.deepEqual(fleet.meshFor(bay).position.toArray(), [8, .08, 2]);
+  const tipped = { ...pose, driverId: null, speed: 0, roll: -SIDE_REST, heading: .88 };
+  fleet.followSupervan(tipped);
+  const mesh = fleet.meshFor(bay), cabin = vanPose(bay);
+  assert.ok(bay.rollover?.settled && bay.rollover.overturned);
+  assert.ok(Math.hypot(bay.x - tipped.x, bay.z - tipped.z) > 1);
+  assert.ok(Math.hypot(cabin.x - tipped.x, cabin.z - tipped.z) < 1e-8);
+  assert.equal(cabin.roll, mesh.rotation.z);
+  assert.equal(mesh.position.y, sharedRollPose(tipped).height);
+  fleet.followSupervan({ ...pose, driverId: null, speed: 0 });
+  assert.equal(bay.rollover, null);
+  assert.equal(vanPose(bay).roll, undefined);
+  assert.equal(mesh.rotation.z, 0);
   fleet.swap(bay, van);
   assert.equal(fleet.supervan, null);
   assert.equal(van.cabinIndex, 0);

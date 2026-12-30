@@ -66,3 +66,16 @@ test('walking shifts the outside view within the vehicle and a failed pass resto
   assert.equal(renderer.target, previous);
   assert.equal(renderer.shadowMap.enabled, false);
 });
+
+test('the street tilts with the rolling chassis while the passenger camera stays local', () => {
+  const { glass, passenger, renderer } = view();
+  const original = passenger.quaternion.clone();
+  for (const roll of [-1.37, .1, 1.37]) {
+    passenger.position.x = 4;
+    glass.render(renderer, null, passenger, { x: 3, z: 5, heading: 0, roll });
+    const up = new Vector3(0,1,0).applyQuaternion(renderer.camera.quaternion);
+    close(up, [-Math.sin(roll), Math.cos(roll), 0]);
+    assert.ok(renderer.camera.position.y > .3);
+    assert.ok(passenger.quaternion.equals(original));
+  }
+});

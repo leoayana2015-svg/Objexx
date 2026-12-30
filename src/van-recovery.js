@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { art } from './yoyle-surfaces.js';
 
 // In the Supervan, local +Z runs along the right wall toward the rear.
-const panelZ = 2.06;
+const panelZ = 6.60;
 const crankZ = panelZ + .38;
 const slotZ = panelZ - 1.43;
 const tau = Math.PI * 2;
 const ease = THREE.MathUtils.smoothstep;
 
 export function atRecoveryPanel({ x, z }) {
-  return x > .25 && z > .43 && z < 3.31;
+  return x > .5 && z > panelZ - 1.6 && z < panelZ + .85;
 }
 
 // The wall lettering, speaker, keys and slot share one surface. Use
@@ -154,7 +154,7 @@ export function installRecoveryCenter({ room, box, block, panel, w }) {
     } else reset();
   }
   function frame(camera) {
-    camera.position.set(-1.73, 2.66, .94);
+    camera.position.set(face - 6.08, 2.66, panelZ - 1.12);
     camera.lookAt(face, 2.18, panelZ);
     actor.pivot.visible = true;
   }

@@ -21,16 +21,17 @@ Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
 Choose **Games** for either city. To switch characters, choose **Menu → Go Home**, pick another character and rejoin the same map. Each map remembers your spot while the page stays open. If you left a vehicle, you return on foot near where you left it. Objexx City has 36 blocks around the original shops. At a van’s driver door, press **F** on the keyboard or **X** on a controller to get in. Press again to get out. In Yoyle City you can also drive the pink FreeSmart Vans parked beside streets. Friends in the same city share one Supervan. The pink vans are local to your game.
 
-**Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. Walk around or use **F** / **X** near one of the five chairs to sit. Move, jump or press the same button to stand. The view through the windows follows the trip.
+**Ride with friends** in either city. Walk up to the rear doors of a stopped Supervan and press **F** / **X**. Once you board, the driver sees the passenger count. The Supervan seats ten including the driver. Use **F** / **X** by the front passenger seat or a bench. Each double bench fills from the window towards the aisle. Move, jump or press the same button to stand. The view through the windows follows the trip.
 
 Wait for a stop, then use **F** / **X** at **EXIT** to step out beside the van. If the doors are blocked, the driver can pull forward. If the driver disconnects, the van parks. In either van, walk up the aisle to the steering wheel and use **F** / **X** to drive if the seat is vacant.
 
-**Leg-powered Recovery Center** — Step toward the Supervan’s right wall beside the colored switches. Press **F** / **X** to run a recovery for your character. Press again to cancel. You can repeat it while riding.
+**Leg-powered Recovery Center** — Step toward the Supervan’s right wall near the back doors. Press **F** / **X** to run a recovery for your character. Press again to cancel. You can repeat it while riding.
 
 In either city, hold **W** / **RT** to accelerate, release to coast and use **S** / **LT** to brake. Keep holding the brake after stopping to reverse. Honk with **H** or press the **left stick**.
 
 - In the Supervan, hold **W + Shift** or **RT + RB** on a straight road for up to three seconds of turbo. The view widens and wind streaks sweep past the edges of the screen as you accelerate. The system’s reduced motion setting disables both effects. Watch the charge meter under the radio. After an empty tank, release the boost button and let it refill to at least 25% before boosting again.
-- The short pink van can tip forward under hard braking or onto its side in a sharp turn at high speed. Ease off the brake or straighten the wheels early to bring it back down. You can steer throughout a tumble. If the van settles on its roof or side, press **F** / **X** to flip the van upright.
+- The short pink van can tip forward under hard braking or onto its side in a sharp turn at high speed. Ease off the brake or straighten the wheels early to bring it back down. You can steer throughout a tumble. The Supervan leans in a boosted drift. A sustained handbrake turn at nearly full boost can put it on its side.
+- If a van comes to rest on its roof or side, press **F** / **X** to get out. Walk over until you see the push prompt, then press **F** / **X** again. Pushing an upside-down pink van from either door rolls it away from you. A push from the back tips it end over end.
 - Hold **Space** / **A** in a fast, sharp turn to drift. Release to regain traction. At low speed the same control stops the van.
 - Change songs with **[** and **]**, **D-pad left/right** or the radio arrows. Stepping out resumes the city song. Getting back in resumes the selected radio song. Each track keeps its position while the page stays open.
 - Opening a menu, map or chat releases the controls while the world keeps moving. A moving van coasts. Stop before looking away.
@@ -54,7 +55,7 @@ Dive below the pool lane ropes to change lanes. You can also dive under all eigh
 
 The pink FreeSmart Van floats in pools and the river. Both vans keep water and lane ropes outside their cabins. Steer toward a bank and accelerate to drive out. Use **F** / **X** to swim, then approach the floating van at the surface to reboard. The Supervan sinks and releases its occupants into the water. After nine seconds it returns to a clear street or bank when possible.
 
-Yoyleberry bushes block you on foot. Drive over them to flatten them.
+Yoyleberry bushes block you on foot. A graze bends the outside branches. Driving across a bush flattens just the parts caught under the van.
 
 Use **Music** and **Effects** in the game menu to control audio separately. Yoyle City loops the optional local track `public/local-audio/mj.mp3` when present and otherwise uses the neighborhood music. The **Effects** switch appears with the local driving and swimming sounds installed.
 

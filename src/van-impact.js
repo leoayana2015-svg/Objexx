@@ -74,8 +74,12 @@ export function createVanImpacts(bays, sync) {
     return moving.get(bay);
   }
 
+  // Keep an overturned shared Supervan at its relay position until someone
+  // pushes it upright. This applies to chain reactions as well as direct hits.
+  const movable = bay => parked.has(bay) && (bay.pink || !bay.rollover);
+
   function impact(van, bay, hit) {
-    if (!parked.has(bay)) return false;
+    if (!movable(bay)) return false;
     const travel = van.heading - (van.slip || 0);
     const s = Math.sin(travel), c = Math.cos(travel);
     const u = { x: van.speed * s, z: van.speed * c, spin: recoil };
@@ -96,15 +100,15 @@ export function createVanImpacts(bays, sync) {
     let hit = driver && touches(driver);
     if (!hit) {
       for (const other of nearby) {
-        if (other === bay || other.bush?.flat) continue;
+        if (other === bay) continue;
         hit = touches(other);
         if (!hit) continue;
         if (other.bush) {
-          flattenBush(other.bush);
+          flattenBush(other.bush, bay, bay.rotation, bay.halfX, bay.halfZ);
           hit = undefined;
           continue;
         }
-        if (parked.has(other)) {
+        if (movable(other)) {
           transfer(bay, v, other, motion(other), hit);
           // The impulse already accounted for both vehicles.
           Object.assign(bay, { x, z, rotation });

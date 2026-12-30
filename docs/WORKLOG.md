@@ -2,6 +2,15 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-29 — Catch up News, add ten-seat Supervan rides and push vans upright
+
+- Added 13 dated News posts, including Yoyle City and the pink FreeSmart Van, and kept the four June posts. Home takes four headlines from the same list. Added the News step to the development workflow.
+- Enabled the owner-approved short pushes for Pen, Liy and Marker. Exit and walking stay manual. Side pushes on an inverted van now roll it away from the player. A rear push keeps the approved end-over-end motion. A single tire sound plays at touchdown with local effects enabled.
+- Replaced the Supervan’s spaced-out rear chairs with four double benches. Moved the recovery panel towards the rear, kept the aisle open, and animated the window stars and wall strips. The private preview allows ten players including the driver.
+- A sustained handbrake turn from nearly full boost can roll the Supervan. Releasing early lets it settle. Both relays now share lean, roll, parked side rests and the final recovery. The pushing player sees the hand animation. Nearby bushes retain damage branch by branch during the session.
+- Passed both builds and 214 tests. Vite still warns about bundle size. Chrome checks covered both cities, keyboard and simulated pad recovery, sound timing and muting, nine passenger spots, moving windows, reduced motion, and the 17 News articles at 390 and 1152 pixels. Ten local sockets rode together on each relay. No public preview was started.
+- Learned that the inverted van’s original pitch reverses its nose direction. A door push must keep that heading when switching to side rotation. Next, check a full ten-person ride on separate devices when the owner schedules a playtest.
+
 ## 2026-12-29 — Fix Pen’s arms and pool edges
 
 - Pen’s left arm and hand were inside out. Reversed those two pieces during rig assembly and moved both shoulder pivots out to the shell. The source model is unchanged.

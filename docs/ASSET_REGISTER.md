@@ -27,6 +27,12 @@ The currently registered Objexx asset bundle has permission for inclusion and re
 | Logos, icons, and thumbnails | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 | Shop models and textures | Approved for Objexx | Reconfirm scope before reuse outside Objexx. |
 
+## 2026-12-29 — Van recovery and cabin
+
+OpenAI Sound generated the tire landing effect for Objexx. The original, its matching continuation and the edited 0.52-second WAV are kept locally in `.verify/build29/audio/`. The runtime uses `public/local-audio/fx/landing.mp3`. License and redistribution review are pending. Keep these files out of Git and the private preview.
+
+The owner’s copy of Jacknjellify’s *BFDIA 5d — It’s a Monster* at 06:06 guided the silver benches, alternating stars and strips. The cabin uses project geometry and canvas lighting. No frames or episode audio were added.
+
 ## 2026-12-29 — Electrical impact sound
 
 The short zap for falling streetlights and traffic signals was generated with OpenAI Sound for Objexx. The original WAV, its provenance file and a trimmed 0.83-second WAV are stored locally in `.verify/build26/`. Playback uses `public/local-audio/fx/zap.mp3`. Redistribution permission is pending review. The sound stays out of Git and the private preview.
