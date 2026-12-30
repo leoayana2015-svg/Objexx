@@ -164,10 +164,10 @@
   font-size: 13px;
 }
 .yg-status {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   flex-shrink: 0;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
   font-size: 12px;
   padding: 7px 8px;
@@ -176,6 +176,18 @@
   background: #fffac3;
   border-bottom: 1px solid #c8b461;
 }
+.yg-status span { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.yg-teleport {
+  background: linear-gradient(#498cef, #1055b5);
+  border: 2px solid;
+  border-color: #94c5ff #10366d #10366d #94c5ff;
+  color: white;
+  text-shadow: 1px 1px #10366d;
+  padding: 4px 1px;
+  font: bold 12px Tahoma, sans-serif;
+}
+.yg-teleport:hover { background: linear-gradient(#3879d8, #0a4296); }
+.yg-teleport:active { border-color: #10366d #94c5ff #94c5ff #10366d; }
 .yg-clear {
   padding: 4px 6px;
   color: #163c6f;

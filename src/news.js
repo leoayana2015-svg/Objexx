@@ -3,6 +3,13 @@ import { siteYear } from './site-dates.js';
 // Newest first. The front page shows the first four headlines.
 export const newsPosts = [
   {
+    id: 'map-teleport',
+    title: 'Teleport from the Yoyle City map',
+    date: 'Dec 30, 2026',
+    build: 38,
+    body: 'Open the map with V and choose a stop or drop a pin. Click Teleport or press T to go there on foot. On a controller, open the map with View, highlight a stop and press RT. You can also reopen a saved route and press RT. Any van you were driving stays behind. Close the map as usual to follow directions instead.',
+  },
+  {
     id: 'player-videos',
     title: 'Share your recordings in Videos',
     date: 'Dec 29, 2026',

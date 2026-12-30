@@ -48,6 +48,7 @@ import { enterPool, ladderPoint, poolAt, poolEdge, stepSwimmer, withinLadderReac
 import { animateRemoteSwimmer, animateSwimmer, resetSwimPose, restArmSpread } from './swim-pose.js';
 import { benchAction, isSeated, remainSeated, seatedPeer, standUp, yieldContestedSeat } from './plaza-seats.js';
 import { createYoyleGuide } from './yoyle-guide.js';
+import { teleportLanding } from './yoyle-teleport.js';
 import { createYoyleCity } from './yoyle-city.js';
 import { BOUNDS, PARKING, SPAWN } from './yoyle-plan.js';
 import { loadYoyleImages } from './yoyle-surfaces.js';
@@ -2828,7 +2829,13 @@ function bindInput() {
       return;
     }
 
-    if (yoyle?.guide.isOpen()) return;
+    if (yoyle?.guide.isOpen()) {
+      if (event.code === 'KeyT' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        if (!event.repeat) yoyle.guide.teleportToSelection();
+      }
+      return;
+    }
 
     // A key held across closing a menu needs a new press to resume.
     if (event.repeat && !keys.has(event.code)) return;
@@ -6474,10 +6481,51 @@ function loadYoyleCity(data, images) {
     { mode: 'outside', placeId: 'yoyle', action: 'lift', ...tower.balcony, radius: 2.8,
       exitLabel: 'Return to the plaza' },
   );
-  yoyle.guide = createYoyleGuide(yoyle.plan, yoyle.fleet);
+  yoyle.guide = createYoyleGuide(yoyle.plan, yoyle.fleet, teleportToDestination);
   yoyle.guide.setVisible(false);
   debugState.yoyleBuildings = yoyle.buildingCount;
   debugState.worldObjects = countRenderableWorldObjects(group.parent);
+}
+
+function teleportToDestination(target, toVan) {
+  if (activePlaceId !== 'yoyle' || world.insideHouseId || inLift()) return 'Open the map outside.';
+  const van = cityVehicle;
+  if (van.push) return 'Finish pushing the van first.';
+  if (van.occupied && (van.sinking || van.rollover)) return 'Get out of the van first.';
+  if (toVan && (!van.loaded || van.sinking || van.occupied)) return 'The van is unavailable.';
+
+  // Load the other end of the trip before testing for buildings or parked
+  // vehicles. Leave the current ride and player pose intact if no spot fits.
+  yoyle.updateDistrict(target, van.paint);
+  const point = toVan ? getCityVehicleExitPosition(scratch.vehicleExit) ?? target : target;
+  const spot = teleportLanding(point, yoyle.plan, yoyle.nearby,
+    van.loaded ? parkedVehicleBox() : null, player.characterId === 'liy');
+  if (!spot) {
+    yoyle.updateDistrict(player.root.position, van.paint);
+    return 'No room here. Try a nearby pin.';
+  }
+
+  releaseGameplayInput();
+  standUp(player);
+  finishSwimming();
+  if (van.occupied) {
+    // Release the shared driver's seat at the old position. Passengers and
+    // the van stay together, even when the new destination is underwater.
+    exitCityVehicle({ placeBesideVan: false });
+    playWorldMusic(false);
+  }
+  player.root.position.set(spot.x, 0, spot.z);
+  player.velocity.set(0, 0, 0);
+  player.groundedY = player.jumpY = player.verticalVelocity = player.walkBlend = 0;
+  player.grounded = true;
+  yoyle.updateDistrict(player.root.position, van.paint);
+  resolvePlayerCollisions();
+  const pool = inFountain(yoyle.plan.fountain, player.root.position) ? yoyle.plan.fountain : waterAt(player.root.position);
+  if (pool) beginSwimming(pool);
+  world.cameraSnap = true;
+  updateCameraMode();
+  updateDoorPrompt();
+  sendMultiplayerState();
 }
 
 function inBakery() {
@@ -7038,9 +7086,11 @@ function upsertRemotePlayer(state) {
   remote.targetRotationY = Number(state.rotationY) || 0;
   remote.speed = Number(state.speed) || 0;
   const nextRoom = state.insideHouseId || null;
-  // Room and exterior coordinates are in separate spaces. Never tween
-  // through the entire city when a friend boards or steps out.
-  if (previousPlace !== remote.placeId || remote.insideHouseId !== nextRoom || !remote.lastSeen) {
+  // Skip smoothing between rooms and on large stationary jumps so a
+  // teleport doesn't send a friend sliding through the intervening blocks.
+  const jumped = remote.placeId === 'yoyle' && !remote.speed &&
+    remote.root.position.distanceToSquared(remote.targetPosition) > 30 ** 2;
+  if (jumped || previousPlace !== remote.placeId || remote.insideHouseId !== nextRoom || !remote.lastSeen) {
     remote.root.position.copy(remote.targetPosition);
     remote.root.rotation.y = remote.targetRotationY;
   }
@@ -8588,12 +8638,16 @@ function resolvePlayerCollisions() {
   }
 }
 
-function resolveParkedVehicleCollision(radius) {
+function parkedVehicleBox() {
   const van = cityVehicle;
-  resolveHouseCollider(van.rollover ? overturnedBox(van) : {
+  return van.rollover ? overturnedBox(van) : {
     x: van.root.position.x, z: van.root.position.z, rotation: van.heading,
     halfX: van.collisionHalfWidth, halfZ: van.collisionHalfLength,
-  }, radius);
+  };
+}
+
+function resolveParkedVehicleCollision(radius) {
+  resolveHouseCollider(parkedVehicleBox(), radius);
 }
 
 function resolveHouseCollider(collider, radius) {

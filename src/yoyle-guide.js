@@ -414,7 +414,7 @@ function drawRouteEnd(ctx, route, point, w, h) {
   return [x, y];
 }
 
-export function createYoyleGuide(plan, fleet) {
+export function createYoyleGuide(plan, fleet, onTeleport) {
   const { bounds, block } = plan;
   const stops = plan.stops.map(stop => ({ ...stop }));
   const waypointIndex = stops.length;
@@ -457,7 +457,7 @@ export function createYoyleGuide(plan, fleet) {
           <button type="button" class="yg-find-van"><canvas width="56" height="40"></canvas><strong></strong></button>
           <span>Click to pin · Shift-click over a stop · Drag to pan · Scroll to zoom</span>
           <div class="yg-pad-help">
-            <b>D-pad</b> Choose · <b>A</b> Go · <b>X</b> Clear route · <b>B</b> Close
+            <b>D-pad</b> · <b>A</b> Route · <b>RT</b> Teleport · <b>X</b> Clear · <b>B</b> Close
             <br><b>Stick</b> Pan · <b>R3</b> Pin · <b>L3</b> Van · <b>LB/RB</b> Zoom · <b>Y</b> Center
           </div>
         </nav>
@@ -478,7 +478,11 @@ export function createYoyleGuide(plan, fleet) {
           </div>
           <aside class="yg-index">
             <h3>Directions</h3>
-            <div class="yg-status"><span role="status"></span><button class="yg-clear" type="button" hidden>Clear</button></div>
+            <div class="yg-status">
+              <span role="status" id="yg-directions"></span>
+              <button class="yg-teleport" type="button" aria-describedby="yg-directions" aria-keyshortcuts="T" hidden>Teleport [T]</button>
+              <button class="yg-clear" type="button" hidden>Clear</button>
+            </div>
             <div class="yg-stops"></div>
             <div class="yg-key">
               <span><i class="yg-you"></i>You</span><span><i class="yg-route"></i>Route</span>
@@ -498,6 +502,7 @@ export function createYoyleGuide(plan, fleet) {
   const button = find('.yg-button');
   const status = find('.yg-status span');
   const clear = find('.yg-clear');
+  const teleport = find('.yg-teleport');
   const compass = find('.yg-north');
   const finder = find('.yg-find-van');
   finder.hidden = !fleet;
@@ -613,7 +618,11 @@ export function createYoyleGuide(plan, fleet) {
     view.scale = Math.max(view.scale, minScale());
     invalidate();
   }
-  new ResizeObserver(resize).observe(canvas);
+  new ResizeObserver(() => {
+    if (overlay.hidden || (view.w === canvas.clientWidth && view.h === canvas.clientHeight)) return;
+    resize();
+    if (selected >= 0) directions(true);
+  }).observe(canvas);
 
   function routeTo(target) {
     const walk = target.bay && plazaWalk(plan, fleet.bays, player, target, stops.at(-1));
@@ -626,7 +635,8 @@ export function createYoyleGuide(plan, fleet) {
     directionsDirty = false;
     nextDirections = performance.now() + 100;
     const target = waypoint ?? stops[selected];
-    clear.hidden = !target;
+    clear.hidden = teleport.hidden = !target;
+    teleport.textContent = 'Teleport' + (player.driving ? ' on foot' : '') + (controller ? ' [RT]' : ' [T]');
     route = [];
     if (target) {
       const dx = target.x - player.x;
@@ -652,6 +662,7 @@ export function createYoyleGuide(plan, fleet) {
       }
     } else {
       status.textContent = controller ? 'Choose a stop or press R3 to set a waypoint.' : 'Choose a stop or tap the map to set a waypoint.';
+      if (controller && player.driving) status.textContent += ' Teleport leaves your van here.';
     }
     invalidate();
   }
@@ -725,10 +736,24 @@ export function createYoyleGuide(plan, fleet) {
     waypoint = pin;
     entries.forEach((entry, n) => entry.setAttribute('aria-pressed', String(n === selected)));
     if (selected < 0) center();
-    if (pin && controller && !overlay.hidden) focusStop(waypointIndex);
     directions(true);
+    if (controller && !overlay.hidden && selected >= 0) focusStop(selected);
     renderMini(true);
   }
+
+  function teleportToSelection() {
+    if (host.hidden || overlay.hidden || selected < 0) return;
+    if (refreshParkingPin(waypoint) === null) return select(-1);
+    const target = waypoint ?? stops[selected];
+    const error = onTeleport(target, selected === stops.length - 1);
+    if (error) {
+      status.textContent = error;
+      return;
+    }
+    select(-1);
+    setOpen(false);
+  }
+  teleport.addEventListener('click', teleportToSelection);
 
   function findVan() {
     if (!fleet || finder.disabled) return;
@@ -809,6 +834,12 @@ export function createYoyleGuide(plan, fleet) {
     const count = entries.length - Number(player.driving);
     const step = pressed('dpadDown') || pressed('dpadRight') ? 1 :
       pressed('dpadUp') || pressed('dpadLeft') ? -1 : 0;
+    if (pressed('rightTrigger')) {
+      // A custom pin keeps focus on the canvas. Only a deliberately
+      // highlighted list entry replaces it when the player travels.
+      if (current >= 0 && current < count && current !== selected) select(current);
+      return teleportToSelection();
+    }
     if (step) {
       const vertical = pressed('dpadDown') || pressed('dpadUp');
       if (current < 0) focusStop(step < 0 ? count - 1 : 0);
@@ -1021,7 +1052,7 @@ export function createYoyleGuide(plan, fleet) {
     const [x, y] = canvasPoint(event);
     zoom(Math.exp(-clamp(event.deltaY, -200, 200) * 0.003), x - view.w / 2, y - view.h / 2);
   }, { passive: false });
-  return { update, setVisible, toggle, handleController, isOpen: () => !overlay.hidden };
+  return { update, setVisible, toggle, handleController, teleportToSelection, isOpen: () => !overlay.hidden };
 }
 
 function directionsLabel(dx, dz) {

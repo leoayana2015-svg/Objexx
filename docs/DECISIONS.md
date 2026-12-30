@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-30 — Teleport to the selected map destination
+
+Normal navigation stays available until the player explicitly chooses Teleport. Use the exact pin shared with navigation, including water. The controller can also teleport directly to a highlighted stop. Load collision data for the destination before moving anyone. Look up to 16 world units around a blocked point, then keep the route and player in place if the area is full.
+
+Travel moves the player alone. A driver releases the seat and parks the van at the departure point before sending the arrival position. This preserves passengers' shared location. The last map entry points at the active van's center, so it needs a clear spot beside a door. Other van markers already track door positions.
+
 ## 2026-12-29 — Local recordings and verified discussion authors
 
 The local Vite server streams recordings from an ignored directory under `.objexx-data`. Each upload has its own directory and becomes visible only after the file and metadata are complete. A separate browser cookie lets a guest remove their own video without changing the account session. Optional installed videos use a local manifest in `public/local-scenes`. The normal development build can include that folder, so keep it local.

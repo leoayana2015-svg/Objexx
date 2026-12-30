@@ -2,6 +2,13 @@
 
 Use newest-first entries. Keep each entry short enough to scan, but specific enough that a new agent can continue safely.
 
+## 2026-12-30 — Optional Yoyle City teleport in Build 38
+
+- Added an explicit Teleport action to the street map. Landmarks, custom pins and vehicle markers share the selected route target. The player can swim at water pins and leave a vehicle behind. Resizing the map keeps a selected route in view.
+- Added landing checks in `src/yoyle-teleport.js` and tests for occupied, rotated, wet, bounded and blocked spots. Both build targets and all 270 tests passed with the existing bundle size warning.
+- Chrome covered all fixed stops, a saved pin, both van types, leaving a moving vehicle, swimming, simulated controller input and narrow screens. Verified Home and News at 320, 390 and 1152 pixels. Browser scripts and screenshots are in the ignored `.verify/build38` folder.
+- The driver test used a simulated relay. Check with a second player in the rear cabin during the next multiplayer playtest.
+
 ## 2026-12-29 — Local Videos and discussion accounts in Build 37
 
 - Added video previews, uploads, streaming, place filters and owner deletion. Local recordings and account data stay out of Git and the invite-only build.

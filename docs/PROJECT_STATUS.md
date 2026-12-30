@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ## Product snapshot
 
@@ -20,7 +20,7 @@ The local Forum keeps the 40 newest threads with up to 40 responses each. The th
 
 In the Forum, General and map discussions, players can follow reply references to the original message and return through multiple levels. The path stays in the current view. Opening a different thread or refreshing clears the path. Deleted parents have a plain label.
 
-Yoyle City loads on first play. The pinned sketch yields 63,998 buildings on 3,548 developed blocks. Press V or controller View/Back for street directions to a landmark or a custom waypoint. Both maps follow the camera unless north is locked. The draggable minimap starts at the bottom left, reroutes and shows miles left along the route. Shift-click places a pin under a marker. River pins keep the final leg from the bank to the water.
+Yoyle City loads on first play. The pinned sketch yields 63,998 buildings on 3,548 developed blocks. Press V or controller View/Back for street directions to a landmark or a custom waypoint. Both maps follow the camera unless north is locked. The draggable minimap starts at the bottom left, reroutes and shows miles left along the route. Shift-click places a pin under a marker. River pins keep the final leg from the bank to the water. Use the map's Teleport button, T or controller RT to travel on foot to the selected destination. Vans and passengers stay behind. The map also fits an active route again when resized.
 
 The Science Museum has working double doors, solid velvet ropes, walkable stairs and upper windows overlooking the live city. Walk straight into the French Bakery. F or controller X starts a glass elevator ride at either landing of Yoyle Needy. Flags wave and their poles block movement. The Evil Here Hotel lobby connects to four furnished rooms. Walking into the stadium ball kicks it. The Yoyle River and visitor landmarks are game adaptations. Street blocks include 14,532 traffic lights, 22,792 streetlights and 36,714 telephone poles. Fixtures render by district. Intact signals stay red. A hard vehicle impact can topple a signal or streetlamp, cutting its power with sparks and a local sound. Damage persists locally across district changes. Four sagging wires follow each connected row of telephone poles.
 
